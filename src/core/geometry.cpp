@@ -1,0 +1,200 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "geometry.h"
+
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <numbers>
+
+namespace ticktock::pieengine
+{
+
+namespace
+{
+constexpr double degToRad = std::numbers::pi / 180.0;
+
+double norm(double a)
+{
+    a = std::fmod(a, 360.0);
+    return a < 0 ? a + 360.0 : a;
+}
+
+void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, const Metrics &m);
+void assignSlices(PieGeometry &g, std::size_t count, const std::function<bool(std::size_t)> &isEnabled);
+
+// Smallest angular distance between two directions.
+double gap(double a, double b)
+{
+    const double d = std::fabs(norm(a) - norm(b));
+    return std::min(d, 360.0 - d);
+}
+} // namespace
+
+double angleOf(Point from, Point to)
+{
+    return norm(std::atan2(to.x - from.x, from.y - to.y) / degToRad);
+}
+
+double distance(Point a, Point b)
+{
+    return std::hypot(b.x - a.x, b.y - a.y);
+}
+
+Point pointAt(Point origin, double angle, double dist)
+{
+    return {origin.x + dist * std::sin(angle * degToRad), origin.y - dist * std::cos(angle * degToRad)};
+}
+
+PieGeometry layoutLevel(std::size_t count,
+                        const std::vector<bool> &enabled,
+                        Point at,
+                        const Rect &screen,
+                        double zoom,
+                        std::size_t depth,
+                        std::size_t ring,
+                        const Metrics &m,
+                        const PieGeometry *surrounds)
+{
+    PieGeometry g;
+    g.hubRadius = m.hubRadius * zoom;
+    const auto isEnabled = [&](std::size_t i) {
+        return enabled.empty() || (i < enabled.size() && enabled[i]);
+    };
+
+    // Below the third level, and for more than eight items, a list.
+    if (depth >= m.maxPieDepth || count > m.maxSlices) {
+        g.form = PieForm::List;
+        g.rowHeight = m.listRowHeight * zoom;
+        g.width = m.listWidth * zoom;
+        const double height = g.rowHeight * double(count);
+        g.center = {std::clamp(at.x, screen.x, std::max(screen.x, screen.x + screen.width - g.width)),
+                    std::clamp(at.y, screen.y, std::max(screen.y, screen.y + screen.height - height))};
+        for (std::size_t i = 0; i < count; ++i) {
+            g.slices.push_back({i, 0, 0, 0, isEnabled(i)});
+        }
+        return g;
+    }
+
+    g.innerRadius = ring == 0 ? g.hubRadius : (m.radius + m.ringWidth * double(ring - 1)) * zoom;
+    g.radius = (m.radius + m.ringWidth * double(ring)) * zoom;
+
+    if (ring > 0 && surrounds && surrounds->form != PieForm::List) {
+        g.center = surrounds->center;
+        g.form = surrounds->form;
+        g.spanStart = surrounds->spanStart;
+        g.span = surrounds->span;
+    } else {
+        placeOnScreen(g, at, screen, zoom, m);
+    }
+    assignSlices(g, count, isEnabled);
+    return g;
+}
+
+namespace
+{
+void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, const Metrics &m)
+{
+    // The hub always stays whole on screen.
+    const double left = screen.x, top = screen.y, right = screen.x + screen.width, bottom = screen.y + screen.height;
+    g.center = {std::clamp(at.x, left + g.hubRadius, std::max(left + g.hubRadius, right - g.hubRadius)),
+                std::clamp(at.y, top + g.hubRadius, std::max(top + g.hubRadius, bottom - g.hubRadius))};
+
+    // Too close to an edge for the whole pie: a fan facing into the screen (rule 1.6).
+    const double reach = m.radius * zoom;
+    const bool nearL = g.center.x - left < reach, nearR = right - g.center.x < reach;
+    const bool nearT = g.center.y - top < reach, nearB = bottom - g.center.y < reach;
+    const int nearCount = int(nearL) + int(nearR) + int(nearT) + int(nearB);
+
+    if (nearCount >= 2 && (nearL != nearR) && (nearT != nearB)) {
+        // A corner: PLACEHOLDER quarter fan into the screen.
+        g.form = PieForm::CornerFan;
+        g.span = 90;
+        // The quarter that opens into the screen, clockwise.
+        if (nearT && nearL) {
+            g.spanStart = 90; // right to down
+        } else if (nearT && nearR) {
+            g.spanStart = 180; // down to left
+        } else if (nearB && nearR) {
+            g.spanStart = 270; // left to up
+        } else {
+            g.spanStart = 0; // up to right
+        }
+    } else if (nearCount >= 1 && !(nearL && nearR) && !(nearT && nearB)) {
+        // One edge: a half circle facing into the screen. PLACEHOLDER: the
+        // first slice starts the clockwise sweep (rule 1.6 keeps the order).
+        g.form = PieForm::EdgeFan;
+        g.span = 180;
+        if (nearB) {
+            g.spanStart = 270; // left, up, right
+        } else if (nearT) {
+            g.spanStart = 90; // right, down, left
+        } else if (nearL) {
+            g.spanStart = 0; // up, right, down
+        } else {
+            g.spanStart = 180; // down, left, up
+        }
+    }
+
+}
+
+void assignSlices(PieGeometry &g, std::size_t count, const std::function<bool(std::size_t)> &isEnabled)
+{
+    if (count == 0) {
+        return;
+    }
+    const double width = g.span / double(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        SliceGeometry s;
+        s.index = i;
+        s.enabled = isEnabled(i);
+        if (g.form == PieForm::Full) {
+            // Slice 0 points straight up; sectors are centered on their direction.
+            s.center = norm(width * double(i));
+            s.from = s.center - width / 2;
+            s.to = s.center + width / 2;
+        } else {
+            s.from = g.spanStart + width * double(i);
+            s.to = s.from + width;
+            s.center = norm(s.from + width / 2);
+        }
+        g.slices.push_back(s);
+    }
+}
+} // namespace
+
+Hit hitTest(const PieGeometry &g, Point p)
+{
+    if (g.form == PieForm::List) {
+        const double dx = p.x - g.center.x, dy = p.y - g.center.y;
+        if (dx < 0 || dx > g.width || dy < 0 || g.rowHeight <= 0) {
+            return {};
+        }
+        const auto row = std::size_t(dy / g.rowHeight);
+        if (row >= g.slices.size()) {
+            return {};
+        }
+        return {Hit::Kind::Slice, row};
+    }
+    if (distance(g.center, p) < g.hubRadius) {
+        return {Hit::Kind::Hub, 0};
+    }
+    if (g.slices.empty()) {
+        return {};
+    }
+    const double a = angleOf(g.center, p);
+    for (const SliceGeometry &s : g.slices) {
+        // Sectors may run past 360 or start below 0; test the angle both ways.
+        for (double candidate : {a, a + 360.0, a - 360.0}) {
+            if (candidate >= s.from && candidate < s.to) {
+                return {Hit::Kind::Slice, s.index};
+            }
+        }
+    }
+    // Outside a fan's span: the nearer end slice.
+    const SliceGeometry &first = g.slices.front(), &last = g.slices.back();
+    return {Hit::Kind::Slice, gap(a, first.from) <= gap(a, last.to) ? first.index : last.index};
+}
+
+} // namespace ticktock::pieengine

@@ -1,0 +1,386 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Done-when checks 2 and 3 (README): a stroke gives the same result as a node
+// chain and as child rings at every zoom; and the state machine's tables for
+// Back, hub-to-home and dismissing pass.
+
+#include "statemachine.h"
+#include "testmenus.h"
+
+#include <QTest>
+
+using namespace ticktock::pieengine;
+
+namespace
+{
+const Rect screen{0, 0, 1920, 1080};
+
+struct Recorder {
+    std::vector<std::vector<std::string>> activated;
+    std::vector<CloseReason> closed;
+    int homeRequests = 0;
+
+    Callbacks callbacks()
+    {
+        Callbacks cb;
+        cb.activated = [this](const std::vector<std::string> &path, const MenuItem &) {
+            activated.push_back(path);
+        };
+        cb.closed = [this](CloseReason r) {
+            closed.push_back(r);
+        };
+        cb.homeRequested = [this] {
+            ++homeRequests;
+        };
+        return cb;
+    }
+};
+
+std::string joined(const std::vector<std::string> &path)
+{
+    std::string s;
+    for (const std::string &p : path) {
+        s += (s.empty() ? "" : "/") + p;
+    }
+    return s;
+}
+
+// A press-drag-release stroke from the hub through `directions` (one per
+// level), as a node chain: each leg runs well past the commit distance.
+std::string strokeNodeChain(PieStateMachine &pie, const std::vector<int> &directions)
+{
+    Recorder rec;
+    pie.setCallbacks(rec.callbacks());
+    Point p = pie.levels().back().geometry.center;
+    pie.pointerPressed(p);
+    for (std::size_t leg = 0; leg < directions.size(); ++leg) {
+        const PieGeometry &g = pie.levels().back().geometry;
+        const double angle = g.slices[std::size_t(directions[leg])].center;
+        const double reach = g.radius + pie.metrics().commitDistance * pie.zoom() + 20;
+        const Point start = g.center;
+        for (int i = 1; i <= 20; ++i) {
+            p = pointAt(start, angle, reach * i / 20.0);
+            pie.pointerMoved(p);
+            if (leg + 1 < directions.size() && pie.levels().size() > leg + 1) {
+                break; // the submenu opened where the stroke is
+            }
+        }
+    }
+    pie.pointerReleased(p);
+    return rec.activated.empty() ? std::string() : joined(rec.activated.front());
+}
+
+// The same directions as child rings, aimed by angle (as a stick or a pointer
+// at the ring) and confirmed each time.
+std::string aimChildRings(PieStateMachine &pie, const std::vector<int> &directions)
+{
+    Recorder rec;
+    pie.setCallbacks(rec.callbacks());
+    for (int d : directions) {
+        const PieGeometry &g = pie.levels().back().geometry;
+        pie.pointerMoved(pointAt(g.center, g.slices[std::size_t(d)].center, g.radius - 2));
+        pie.select();
+    }
+    return rec.activated.empty() ? std::string() : joined(rec.activated.front());
+}
+
+// The same path with the keyboard: steps clockwise from nothing aimed.
+std::string stepChildRings(PieStateMachine &pie, const std::vector<int> &directions)
+{
+    Recorder rec;
+    pie.setCallbacks(rec.callbacks());
+    for (int d : directions) {
+        pie.step(d + 1);
+        pie.select();
+    }
+    return rec.activated.empty() ? std::string() : joined(rec.activated.front());
+}
+} // namespace
+
+class StateMachineTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void sameStrokeEveryModeEveryZoom_data()
+    {
+        QTest::addColumn<double>("zoom");
+        QTest::addColumn<QList<int>>("path");
+        for (double z : {0.5, 1.0, 1.6, 2.5}) {
+            QTest::addRow("zoom %.1f, 2-5-1", z) << z << QList<int>{2, 5, 1};
+            QTest::addRow("zoom %.1f, 0-7-3", z) << z << QList<int>{0, 7, 3};
+            QTest::addRow("zoom %.1f, 6-6", z) << z << QList<int>{6, 6};
+        }
+    }
+
+    void sameStrokeEveryModeEveryZoom()
+    {
+        QFETCH(double, zoom);
+        QFETCH(QList<int>, path);
+        const Menu menu = testmenus::deep(8, int(path.size()));
+        const std::vector<int> dirs(path.begin(), path.end());
+        std::string expected;
+        for (int d : dirs) {
+            expected += (expected.empty() ? "" : ".") + std::to_string(d);
+        }
+        // Ids are built as "<parent id>.<n>", so the path's last id spells it.
+
+        PieStateMachine chain;
+        chain.summon(menu, {700, 500}, screen, Mode::NodeChain, true, false, zoom);
+        const std::string a = strokeNodeChain(chain, dirs);
+
+        PieStateMachine rings;
+        rings.summon(menu, {960, 540}, screen, Mode::ChildRing, true, false, zoom);
+        const std::string b = aimChildRings(rings, dirs);
+
+        PieStateMachine keys;
+        keys.summon(menu, {960, 540}, screen, Mode::ChildRing, true, false, zoom);
+        const std::string c = stepChildRings(keys, dirs);
+
+        QVERIFY2(!a.empty(), "node chain chose nothing");
+        QCOMPARE(a.substr(a.rfind('/') + 1), expected);
+        QCOMPARE(b, a);
+        QCOMPARE(c, a);
+    }
+
+    void modeSwitchKeepsThePath()
+    {
+        const Menu menu = testmenus::deep(8, 3);
+        PieStateMachine pie;
+        pie.summon(menu, {960, 540}, screen, Mode::ChildRing, true);
+        pie.step(3); // slice 2
+        pie.select();
+        QCOMPARE(pie.levels().size(), 2u);
+        pie.setMode(Mode::NodeChain); // the mouse moved
+        QCOMPARE(pie.levels().size(), 2u);
+        QCOMPARE(pie.levels()[1].item->id, std::string("2"));
+        const PieGeometry &root = pie.levels()[0].geometry;
+        const PieGeometry &child = pie.levels()[1].geometry;
+        QVERIFY(distance(root.center, child.center) > root.radius);
+        QCOMPARE(angleOf(root.center, child.center), 90.0);
+    }
+
+    // Back: Esc and right-click go back one level, then close (rule 1.12).
+    void backTable_data()
+    {
+        QTest::addColumn<int>("depthBefore");
+        QTest::addColumn<int>("depthAfter");
+        QTest::addColumn<bool>("open");
+        QTest::addColumn<int>("closeReason");
+        QTest::newRow("top level closes") << 1 << 0 << false << int(CloseReason::Cancelled);
+        QTest::newRow("level 2 returns to 1") << 2 << 1 << true << -1;
+        QTest::newRow("level 3 returns to 2") << 3 << 2 << true << -1;
+    }
+
+    void backTable()
+    {
+        QFETCH(int, depthBefore);
+        QFETCH(int, depthAfter);
+        QFETCH(bool, open);
+        QFETCH(int, closeReason);
+        for (Mode mode : {Mode::NodeChain, Mode::ChildRing}) {
+            Recorder rec;
+            PieStateMachine pie({}, rec.callbacks());
+            pie.summon(testmenus::deep(8, 3), {960, 540}, screen, mode, true);
+            for (int i = 1; i < depthBefore; ++i) {
+                pie.step(2);
+                pie.select();
+            }
+            QCOMPARE(int(pie.levels().size()), depthBefore);
+            pie.back();
+            QCOMPARE(pie.isOpen(), open);
+            if (open) {
+                QCOMPARE(int(pie.levels().size()), depthAfter);
+                QVERIFY(pie.aimed().has_value()); // pointing at where it came from
+                QCOMPARE(*pie.aimed(), 1u);
+            } else {
+                QCOMPARE(rec.closed.size(), 1u);
+                QCOMPARE(int(rec.closed.front()), closeReason);
+            }
+        }
+    }
+
+    // Hub to home (rules 1.4, 1.5): a deliberate click on the hub.
+    void hubToHomeTable_data()
+    {
+        QTest::addColumn<bool>("isHome");
+        QTest::addColumn<int>("depth");
+        QTest::addColumn<int>("homeRequests");
+        QTest::addColumn<int>("depthAfter");
+        QTest::newRow("context pie asks for home") << false << 1 << 1 << 1;
+        QTest::newRow("context submenu asks for home") << false << 2 << 1 << 2;
+        QTest::newRow("home pie top level: nothing") << true << 1 << 0 << 1;
+        QTest::newRow("home submenu returns to the top") << true << 2 << 0 << 1;
+    }
+
+    void hubToHomeTable()
+    {
+        QFETCH(bool, isHome);
+        QFETCH(int, depth);
+        QFETCH(int, homeRequests);
+        QFETCH(int, depthAfter);
+        Recorder rec;
+        PieStateMachine pie({}, rec.callbacks());
+        pie.summon(testmenus::deep(8, 3), {960, 540}, screen, Mode::NodeChain, isHome);
+        if (depth == 2) {
+            pie.step(1);
+            pie.select();
+        }
+        const Point hub = pie.levels().back().geometry.center;
+        pie.pointerPressed(hub);
+        pie.pointerReleased(hub);
+        QCOMPARE(rec.homeRequests, homeRequests);
+        QCOMPARE(int(pie.levels().size()), depthAfter);
+        QVERIFY(pie.isOpen());
+    }
+
+    // Dismissing (rules 1.4, 1.12; motion studies "cancel" and "hubrelease").
+    void dismissTable_data()
+    {
+        QTest::addColumn<QString>("script");
+        QTest::addColumn<bool>("open");
+        QTest::addColumn<int>("reason");
+        QTest::addColumn<QString>("chosen");
+        // Scripts: S = summoned by a held press (context), K = by a key;
+        // o = move out onto slice 2, h = move back to the hub, p/r = press or
+        // release where the pointer is, f = move far out past the screen edge
+        // in slice 2's direction, x = Esc, d = host dismisses.
+        QTest::newRow("held summon, out and back, release: cancel") << "Sohr" << false << int(CloseReason::Cancelled) << "";
+        QTest::newRow("held summon released in the hub: stays open") << "Sr" << true << -1 << "";
+        QTest::newRow("held summon, out, release: chooses") << "Sor" << false << int(CloseReason::Chosen) << "2";
+        QTest::newRow("key summon, click a slice") << "Kopr" << false << int(CloseReason::Chosen) << "2";
+        QTest::newRow("key summon, click far outside the pie still chooses") << "Kfpr" << false << int(CloseReason::Chosen) << "2";
+        QTest::newRow("key summon, press on slice, drag to hub, release: cancel") << "Kophr" << false << int(CloseReason::Cancelled) << "";
+        QTest::newRow("key summon, hover only: stays open") << "Koh" << true << -1 << "";
+        QTest::newRow("Esc at the top level") << "Kx" << false << int(CloseReason::Cancelled) << "";
+        QTest::newRow("host dismisses") << "Kd" << false << int(CloseReason::Dismissed) << "";
+    }
+
+    void dismissTable()
+    {
+        QFETCH(QString, script);
+        QFETCH(bool, open);
+        QFETCH(int, reason);
+        QFETCH(QString, chosen);
+        Recorder rec;
+        PieStateMachine pie({}, rec.callbacks());
+        const Point c{960, 540};
+        const Menu menu = testmenus::flat(8);
+        Point p = c;
+        for (QChar ch : script) {
+            const PieGeometry &g = pie.levels().empty() ? PieGeometry{} : pie.levels().back().geometry;
+            switch (ch.toLatin1()) {
+            case 'S':
+                pie.summon(menu, c, screen, Mode::NodeChain, false, true);
+                break;
+            case 'K':
+                pie.summon(menu, c, screen, Mode::NodeChain, false, false);
+                break;
+            case 'o':
+                p = pointAt(c, g.slices[2].center, g.radius - 10);
+                pie.pointerMoved(p);
+                break;
+            case 'f':
+                p = pointAt(c, g.slices[2].center, 900);
+                pie.pointerMoved(p);
+                break;
+            case 'h':
+                p = c;
+                pie.pointerMoved(p);
+                break;
+            case 'p':
+                pie.pointerPressed(p);
+                break;
+            case 'r':
+                pie.pointerReleased(p);
+                break;
+            case 'x':
+                pie.back();
+                break;
+            case 'd':
+                pie.dismiss();
+                break;
+            }
+        }
+        QCOMPARE(pie.isOpen(), open);
+        if (!open) {
+            QCOMPARE(rec.closed.size(), 1u);
+            QCOMPARE(int(rec.closed.front()), reason);
+        }
+        if (!chosen.isEmpty()) {
+            QCOMPARE(rec.activated.size(), 1u);
+            QCOMPARE(QString::fromStdString(joined(rec.activated.front())), chosen);
+        } else {
+            QVERIFY(rec.activated.empty());
+        }
+    }
+
+    void parentNodeClickReturnsToThatLevel()
+    {
+        PieStateMachine pie;
+        pie.summon(testmenus::deep(8, 3), {700, 500}, screen, Mode::NodeChain, true);
+        pie.step(1);
+        pie.select();
+        pie.step(1);
+        pie.select();
+        QCOMPARE(pie.levels().size(), 3u);
+        const Point rootNode = pie.levels()[0].geometry.center;
+        pie.pointerPressed(rootNode);
+        pie.pointerReleased(rootNode);
+        QCOMPARE(pie.levels().size(), 1u);
+    }
+
+    void dimmedSlicesTakeNoAimAndDoNothing()
+    {
+        Menu menu = testmenus::flat(4);
+        menu.root.items[1].enabled = false;
+        Recorder rec;
+        PieStateMachine pie({}, rec.callbacks());
+        pie.summon(menu, {960, 540}, screen, Mode::ChildRing, false);
+        pie.step(1);
+        QCOMPARE(*pie.aimed(), 0u);
+        pie.step(1);
+        QCOMPARE(*pie.aimed(), 2u); // skips the dimmed slice
+        const PieGeometry &g = pie.levels().back().geometry;
+        const Point onDimmed = pointAt(g.center, g.slices[1].center, 100);
+        pie.pointerMoved(onDimmed);
+        QVERIFY(!pie.aimed().has_value());
+        pie.pointerPressed(onDimmed);
+        pie.pointerReleased(onDimmed);
+        QVERIFY(pie.isOpen());
+        QVERIFY(rec.activated.empty());
+    }
+
+    void quickSelectAndHubText()
+    {
+        Menu menu = testmenus::flat(3);
+        menu.root.items[2].shortcut = "Ctrl+X";
+        menu.root.items[2].description = "meta";
+        Recorder rec;
+        PieStateMachine pie({}, rec.callbacks());
+        pie.summon(menu, {960, 540}, screen, Mode::NodeChain, false);
+        QCOMPARE(pie.hubLabel(), std::string("Flat")); // what it was summoned on (rule 1.3)
+        pie.step(3);
+        QCOMPARE(pie.hubLabel(), std::string("Item 2"));
+        QCOMPARE(pie.hubDescription(), std::string("meta"));
+        QVERIFY(!pie.quickSelect("Ctrl+Y"));
+        QVERIFY(pie.quickSelect("Ctrl+X"));
+        QCOMPARE(rec.activated.size(), 1u);
+    }
+
+    void zoomKeepsDirections()
+    {
+        PieStateMachine pie;
+        pie.summon(testmenus::flat(8), {960, 540}, screen, Mode::NodeChain, true);
+        const double before = pie.levels()[0].geometry.radius;
+        pie.zoomBy(2);
+        QVERIFY(pie.levels()[0].geometry.radius > before);
+        QCOMPARE(pie.levels()[0].geometry.slices[3].center, 135.0);
+        pie.zoomBy(-100);
+        QCOMPARE(pie.zoom(), pie.metrics().minZoom);
+    }
+};
+
+QTEST_GUILESS_MAIN(StateMachineTest)
+#include "statemachine_test.moc"

@@ -38,7 +38,9 @@ ecm_setup_version(PROJECT
     COMPATIBILITY SameMinorVersion
 )
 
-# Core layer: C++ standard library only, no Qt GUI and no Plasma.
+# Core layer: the C++ standard library, and Qt Core inside the format reader
+# only; no Qt GUI and no Plasma (KDE foundations p. 10).
+find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core)
 add_subdirectory(src/core)
 
 # Renderer layer: a QML module on Qt 6 (KDE Frameworks join as they are needed).

@@ -4,6 +4,8 @@
 @PACKAGE_INIT@
 
 include(CMakeFindDependencyMacro)
+# The core is a static library that uses Qt Core privately.
+find_dependency(Qt6Core @QT_MIN_VERSION@)
 
 include("${CMAKE_CURRENT_LIST_DIR}/TickTockPieEngineTargets.cmake")
 
