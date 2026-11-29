@@ -55,7 +55,8 @@ PieGeometry layoutLevel(std::size_t count,
                         std::size_t depth,
                         std::size_t ring,
                         const Metrics &m,
-                        const PieGeometry *surrounds)
+                        const PieGeometry *surrounds,
+                        const Anchor *anchor)
 {
     PieGeometry g;
     g.hubRadius = m.hubRadius * zoom;
@@ -77,6 +78,15 @@ PieGeometry layoutLevel(std::size_t count,
         return g;
     }
 
+    const bool anchored = anchor && ring == 0 && (anchor->form == PieForm::EdgeFan || anchor->form == PieForm::CornerFan);
+    if (anchored && anchor->deadRadius >= 0) {
+        g.hubRadius = anchor->deadRadius * zoom;
+    }
+    if (ring > 0 && surrounds && surrounds->form != PieForm::List) {
+        // A ring around a hubless fan keeps its dead zone and its plate.
+        g.hubRadius = surrounds->hubRadius;
+        g.hubless = surrounds->hubless;
+    }
     g.innerRadius = ring == 0 ? g.hubRadius : (m.radius + m.ringWidth * double(ring - 1)) * zoom;
     g.radius = (m.radius + m.ringWidth * double(ring)) * zoom;
 
@@ -85,6 +95,12 @@ PieGeometry layoutLevel(std::size_t count,
         g.form = surrounds->form;
         g.spanStart = surrounds->spanStart;
         g.span = surrounds->span;
+    } else if (anchored) {
+        g.center = at;
+        g.form = anchor->form;
+        g.span = anchor->form == PieForm::CornerFan ? 90 : 180;
+        g.spanStart = norm(anchor->spanStart);
+        g.hubless = anchor->hubless;
     } else {
         placeOnScreen(g, at, screen, zoom, m);
     }
@@ -163,6 +179,11 @@ void assignSlices(PieGeometry &g, std::size_t count, const std::function<bool(st
     }
 }
 } // namespace
+
+Point platePosition(const PieGeometry &g, double gap)
+{
+    return pointAt(g.center, norm(g.spanStart + g.span / 2), g.radius + gap);
+}
 
 Hit hitTest(const PieGeometry &g, Point p)
 {

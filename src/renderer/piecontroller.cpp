@@ -65,6 +65,43 @@ bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode,
     return true;
 }
 
+void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor &anchor, Mode mode, bool isHome, bool buttonHeld)
+{
+    const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
+    m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, m_engine.isOpen() ? m_engine.zoom() : 1.0, anchor);
+}
+
+bool PieController::summonFanJson(const QString &json,
+                                  qreal x,
+                                  qreal y,
+                                  Form form,
+                                  qreal spanStart,
+                                  bool hubless,
+                                  qreal deadRadius,
+                                  Mode mode,
+                                  bool isHome,
+                                  bool buttonHeld)
+{
+    if (form != EdgeFan && form != CornerFan) {
+        m_lastError = QStringLiteral("an anchored pie is an EdgeFan or a CornerFan");
+        Q_EMIT errorChanged();
+        return false;
+    }
+    const MenuReadResult r = readMenu(json.toStdString());
+    if (!r.menu) {
+        m_lastError = q(r.errors.empty() ? std::string("unreadable menu") : r.errors.front());
+        Q_EMIT errorChanged();
+        return false;
+    }
+    Anchor anchor;
+    anchor.form = form == CornerFan ? PieForm::CornerFan : PieForm::EdgeFan;
+    anchor.spanStart = spanStart;
+    anchor.hubless = hubless;
+    anchor.deadRadius = deadRadius;
+    summonAnchored(*r.menu, {x, y}, anchor, mode, isHome, buttonHeld);
+    return true;
+}
+
 void PieController::pointerMoved(qreal x, qreal y)
 {
     m_engine.pointerMoved({x, y});
@@ -191,6 +228,7 @@ QVariantList PieController::levels() const
                            {QStringLiteral("spanStart"), g.spanStart},
                            {QStringLiteral("span"), g.span},
                            {QStringLiteral("hubRadius"), g.hubRadius},
+                           {QStringLiteral("hubless"), g.hubless},
                            {QStringLiteral("innerRadius"), g.innerRadius},
                            {QStringLiteral("radius"), g.radius},
                            {QStringLiteral("rowHeight"), g.rowHeight},

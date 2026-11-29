@@ -182,7 +182,7 @@ Item {
     Rectangle {
         id: hub
         readonly property var lv: view.controller.levels.length > 0 ? view.controller.levels[view.controller.levels.length - 1] : null
-        visible: lv !== null && lv.form !== PieController.List
+        visible: lv !== null && lv.form !== PieController.List && !lv.hubless
         x: lv ? lv.x - width / 2 : 0
         y: lv ? lv.y - height / 2 : 0
         width: lv ? lv.hubRadius * 2 : 0
@@ -207,6 +207,49 @@ Item {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
+                visible: text.length > 0
+                text: view.controller.hubDescription
+                color: palette.placeholderText
+                font.pixelSize: Math.max(9, 10 * view.controller.zoom)
+            }
+        }
+    }
+
+    // A hubless fan (opened from The Timepiece): the host's widget takes the
+    // hub's place, so the aimed name and its metadata sit on a small plate just
+    // past the fan's apex, outside the rim on the fan's center line (rule 4.2).
+    // PLACEHOLDER look and gap (motion studies: "plate look: guess").
+    Rectangle {
+        id: plate
+        readonly property var lv: view.controller.levels.length > 0 ? view.controller.levels[view.controller.levels.length - 1] : null
+        readonly property real gap: 12 * view.controller.zoom
+        readonly property real dir: lv ? view.rad(lv.spanStart + lv.span / 2) : 0
+        readonly property real cx: lv ? lv.x + (lv.radius + gap + height / 2) * Math.cos(dir) : 0
+        readonly property real cy: lv ? lv.y + (lv.radius + gap + height / 2) * Math.sin(dir) : 0
+        objectName: "plate"
+        visible: lv !== null && lv.hubless === true && view.controller.hubLabel.length > 0
+        x: cx - width / 2
+        y: cy - height / 2
+        width: Math.max(plateText.implicitWidth, plateDescription.implicitWidth) + 16
+        height: plateColumn.implicitHeight + 8
+        radius: 6
+        color: palette.window
+        border.color: palette.highlight
+        border.width: 1
+        Column {
+            id: plateColumn
+            anchors.centerIn: parent
+            Text {
+                id: plateText
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: view.controller.hubLabel
+                color: palette.windowText
+                font.bold: true
+                font.pixelSize: Math.max(10, 12 * view.controller.zoom)
+            }
+            Text {
+                id: plateDescription
+                anchors.horizontalCenter: parent.horizontalCenter
                 visible: text.length > 0
                 text: view.controller.hubDescription
                 color: palette.placeholderText
