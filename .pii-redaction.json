@@ -4,6 +4,12 @@
     "handle": "Stealthx3",
     "email": "6005279+Stealthx3@users.noreply.github.com"
   },
-  "allow": ["and", "Stealthx3", "51 Franklin Street"],
+  "allow": [
+    "and",
+    "Stealthx3",
+    "51 Franklin Street",
+    "getty@tty1.service",
+    "serial-getty@ttyS0.service"
+  ],
   "skip": []
 }

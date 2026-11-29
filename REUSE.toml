@@ -3,7 +3,7 @@ version = 1
 # Files that cannot carry an SPDX comment (Markdown, plain text, JSON) and
 # tooling copied verbatim from the project's shared standards.
 [[annotations]]
-path = ["**.md", "**.txt", "**.json", ".gitignore", "REUSE.toml", "scripts/pii-scan.mjs"]
+path = ["**.md", "**.txt", "**.json", ".gitignore", "REUSE.toml", "scripts/pii-scan.mjs", "scripts/lab.sh", "scripts/phone-alerts.mjs", "scripts/progress.mjs", "docs/progress/index.html"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "Tick-Tock contributors"
 SPDX-License-Identifier = "GPL-2.0-or-later"

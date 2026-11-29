@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Build and test every change. The plasma-free job is the layer check: core and
+# renderer must build with no Plasma package installed (KDE foundations p. 10).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plasma-free:
+    name: Core and renderer without Plasma (Arch Linux)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install toolchain, Qt and ECM only
+        run: pacman -Syu --noconfirm --needed base-devel git cmake ninja extra-cmake-modules qt6-base qt6-declarative
+      - name: Check that no Plasma package is installed
+        run: |
+          for p in kwin plasma-workspace libplasma plasma-desktop layer-shell-qt; do
+            if pacman -Q "$p" >/dev/null 2>&1; then echo "::error::$p is installed"; exit 1; fi
+          done
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON -DTICKTOCK_BUILD_HOST=OFF -DCMAKE_INSTALL_PREFIX=/opt/ticktock
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Install and use the exported package
+        run: |
+          cmake --install build
+          cmake -S tests/consumer -B build-consumer -G Ninja -DCMAKE_PREFIX_PATH=/opt/ticktock
+          cmake --build build-consumer
+          ./build-consumer/consumer
