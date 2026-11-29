@@ -21,6 +21,39 @@ void check(const MenuItem &item, const std::string &path, std::vector<std::strin
     if (item.isSubmenu() && !item.action.type.empty()) {
         problems.push_back(path + ": a submenu cannot also have an action");
     }
+    switch (item.control.type) {
+    case ControlType::None:
+        break;
+    case ControlType::Reel:
+        if (!item.isSubmenu()) {
+            problems.push_back(path + ": a reel needs items");
+        }
+        break;
+    case ControlType::Flip:
+        if (item.isSubmenu()) {
+            problems.push_back(path + ": a flip slice cannot have items");
+        }
+        break;
+    case ControlType::Pull:
+        if (item.isSubmenu() || item.action.type.empty()) {
+            problems.push_back(path + ": a pull past the rim needs the action it confirms, and no items");
+        }
+        break;
+    case ControlType::Dial:
+    case ControlType::DetentDial:
+    case ControlType::ColorWheel:
+    case ControlType::HubPad:
+        if (item.isSubmenu() || !item.action.type.empty()) {
+            problems.push_back(path + ": a " + controlTypeName(item.control.type) + " has no items and no action");
+        }
+        if (item.control.binding.empty()) {
+            problems.push_back(path + ": a " + controlTypeName(item.control.type) + " needs a binding");
+        }
+        break;
+    }
+    if (item.checked && !item.isFlip()) {
+        problems.push_back(path + ": only a flip slice can be checked");
+    }
     std::set<std::string> ids;
     for (const MenuItem &child : item.items) {
         const std::string childPath = path + "/" + (child.id.empty() ? "?" : child.id);
@@ -31,6 +64,39 @@ void check(const MenuItem &item, const std::string &path, std::vector<std::strin
     }
 }
 } // namespace
+
+namespace
+{
+const std::pair<ControlType, const char *> controlNames[] = {
+    {ControlType::Dial, "dial"},
+    {ControlType::DetentDial, "detent-dial"},
+    {ControlType::Flip, "flip"},
+    {ControlType::ColorWheel, "color-wheel"},
+    {ControlType::Pull, "pull"},
+    {ControlType::Reel, "reel"},
+    {ControlType::HubPad, "hub-pad"},
+};
+} // namespace
+
+std::string controlTypeName(ControlType type)
+{
+    for (const auto &[t, name] : controlNames) {
+        if (t == type) {
+            return name;
+        }
+    }
+    return {};
+}
+
+std::optional<ControlType> controlTypeFromName(const std::string &name)
+{
+    for (const auto &[t, n] : controlNames) {
+        if (name == n) {
+            return t;
+        }
+    }
+    return std::nullopt;
+}
 
 std::vector<std::string> validate(const Menu &menu)
 {

@@ -57,7 +57,9 @@ enum class PieForm {
     Full, ///< A whole pie around its hub.
     EdgeFan, ///< A half circle facing into the screen (rule 1.6).
     CornerFan, ///< PLACEHOLDER: a quarter fan into the screen (open point, decision log "Edges").
-    List, ///< Below the third level (rule 2.23); also stands in for the A to Z reel (rule 2.21) until tick-tock-controls has it.
+    List, ///< Below the third level (rule 2.23); also stands in for the A to Z reel (rule 2.21) when no controls are available.
+    Reel, ///< More than eight items, or a reel slice: the A to Z reel in the pie's place (rules 2.15, 2.21), drawn and driven by tick-tock-controls.
+    Control, ///< A control slice opened in the pie's place as a pie of its own (rule 2.7), drawn and driven by tick-tock-controls.
 };
 
 /// A fan placed by its host instead of by the screen edges. Pies opened from
@@ -129,6 +131,13 @@ PieGeometry layoutLevel(std::size_t count,
 /// rim (rule 4.2).
 Point platePosition(const PieGeometry &fan, double gap);
 
+/// Lays out a control or a reel in the place of the pie it was opened from
+/// (rule 2.7): a whole disc around `at`, the size of a pie at this zoom.
+/// PLACEHOLDER: near a screen edge the disc moves just far enough to stay whole
+/// on screen; the design documents do not say how a control meets an edge.
+/// Reels list their items as slices with no angles (the reel places them).
+PieGeometry layoutInPlace(PieForm form, std::size_t count, const std::vector<bool> &enabled, Point at, const Rect &screen, double zoom, const Metrics &metrics);
+
 struct Hit {
     enum class Kind { None, Hub, Slice };
     Kind kind = Kind::None;
@@ -138,7 +147,8 @@ struct Hit {
 /// Which part of one level a point belongs to. Outside the hub every point on
 /// the screen belongs to a slice of a pie: sectors run to the screen edge
 /// (rule 1.12), so only the angle counts. In a fan, a direction outside the
-/// fan's span goes to the nearer end slice. Lists hit by row.
+/// fan's span goes to the nearer end slice. Lists hit by row. Reels and
+/// controls hit nothing here: their own input mapping does (rule 2.7).
 Hit hitTest(const PieGeometry &level, Point p);
 
 } // namespace ticktock::pieengine

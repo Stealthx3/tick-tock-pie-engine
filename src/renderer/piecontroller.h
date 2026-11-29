@@ -37,13 +37,18 @@ class PieController : public QObject
     /// x and y (the screen's origin subtracted), for looks that draw an aim hand
     /// following it (docs/looks.md). Read only: looks never feed it back.
     Q_PROPERTY(QPointF pointer READ pointer NOTIFY pointerChanged)
+    /// Set by tick-tock-controls' ControlHost: controls and reels can be drawn
+    /// and driven. Without it, long levels are lists and control slices dimmed.
+    Q_PROPERTY(bool controlsAvailable READ controlsAvailable WRITE setControlsAvailable NOTIFY changed)
+    /// The newest level is a control or a reel in the pie's place (rule 2.7).
+    Q_PROPERTY(bool controlActive READ controlActive NOTIFY changed)
 
 public:
     enum Mode { NodeChain, ChildRing };
     Q_ENUM(Mode)
     enum CloseReason { Chosen, Cancelled, Dismissed };
     Q_ENUM(CloseReason)
-    enum Form { Full, EdgeFan, CornerFan, List };
+    enum Form { Full, EdgeFan, CornerFan, List, Reel, Control };
     Q_ENUM(Form)
 
     explicit PieController(QObject *parent = nullptr);
@@ -90,6 +95,12 @@ public:
     Q_INVOKABLE bool quickSelect(const QString &shortcut);
     Q_INVOKABLE void zoomBy(int notches);
     Q_INVOKABLE void dismiss();
+    /// Controls: choose item `index` of the newest level (a reel's pick).
+    Q_INVOKABLE void chooseItem(int index);
+    /// Controls: a control finished with a selection; the pie closes.
+    Q_INVOKABLE void done();
+    /// Controls: a flip slice's bound value changed; `path` as in activated().
+    Q_INVOKABLE bool setChecked(const QStringList &path, bool checked);
 
     bool isOpen() const;
     bool isHome() const;
@@ -105,6 +116,9 @@ public:
     void setScreen(const QRectF &screen);
     QString lastError() const;
     QPointF pointer() const;
+    bool controlsAvailable() const;
+    void setControlsAvailable(bool available);
+    bool controlActive() const;
 
     ticktock::pieengine::PieStateMachine &engine()
     {
@@ -120,6 +134,8 @@ Q_SIGNALS:
     void closed(CloseReason reason);
     /// A deliberate click on the hub of a pie that is not the home pie.
     void homeRequested(qreal x, qreal y);
+    /// A flip slice flipped: its id path, new state, binding and action.
+    void toggled(const QStringList &path, bool checked, const QString &binding, const QString &actionType, const QVariantMap &actionArgs);
 
 private:
     ticktock::pieengine::PieStateMachine m_engine;

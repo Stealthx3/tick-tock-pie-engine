@@ -33,6 +33,10 @@ struct Level {
     PieGeometry geometry;
     Point openedAt; ///< Where the stroke or click opened it (node chain), before edge rules.
     bool placedByPointer = false; ///< Opened at a pointer position, not derived from its parent.
+    /// A control or a reel in the place of the pie it was opened from (rule
+    /// 2.7): it adds no node to a chain, and the pie it replaced is hidden
+    /// until Back. Its input is the control's, not the engine's.
+    bool inPlace = false;
 };
 
 struct Callbacks {
@@ -44,6 +48,9 @@ struct Callbacks {
     /// host should open the home pie in the same spot (rules 1.4, 1.5),
     /// calling summon() with rootCenter().
     std::function<void()> homeRequested;
+    /// A flip slice was flipped (rules 2.12, 2.26); `checked` is its new state.
+    /// The pie stays open unless a stroke ended on the slice.
+    std::function<void(const std::vector<std::string> &path, const MenuItem &item, bool checked)> toggled;
     /// Anything visible changed (aim, levels, zoom, mode).
     std::function<void()> changed;
 };
@@ -82,6 +89,30 @@ public:
     void back(); ///< One level out; at the top level, close (Esc, right-click; rule 1.12).
     void home(); ///< The hub's action, as if the hub were clicked.
     bool quickSelect(const std::string &shortcut); ///< A slice of the current level whose shortcut matches.
+
+    // Controls (tick-tock-controls drives these while a control is open).
+    /// Whether a host draws and drives controls. Without them a level of more
+    /// than eight is a plain list and control slices are dimmed, as in format
+    /// version 1. Set it before summon().
+    void setControlsAvailable(bool available);
+    bool controlsAvailable() const
+    {
+        return m_controlsAvailable;
+    }
+    /// The newest level is a control or a reel in the pie's place: pointer,
+    /// step and select intents are the control's and do nothing here.
+    bool controlActive() const;
+    /// Choose item `index` of the newest level, as a click would: a reel's pick
+    /// at its marker (rule 2.15). A leaf runs and closes, a submenu opens in
+    /// the reel's place, a flip slice flips, a control opens.
+    void chooseItem(std::size_t index);
+    /// A control finished with a selection: the pie closes (CloseReason::Chosen).
+    void done();
+    /// The bound value of a flip slice changed elsewhere; `path` as in activated().
+    bool setChecked(const std::vector<std::string> &path, bool checked);
+    /// Flip slices of the newest level that are on (the hub counts them, p. 42).
+    std::size_t checkedCount() const;
+    bool hasFlipSlices() const;
 
     void zoomBy(int notches); ///< Size only; directions and actions stay (rule 1.15).
     void setMode(Mode mode); ///< The active input changed; the same path, re-laid out.
@@ -131,8 +162,14 @@ private:
     };
     Target targetAt(Point p) const;
     void aim(std::optional<std::size_t> slice);
-    void choose(std::size_t slice, std::optional<Point> at);
+    /// `stroke`: a stroke ended on the slice, rather than a click or a key.
+    void choose(std::size_t slice, std::optional<Point> at, bool stroke);
     void openSubmenu(std::size_t slice, std::optional<Point> at);
+    void openInPlace(std::size_t slice);
+    bool opensInPlace(const MenuItem &item, std::size_t depth) const;
+    bool choosable(const MenuItem &item) const;
+    bool isNode(std::size_t level) const;
+    std::size_t baseOf(std::size_t level) const;
     void truncateTo(std::size_t level);
     void close(CloseReason reason);
     void relayout();
@@ -148,6 +185,7 @@ private:
     Mode m_mode = Mode::NodeChain;
     bool m_open = false;
     bool m_isHome = false;
+    bool m_controlsAvailable = false;
     double m_zoom = 1.0;
     std::vector<Level> m_levels;
     std::optional<std::size_t> m_aimed;

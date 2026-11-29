@@ -1,0 +1,15 @@
+{
+  "format": "org.ticktock.menu",
+  "version": 2,
+  "menu": {
+    "id": "quick",
+    "label": "Quick settings",
+    "items": [
+      { "id": "volume", "label": "Volume", "icon": "audio-volume-high", "control": { "type": "dial", "binding": "output-volume" } },
+      { "id": "mute", "label": "Mute", "icon": "audio-volume-muted", "control": { "type": "flip", "binding": "output-mute" } },
+      { "id": "brightness", "label": "Brightness", "icon": "brightness-high", "control": { "type": "dial", "binding": "screen-brightness" } },
+      { "id": "dnd", "label": "Do not disturb", "icon": "notifications-disabled", "checked": true, "control": { "type": "flip" },
+        "action": { "type": "notifications.dnd" } }
+    ]
+  }
+}

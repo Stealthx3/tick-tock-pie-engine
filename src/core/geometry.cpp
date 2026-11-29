@@ -108,6 +108,22 @@ PieGeometry layoutLevel(std::size_t count,
     return g;
 }
 
+PieGeometry layoutInPlace(PieForm form, std::size_t count, const std::vector<bool> &enabled, Point at, const Rect &screen, double zoom, const Metrics &m)
+{
+    PieGeometry g;
+    g.form = form;
+    g.hubRadius = m.hubRadius * zoom;
+    g.innerRadius = g.hubRadius;
+    g.radius = m.radius * zoom;
+    const double r = g.radius;
+    const double left = screen.x, top = screen.y, right = screen.x + screen.width, bottom = screen.y + screen.height;
+    g.center = {std::clamp(at.x, left + r, std::max(left + r, right - r)), std::clamp(at.y, top + r, std::max(top + r, bottom - r))};
+    for (std::size_t i = 0; i < count; ++i) {
+        g.slices.push_back({i, 0, 0, 0, enabled.empty() || (i < enabled.size() && enabled[i])});
+    }
+    return g;
+}
+
 namespace
 {
 void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, const Metrics &m)
@@ -187,6 +203,9 @@ Point platePosition(const PieGeometry &g, double gap)
 
 Hit hitTest(const PieGeometry &g, Point p)
 {
+    if (g.form == PieForm::Reel || g.form == PieForm::Control) {
+        return {};
+    }
     if (g.form == PieForm::List) {
         const double dx = p.x - g.center.x, dy = p.y - g.center.y;
         if (dx < 0 || dx > g.width || dy < 0 || g.rowHeight <= 0) {

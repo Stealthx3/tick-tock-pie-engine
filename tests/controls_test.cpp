@@ -1,0 +1,379 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Controls are slices (menu format version 2): control slices open in the
+// pie's place and leave their input to tick-tock-controls (rule 2.7), levels of
+// more than eight become a reel (rule 2.21), and flip slices are switches
+// (rules 2.12, 2.26).
+
+#include "menuformat.h"
+#include "statemachine.h"
+#include "testmenus.h"
+
+#include <QFile>
+#include <QTest>
+
+using namespace ticktock::pieengine;
+
+namespace
+{
+const Rect screen{0, 0, 1920, 1080};
+const Point centre{960, 540};
+
+struct Recorder {
+    std::vector<std::string> activated;
+    std::vector<CloseReason> closed;
+    std::vector<std::pair<std::string, bool>> toggled;
+
+    Callbacks callbacks()
+    {
+        Callbacks cb;
+        cb.activated = [this](const std::vector<std::string> &path, const MenuItem &) {
+            activated.push_back(join(path));
+        };
+        cb.closed = [this](CloseReason r) {
+            closed.push_back(r);
+        };
+        cb.toggled = [this](const std::vector<std::string> &path, const MenuItem &, bool checked) {
+            toggled.emplace_back(join(path), checked);
+        };
+        return cb;
+    }
+    static std::string join(const std::vector<std::string> &path)
+    {
+        std::string s;
+        for (const std::string &p : path) {
+            s += (s.empty() ? "" : "/") + p;
+        }
+        return s;
+    }
+};
+
+MenuItem control(const std::string &id, ControlType type, const std::string &binding)
+{
+    MenuItem m;
+    m.id = id;
+    m.label = id;
+    m.control.type = type;
+    m.control.binding = binding;
+    return m;
+}
+
+// Slice 0 a dial, 1 a flip slice (on), 2 a flip slice (off), 3 a submenu of
+// twelve, 4 a pull past the rim, 5 a plain leaf, 6 a submenu of three.
+Menu mixed()
+{
+    Menu menu;
+    menu.root.id = "root";
+    menu.root.label = "Quick";
+    menu.root.items.push_back(control("volume", ControlType::Dial, "output-volume"));
+    MenuItem wifi = control("wifi", ControlType::Flip, "wifi");
+    wifi.checked = true;
+    menu.root.items.push_back(wifi);
+    menu.root.items.push_back(control("mute", ControlType::Flip, "output-mute"));
+    MenuItem many;
+    many.id = "many";
+    many.label = "Many";
+    many.items = testmenus::leaves("m", 12);
+    menu.root.items.push_back(many);
+    MenuItem pull = control("delete", ControlType::Pull, "");
+    pull.action.type = "file.delete";
+    menu.root.items.push_back(pull);
+    menu.root.items.push_back(testmenus::leaves("leaf", 1).front());
+    MenuItem few;
+    few.id = "few";
+    few.label = "Few";
+    few.items = testmenus::leaves("f", 3);
+    few.items[0].items = testmenus::leaves("g", 2);
+    few.items[0].action = {};
+    menu.root.items.push_back(few);
+    return menu;
+}
+
+// The point on slice `i`'s centre line, just inside the rim of the newest level.
+Point onSlice(const PieStateMachine &pie, std::size_t i)
+{
+    const PieGeometry &g = pie.levels().back().geometry;
+    return pointAt(g.center, g.slices[i].center, (g.innerRadius + g.radius) / 2);
+}
+
+void click(PieStateMachine &pie, Point p)
+{
+    pie.pointerMoved(p);
+    pie.pointerPressed(p);
+    pie.pointerReleased(p);
+}
+} // namespace
+
+class ControlsTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void formatVersion2RoundTrip()
+    {
+        const std::string json = writeMenu(mixed());
+        QVERIFY(json.find("\"version\": 2") != std::string::npos);
+        const MenuReadResult r = readMenu(json);
+        QVERIFY2(r.menu.has_value(), r.errors.empty() ? "" : r.errors.front().c_str());
+        QCOMPARE(*r.menu, mixed());
+        QVERIFY(r.warnings.empty());
+    }
+
+    void documentedExampleReads()
+    {
+        QFile f(QStringLiteral(EXAMPLE_CONTROLS));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const MenuReadResult r = readMenu(f.readAll().toStdString());
+        QVERIFY2(r.menu.has_value(), r.errors.empty() ? "" : r.errors.front().c_str());
+        QVERIFY(r.warnings.empty());
+        QCOMPARE(r.menu->root.items[0].control.type, ControlType::Dial);
+        QVERIFY(r.menu->root.items[3].checked);
+    }
+
+    void version1IgnoresControls()
+    {
+        // A version 1 reader never knew these keys: they warn and are skipped.
+        const MenuReadResult r = readMenu(R"({"format":"org.ticktock.menu","version":1,"menu":{"id":"r","label":"R","items":[
+            {"id":"v","label":"Volume","control":{"type":"dial","binding":"output-volume"},"checked":true}]}})");
+        QVERIFY(r.menu.has_value());
+        QCOMPARE(r.menu->root.items[0].control.type, ControlType::None);
+        QCOMPARE(r.warnings.size(), std::size_t(2));
+    }
+
+    void validation_data()
+    {
+        QTest::addColumn<QString>("item");
+        QTest::addColumn<QString>("error");
+        QTest::newRow("unknown type") << R"({"id":"a","label":"A","control":{"type":"knob"}})" << "\"control\" must be an object";
+        QTest::newRow("dial without binding") << R"({"id":"a","label":"A","control":{"type":"dial"}})" << "needs a binding";
+        QTest::newRow("dial with items") << R"({"id":"a","label":"A","control":{"type":"dial","binding":"x"},"items":[{"id":"b","label":"B"}]})"
+                                         << "has no items and no action";
+        QTest::newRow("flip with items") << R"({"id":"a","label":"A","control":{"type":"flip"},"items":[{"id":"b","label":"B"}]})"
+                                         << "a flip slice cannot have items";
+        QTest::newRow("checked leaf") << R"({"id":"a","label":"A","checked":true})" << "only a flip slice can be checked";
+        QTest::newRow("empty reel") << R"({"id":"a","label":"A","control":{"type":"reel"}})" << "a reel needs items";
+        QTest::newRow("pull without action") << R"({"id":"a","label":"A","control":{"type":"pull"}})" << "needs the action it confirms";
+    }
+    void validation()
+    {
+        QFETCH(QString, item);
+        QFETCH(QString, error);
+        const std::string doc = R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"r","label":"R","items":[)" + item.toStdString() + "]}}";
+        const MenuReadResult r = readMenu(doc);
+        QVERIFY(!r.menu.has_value());
+        QVERIFY2(!r.errors.empty() && r.errors.front().find(error.toStdString()) != std::string::npos, r.errors.empty() ? "" : r.errors.front().c_str());
+    }
+
+    void withoutControlsAsVersion1()
+    {
+        // A host without tick-tock-controls: lists for long levels, control
+        // slices dimmed, as before.
+        PieStateMachine pie;
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        pie.summon(testmenus::flat(12), centre, screen, Mode::NodeChain, false);
+        QCOMPARE(pie.levels().back().geometry.form, PieForm::List);
+        QVERIFY(!pie.controlActive());
+
+        pie.summon(mixed(), centre, screen, Mode::NodeChain, false);
+        QVERIFY(!pie.levels().back().geometry.slices[0].enabled);
+        click(pie, onSlice(pie, 0));
+        QVERIFY(pie.isOpen());
+        QCOMPARE(pie.levels().size(), std::size_t(1));
+        pie.step(1);
+        QCOMPARE(pie.aimed(), std::optional<std::size_t>(1)); // steps skip the dimmed dial
+    }
+
+    void longRootIsAReel()
+    {
+        PieStateMachine pie;
+        pie.setControlsAvailable(true);
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        pie.summon(testmenus::flat(12), centre, screen, Mode::NodeChain, false, /*buttonHeld*/ true);
+        QCOMPARE(pie.levels().back().geometry.form, PieForm::Reel);
+        QVERIFY(pie.controlActive());
+        QCOMPARE(pie.levels().back().geometry.slices.size(), std::size_t(12));
+        // The reel's input is its own: the engine ignores pointer and keys.
+        pie.pointerReleased(centre);
+        pie.step(1);
+        pie.select();
+        QVERIFY(pie.isOpen());
+        QVERIFY(rec.activated.empty());
+        // The reel's pick at its marker.
+        pie.chooseItem(7);
+        QCOMPARE(rec.activated, std::vector<std::string>{"7"});
+        QCOMPARE(rec.closed, std::vector<CloseReason>{CloseReason::Chosen});
+    }
+
+    void reelBackClosesAtTheTop()
+    {
+        PieStateMachine pie;
+        pie.setControlsAvailable(true);
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        pie.summon(testmenus::flat(9), centre, screen, Mode::NodeChain, false);
+        pie.back();
+        QCOMPARE(rec.closed, std::vector<CloseReason>{CloseReason::Cancelled});
+    }
+
+    void longSubmenuOpensAReelInPlace()
+    {
+        for (Mode mode : {Mode::NodeChain, Mode::ChildRing}) {
+            PieStateMachine pie;
+            pie.setControlsAvailable(true);
+            Recorder rec;
+            pie.setCallbacks(rec.callbacks());
+            pie.summon(mixed(), centre, screen, mode, false);
+            const Point hub = pie.levels().back().geometry.center;
+            click(pie, onSlice(pie, 3));
+            QCOMPARE(pie.levels().size(), std::size_t(2));
+            QVERIFY(pie.levels().back().inPlace);
+            QCOMPARE(pie.levels().back().geometry.form, PieForm::Reel);
+            QCOMPARE(pie.levels().back().geometry.center.x, hub.x); // the pie's place, not a node
+            QCOMPARE(pie.levels().back().geometry.center.y, hub.y);
+            // Back restores the pie it replaced, aimed at the reel's slice.
+            pie.back();
+            QCOMPARE(pie.levels().size(), std::size_t(1));
+            QCOMPARE(pie.aimed(), std::optional<std::size_t>(3));
+            QVERIFY(pie.isOpen());
+        }
+    }
+
+    void strokeDoesNotOpenAReelAsANode()
+    {
+        PieStateMachine pie;
+        pie.setControlsAvailable(true);
+        pie.summon(mixed(), centre, screen, Mode::NodeChain, false, true);
+        const PieGeometry &g = pie.levels().back().geometry;
+        const double far = g.radius + pie.metrics().commitDistance + 40;
+        pie.pointerMoved(pointAt(g.center, g.slices[3].center, far));
+        QCOMPARE(pie.levels().size(), std::size_t(1)); // crossing opens no node
+        pie.pointerReleased(pointAt(g.center, g.slices[3].center, far));
+        QVERIFY(pie.controlActive()); // the release opens it in place
+    }
+
+    void submenuFromAReel()
+    {
+        // Choosing a submenu on a reel opens it in the reel's place; in child
+        // ring mode its own submenus ring around it.
+        Menu menu = testmenus::flat(10);
+        menu.root.items[2].action = {};
+        menu.root.items[2].items = testmenus::deep(3, 2).root.items;
+        PieStateMachine pie;
+        pie.setControlsAvailable(true);
+        pie.summon(menu, centre, screen, Mode::ChildRing, false);
+        const Point hub = pie.levels().back().geometry.center;
+        pie.chooseItem(2);
+        QCOMPARE(pie.levels().size(), std::size_t(2));
+        QVERIFY(!pie.controlActive());
+        QCOMPARE(pie.levels().back().geometry.form, PieForm::Full);
+        QCOMPARE(pie.levels().back().geometry.center.x, hub.x);
+        pie.step(1);
+        pie.select();
+        QCOMPARE(pie.levels().size(), std::size_t(3));
+        QCOMPARE(pie.levels().back().geometry.innerRadius, pie.metrics().radius); // first ring around it
+        pie.back();
+        pie.back();
+        QVERIFY(pie.controlActive()); // back on the reel
+        QCOMPARE(pie.aimed(), std::optional<std::size_t>(2));
+    }
+
+    void dialOpensInPlace()
+    {
+        PieStateMachine pie;
+        pie.setControlsAvailable(true);
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        pie.summon(mixed(), centre, screen, Mode::NodeChain, false, /*buttonHeld*/ true);
+        // A stroke from the hub that ends on the dial: it opens, and the held
+        // press is reset (rule 2.7).
+        const Point p = onSlice(pie, 0);
+        pie.pointerMoved(p);
+        pie.pointerReleased(p);
+        QCOMPARE(pie.levels().size(), std::size_t(2));
+        QCOMPARE(pie.levels().back().geometry.form, PieForm::Control);
+        QCOMPARE(pie.levels().back().item->control.binding, std::string("output-volume"));
+        QVERIFY(pie.controlActive());
+        QCOMPARE(pie.hubLabel(), std::string("volume"));
+        click(pie, pointAt(pie.levels().back().geometry.center, 0, 100)); // ignored: the dial's own input
+        QCOMPARE(pie.levels().size(), std::size_t(2));
+        pie.back();
+        QCOMPARE(pie.levels().size(), std::size_t(1));
+        QCOMPARE(pie.aimed(), std::optional<std::size_t>(0));
+        pie.select(); // Enter opens it again
+        QVERIFY(pie.controlActive());
+        pie.done();
+        QCOMPARE(rec.closed, std::vector<CloseReason>{CloseReason::Chosen});
+        QVERIFY(rec.activated.empty());
+    }
+
+    void flipSlices()
+    {
+        PieStateMachine pie;
+        pie.setControlsAvailable(true);
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        pie.summon(mixed(), centre, screen, Mode::NodeChain, false);
+        QVERIFY(pie.hasFlipSlices());
+        QCOMPARE(pie.checkedCount(), std::size_t(1));
+        // A click flips it and the pie stays open.
+        click(pie, onSlice(pie, 2));
+        QVERIFY(pie.isOpen());
+        QCOMPARE(rec.toggled.back(), std::make_pair(std::string("mute"), true));
+        QCOMPARE(pie.checkedCount(), std::size_t(2));
+        click(pie, onSlice(pie, 1));
+        QCOMPARE(rec.toggled.back(), std::make_pair(std::string("wifi"), false));
+        // Keys flip too, and stay open.
+        pie.step(1); // from wifi to mute
+        pie.select();
+        QCOMPARE(rec.toggled.back(), std::make_pair(std::string("mute"), false));
+        QVERIFY(pie.isOpen());
+        QVERIFY(rec.closed.empty());
+        // The bound value changed elsewhere.
+        QVERIFY(pie.setChecked({"wifi"}, true));
+        QCOMPARE(pie.checkedCount(), std::size_t(1));
+        QVERIFY(!pie.setChecked({"leaf0"}, true)); // not a flip slice
+        QVERIFY(!pie.setChecked({"nothing"}, true));
+        // A stroke that ends on a flip slice flips it and closes (rule 2.26).
+        pie.pointerPressed(pie.levels().back().geometry.center);
+        pie.pointerMoved(onSlice(pie, 2));
+        pie.pointerReleased(onSlice(pie, 2));
+        QCOMPARE(rec.toggled.back(), std::make_pair(std::string("mute"), true));
+        QCOMPARE(rec.closed, std::vector<CloseReason>{CloseReason::Chosen});
+        QVERIFY(rec.activated.empty());
+    }
+
+    void flipInsideAReelStaysOpen()
+    {
+        Menu menu = testmenus::flat(10);
+        menu.root.items[4] = control("dnd", ControlType::Flip, "");
+        menu.root.items[4].label = "Do not disturb";
+        PieStateMachine pie;
+        pie.setControlsAvailable(true);
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        pie.summon(menu, centre, screen, Mode::NodeChain, false);
+        pie.chooseItem(4);
+        QCOMPARE(rec.toggled.back(), std::make_pair(std::string("dnd"), true));
+        QVERIFY(pie.isOpen());
+        QVERIFY(pie.controlActive());
+    }
+
+    void pullStaysDimmedUntilBuilt()
+    {
+        PieStateMachine pie;
+        pie.setControlsAvailable(true);
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        pie.summon(mixed(), centre, screen, Mode::NodeChain, false);
+        QVERIFY(!pie.levels().back().geometry.slices[4].enabled);
+        click(pie, onSlice(pie, 4));
+        QVERIFY(rec.activated.empty());
+        QVERIFY(pie.isOpen());
+    }
+};
+
+QTEST_GUILESS_MAIN(ControlsTest)
+#include "controls_test.moc"

@@ -11,13 +11,15 @@ add_test(NAME tick-tock-pie-engine.core.version COMMAND pieengine_core_version_t
 
 # Unit tests of the core: the menu format, layout and hit testing, and the
 # state machine tables (README, "Done when").
-foreach(_test menu_format geometry statemachine)
+foreach(_test menu_format geometry statemachine controls)
     ecm_add_test(${_test}_test.cpp
         TEST_NAME tick-tock-pie-engine.core.${_test}
         LINK_LIBRARIES TickTock::PieEngineCore Qt6::Test)
 endforeach()
 target_compile_definitions(tick-tock-pie-engine.core.menu_format PRIVATE
     EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json")
+target_compile_definitions(tick-tock-pie-engine.core.controls PRIVATE
+    EXAMPLE_CONTROLS="${PROJECT_SOURCE_DIR}/docs/examples/controls.json")
 
 # The renderer: PieView and PieController from the built QML module.
 if(TICKTOCK_BUILD_RENDERER)

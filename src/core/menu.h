@@ -9,6 +9,7 @@
 #pragma once
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,36 @@ struct Action {
     bool operator==(const Action &) const = default;
 };
 
+/// The seven control types (rules 2.7 to 2.16). A slice that declares one is
+/// a control: it changes a value instead of running an action and closing.
+enum class ControlType {
+    None, ///< A plain slice or submenu.
+    Dial, ///< The endless dial (rule 2.9), e.g. volume or seeking.
+    DetentDial, ///< Stepped values that click at each step (rule 2.11).
+    Flip, ///< The slice itself is a switch (rules 2.12, 2.26).
+    ColorWheel, ///< Hue around the ring, tints toward the hub (rule 2.13).
+    Pull, ///< Pulled past the rim to a notch to confirm its action (rule 2.14).
+    Reel, ///< Its items spin along the rim (rule 2.15); also every level of more than eight (rule 2.21).
+    HubPad, ///< Two linked values on the hub, presets as slices (rule 2.16).
+};
+
+/// The name a menu document uses for a control type ("dial", "detent-dial",
+/// "flip", "color-wheel", "pull", "reel", "hub-pad"); empty for None.
+std::string controlTypeName(ControlType type);
+/// The type for a name, or nothing for an unknown name.
+std::optional<ControlType> controlTypeFromName(const std::string &name);
+
+/// What a control slice is and what it is bound to. The engine never reads or
+/// writes the bound value: tick-tock-controls does, by `binding` (case study
+/// p. 40, "The control model": type, binding and placement are separate).
+struct Control {
+    ControlType type = ControlType::None;
+    std::string binding; ///< The bound value, e.g. "output-volume". Required for dials, wheels and pads.
+    std::map<std::string, std::string> args; ///< Extra settings for the binding (its units, its target, ...).
+
+    bool operator==(const Control &) const = default;
+};
+
 /// One slice, or the root of a menu. An item with `items` is a submenu.
 struct MenuItem {
     std::string id; ///< Stable among its siblings (rule 2.31): slices keep their place by id.
@@ -33,11 +64,21 @@ struct MenuItem {
     std::string shortcut; ///< Key combination that quick-selects it, e.g. "Ctrl+X" (rule 2.35).
     bool enabled = true; ///< false: stays in its slot, dimmed (rules 2.28, 2.30).
     Action action;
+    Control control; ///< Format version 2: the slice is a control (rule 2.7).
+    bool checked = false; ///< Flip slices only: the switch is on (rule 2.12).
     std::vector<MenuItem> items;
 
     bool isSubmenu() const
     {
         return !items.empty();
+    }
+    bool isControl() const
+    {
+        return control.type != ControlType::None;
+    }
+    bool isFlip() const
+    {
+        return control.type == ControlType::Flip;
     }
     bool operator==(const MenuItem &) const = default;
 };
