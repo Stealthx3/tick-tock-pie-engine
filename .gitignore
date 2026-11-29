@@ -1,0 +1,17 @@
+# Build output
+/build/
+/build-*/
+/_build/
+# Editors and tools
+.cache/
+.clangd/
+compile_commands.json
+*.user
+*.kdev4
+.kdev4/
+.vscode/
+.idea/
+*.swp
+*~
+# Local Claude Code settings
+.claude/settings.local.json
