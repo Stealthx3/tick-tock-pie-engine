@@ -177,6 +177,79 @@ private Q_SLOTS:
         QCOMPARE(ring.innerRadius, root.radius);
         QVERIFY(ring.radius > root.radius);
     }
+
+    // A fan placed by its host (pies opened from The Timepiece, rule 4.2):
+    // the apex stays exactly where the host put it, even right at the screen
+    // edge, in the form and direction the host asked for, with no hub drawn
+    // and a dead zone of the host's size; its sectors still reach the edge.
+    void anchoredFans_data()
+    {
+        QTest::addColumn<double>("x");
+        QTest::addColumn<double>("y");
+        QTest::addColumn<int>("form");
+        QTest::addColumn<double>("spanStart");
+        QTest::newRow("bottom center, half fan") << 960.0 << 1040.0 << int(PieForm::EdgeFan) << 270.0;
+        QTest::newRow("top edge, half fan") << 960.0 << 40.0 << int(PieForm::EdgeFan) << 90.0;
+        QTest::newRow("right edge, half fan") << 1880.0 << 540.0 << int(PieForm::EdgeFan) << 180.0;
+        QTest::newRow("bottom-left corner, quarter fan") << 40.0 << 1040.0 << int(PieForm::CornerFan) << 0.0;
+        QTest::newRow("off-center band, half fan") << 1300.0 << 1040.0 << int(PieForm::EdgeFan) << 270.0;
+    }
+    void anchoredFans()
+    {
+        QFETCH(double, x);
+        QFETCH(double, y);
+        QFETCH(int, form);
+        QFETCH(double, spanStart);
+        Anchor a;
+        a.form = PieForm(form);
+        a.spanStart = spanStart;
+        a.deadRadius = 30;
+        const PieGeometry g = layoutLevel(form == int(PieForm::CornerFan) ? 4 : 8, {}, {x, y}, screen, 1.0, 0, 0, m, nullptr, &a);
+        QCOMPARE(int(g.form), form);
+        QCOMPARE(g.center.x, x);
+        QCOMPARE(g.center.y, y);
+        QCOMPARE(g.spanStart, spanStart);
+        QCOMPARE(g.span, form == int(PieForm::CornerFan) ? 90.0 : 180.0);
+        QVERIFY(g.hubless);
+        QCOMPARE(g.hubRadius, 30.0);
+        QCOMPARE(g.innerRadius, 30.0);
+        QCOMPARE(int(hitTest(g, {x, y - 1}).kind), int(Hit::Kind::Hub));
+        QCOMPARE(g.slices.front().from, spanStart);
+        expectSectorsReachEdge(g);
+        // The plate sits on the center line, past the rim.
+        const Point plate = platePosition(g, 10);
+        QCOMPARE(qRound(distance(g.center, plate)), qRound(g.radius + 10));
+        QCOMPARE(qRound(angleOf(g.center, plate)), qRound(std::fmod(spanStart + g.span / 2, 360.0)));
+    }
+
+    void anchoredFanZoomScalesTheDeadZone()
+    {
+        Anchor a;
+        a.deadRadius = 30;
+        const PieGeometry g = layoutLevel(8, {}, {960, 1040}, screen, 2.0, 0, 0, m, nullptr, &a);
+        QCOMPARE(g.hubRadius, 60.0);
+        QCOMPARE(g.radius, m.radius * 2);
+        Anchor b; // deadRadius < 0: the hub's size
+        QCOMPARE(layoutLevel(8, {}, {960, 1040}, screen, 1.0, 0, 0, m, nullptr, &b).hubRadius, m.hubRadius);
+    }
+
+    void childRingsAroundAHublessFanStayHubless()
+    {
+        Anchor a;
+        a.deadRadius = 30;
+        const PieGeometry root = layoutLevel(8, {}, {960, 1040}, screen, 1.0, 0, 0, m, nullptr, &a);
+        const PieGeometry ring = layoutLevel(5, {}, {0, 0}, screen, 1.0, 1, 1, m, &root);
+        QVERIFY(ring.hubless);
+        QCOMPARE(ring.hubRadius, 30.0);
+        QCOMPARE(ring.spanStart, root.spanStart);
+        QCOMPARE(int(ring.form), int(PieForm::EdgeFan));
+    }
+
+    void anAnchoredListStaysAList()
+    {
+        Anchor a;
+        QCOMPARE(int(layoutLevel(9, {}, {960, 1040}, screen, 1.0, 0, 0, m, nullptr, &a).form), int(PieForm::List));
+    }
 };
 
 QTEST_GUILESS_MAIN(GeometryTest)

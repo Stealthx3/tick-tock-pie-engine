@@ -51,6 +51,31 @@ public:
     /// lastError when the document is refused.
     Q_INVOKABLE bool summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld = false);
 
+    /// For hosts in C++: a fan placed by the host (ticktock::pieengine::Anchor).
+    void summonAnchored(const ticktock::pieengine::Menu &menu,
+                        QPointF apex,
+                        const ticktock::pieengine::Anchor &anchor,
+                        Mode mode,
+                        bool isHome,
+                        bool buttonHeld = false);
+
+    /// For QML: a menu document opened as a fan with its apex at (x, y), in
+    /// `form` (EdgeFan or CornerFan) starting at `spanStart` degrees clockwise
+    /// from 12 o'clock. `hubless`: the host's widget takes the hub's place and
+    /// the aimed name goes on a plate past the apex (rule 4.2); `deadRadius`
+    /// is the dead zone around the apex at zoom 1 (negative: the hub radius).
+    /// Pies opened from The Timepiece use it (rules 4.2, 4.13 to 4.15).
+    Q_INVOKABLE bool summonFanJson(const QString &json,
+                                   qreal x,
+                                   qreal y,
+                                   Form form,
+                                   qreal spanStart,
+                                   bool hubless,
+                                   qreal deadRadius,
+                                   Mode mode,
+                                   bool isHome,
+                                   bool buttonHeld = false);
+
     Q_INVOKABLE void pointerMoved(qreal x, qreal y);
     Q_INVOKABLE void pointerPressed(qreal x, qreal y);
     Q_INVOKABLE void pointerReleased(qreal x, qreal y);
