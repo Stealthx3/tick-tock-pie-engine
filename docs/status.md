@@ -11,6 +11,16 @@ What did not work, for the record:
 
 Still to check on real hardware (tick-tock-shell's checklist): Meta in a full login session, where plasmashell also registers Meta for its launcher (see Open points).
 
+## Geometry and look split (for tick-tock-themes): in review
+
+Branch `look-split`. The engine keeps layout, hit testing and the state machine; looks come from themes (case study p. 71; rule 1.19). `docs/looks.md` is the look contract.
+
+- `PieView` is now the look host: it draws with `look` (a Component), or with the engine's `PlaceholderLook` (the M1 placeholder drawing, moved unchanged) when none is set.
+- `PieController.pointer` (read only): where the pointer was last seen, so a look can draw an aim hand that follows it (motion studies: "the aim hand follows the pointer smoothly in the default look").
+- A look reads the controller's properties and events and never calls its intents, so a theme cannot change slice order, directions, hit targets or actions.
+- Test: `tick-tock-pie-engine.renderer.pieview` checks that a given look is used, gets the controller and the speed, sees the laid-out slices and the pointer, and that clearing it brings the placeholder back.
+- Hosts that use `PieView` keep working unchanged; with a theme they set `look` (tick-tock-themes' `ThemedLook`).
+
 ## Milestone M1 (first test): built, in review
 
 Branch `m1-first-test`. Exit check, *a pie opens at the cursor on Meta and switches windows in the nested kwin_wayland session, with no KWin plugin, and the engine's state machine tests pass*: **passed** in the lab, on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04), as `tick-tock-input.e2e.first-test` inside tick-tock-shell's integration build.

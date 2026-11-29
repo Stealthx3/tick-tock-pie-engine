@@ -8,6 +8,6 @@ target_sources(TickTockPieEngineQml PRIVATE
     moduleinfo.cpp moduleinfo.h
     piecontroller.cpp piecontroller.h
 )
-ecm_target_qml_sources(TickTockPieEngineQml SOURCES PieView.qml)
+ecm_target_qml_sources(TickTockPieEngineQml SOURCES PieView.qml PlaceholderLook.qml)
 target_link_libraries(TickTockPieEngineQml PRIVATE Qt6::Qml Qt6::Quick TickTock::PieEngineCore)
 ecm_finalize_qml_module(TickTockPieEngineQml DESTINATION ${KDE_INSTALL_QMLDIR})
