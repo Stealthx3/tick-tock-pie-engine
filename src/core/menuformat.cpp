@@ -1,0 +1,190 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// JSON through Qt Core only (allowed in the core layer, KDE foundations p. 10);
+// the public API stays on the C++ standard library.
+
+#include "menuformat.h"
+
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSet>
+
+namespace ticktock::pieengine
+{
+
+namespace
+{
+const QSet<QString> itemKeys = {QStringLiteral("id"),
+                                QStringLiteral("label"),
+                                QStringLiteral("icon"),
+                                QStringLiteral("description"),
+                                QStringLiteral("shortcut"),
+                                QStringLiteral("enabled"),
+                                QStringLiteral("action"),
+                                QStringLiteral("items")};
+
+std::string str(const QString &s)
+{
+    return s.toStdString();
+}
+
+bool readItem(const QJsonObject &o, const std::string &path, MenuItem &item, MenuReadResult &r)
+{
+    for (auto it = o.begin(); it != o.end(); ++it) {
+        if (!itemKeys.contains(it.key())) {
+            r.warnings.push_back(path + ": unknown key \"" + str(it.key()) + "\" ignored");
+        }
+    }
+    auto text = [&](const char *key, std::string &out) {
+        const QJsonValue v = o.value(QLatin1String(key));
+        if (v.isUndefined()) {
+            return true;
+        }
+        if (!v.isString()) {
+            r.errors.push_back(path + ": \"" + key + "\" must be a string");
+            return false;
+        }
+        out = str(v.toString());
+        return true;
+    };
+    bool ok = text("id", item.id) & text("label", item.label) & text("icon", item.icon) & text("description", item.description)
+        & text("shortcut", item.shortcut);
+
+    if (const QJsonValue v = o.value(QStringLiteral("enabled")); !v.isUndefined()) {
+        if (!v.isBool()) {
+            r.errors.push_back(path + ": \"enabled\" must be true or false");
+            ok = false;
+        } else {
+            item.enabled = v.toBool();
+        }
+    }
+    if (const QJsonValue v = o.value(QStringLiteral("action")); !v.isUndefined()) {
+        const QJsonObject a = v.toObject();
+        if (!v.isObject() || !a.value(QStringLiteral("type")).isString()) {
+            r.errors.push_back(path + ": \"action\" must be an object with a string \"type\"");
+            ok = false;
+        } else {
+            item.action.type = str(a.value(QStringLiteral("type")).toString());
+            const QJsonObject args = a.value(QStringLiteral("args")).toObject();
+            for (auto it = args.begin(); it != args.end(); ++it) {
+                if (!it.value().isString()) {
+                    r.errors.push_back(path + ": action argument \"" + str(it.key()) + "\" must be a string");
+                    ok = false;
+                    continue;
+                }
+                item.action.args[str(it.key())] = str(it.value().toString());
+            }
+        }
+    }
+    if (const QJsonValue v = o.value(QStringLiteral("items")); !v.isUndefined()) {
+        if (!v.isArray()) {
+            r.errors.push_back(path + ": \"items\" must be an array");
+            return false;
+        }
+        for (const QJsonValue &c : v.toArray()) {
+            if (!c.isObject()) {
+                r.errors.push_back(path + ": every entry of \"items\" must be an object");
+                ok = false;
+                continue;
+            }
+            MenuItem child;
+            const QString childId = c.toObject().value(QStringLiteral("id")).toString(QStringLiteral("?"));
+            ok = readItem(c.toObject(), path + "/" + str(childId), child, r) && ok;
+            item.items.push_back(std::move(child));
+        }
+    }
+    return ok;
+}
+
+QJsonObject writeItem(const MenuItem &item)
+{
+    QJsonObject o;
+    o[QStringLiteral("id")] = QString::fromStdString(item.id);
+    o[QStringLiteral("label")] = QString::fromStdString(item.label);
+    if (!item.icon.empty()) {
+        o[QStringLiteral("icon")] = QString::fromStdString(item.icon);
+    }
+    if (!item.description.empty()) {
+        o[QStringLiteral("description")] = QString::fromStdString(item.description);
+    }
+    if (!item.shortcut.empty()) {
+        o[QStringLiteral("shortcut")] = QString::fromStdString(item.shortcut);
+    }
+    if (!item.enabled) {
+        o[QStringLiteral("enabled")] = false;
+    }
+    if (!item.action.type.empty()) {
+        QJsonObject a{{QStringLiteral("type"), QString::fromStdString(item.action.type)}};
+        if (!item.action.args.empty()) {
+            QJsonObject args;
+            for (const auto &[k, v] : item.action.args) {
+                args[QString::fromStdString(k)] = QString::fromStdString(v);
+            }
+            a[QStringLiteral("args")] = args;
+        }
+        o[QStringLiteral("action")] = a;
+    }
+    if (!item.items.empty()) {
+        QJsonArray items;
+        for (const MenuItem &c : item.items) {
+            items.append(writeItem(c));
+        }
+        o[QStringLiteral("items")] = items;
+    }
+    return o;
+}
+} // namespace
+
+MenuReadResult readMenu(const std::string &json)
+{
+    MenuReadResult r;
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(json), &err);
+    if (err.error != QJsonParseError::NoError) {
+        r.errors.push_back("not valid JSON: " + str(err.errorString()) + " at offset " + std::to_string(err.offset));
+        return r;
+    }
+    const QJsonObject top = doc.object();
+    if (!doc.isObject() || top.value(QStringLiteral("format")).toString() != QLatin1String(MenuFormatName)) {
+        r.errors.push_back(std::string("not a menu document: \"format\" must be \"") + MenuFormatName + "\"");
+        return r;
+    }
+    const QJsonValue version = top.value(QStringLiteral("version"));
+    if (!version.isDouble() || version.toDouble() != double(version.toInt()) || version.toInt() < 1) {
+        r.errors.push_back("\"version\" must be a whole number, 1 or more");
+        return r;
+    }
+    if (version.toInt() > MenuFormatVersion) {
+        r.errors.push_back("menu format version " + std::to_string(version.toInt()) + " is newer than this reader (" + std::to_string(MenuFormatVersion)
+                           + "); update Tick-Tock");
+        return r;
+    }
+    if (!top.value(QStringLiteral("menu")).isObject()) {
+        r.errors.push_back("\"menu\" must be an object");
+        return r;
+    }
+    Menu menu;
+    const QJsonObject root = top.value(QStringLiteral("menu")).toObject();
+    if (!readItem(root, str(root.value(QStringLiteral("id")).toString(QStringLiteral("?"))), menu.root, r)) {
+        return r;
+    }
+    for (const std::string &p : validate(menu)) {
+        r.errors.push_back(p);
+    }
+    if (r.errors.empty()) {
+        r.menu = std::move(menu);
+    }
+    return r;
+}
+
+std::string writeMenu(const Menu &menu, bool pretty)
+{
+    const QJsonObject top{{QStringLiteral("format"), QLatin1String(MenuFormatName)},
+                          {QStringLiteral("version"), MenuFormatVersion},
+                          {QStringLiteral("menu"), writeItem(menu.root)}};
+    return QJsonDocument(top).toJson(pretty ? QJsonDocument::Indented : QJsonDocument::Compact).toStdString();
+}
+
+} // namespace ticktock::pieengine

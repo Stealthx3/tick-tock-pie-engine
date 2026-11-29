@@ -1,0 +1,32 @@
+{
+  "format": "org.ticktock.menu",
+  "version": 1,
+  "menu": {
+    "id": "windows",
+    "label": "Windows",
+    "description": "3 open windows",
+    "items": [
+      {
+        "id": "window:9f3c",
+        "label": "Report draft",
+        "icon": "org.kde.kate",
+        "description": "Kate",
+        "action": { "type": "window.activate", "args": { "window": "9f3c" } }
+      },
+      {
+        "id": "window:41aa",
+        "label": "Photos",
+        "icon": "org.kde.dolphin",
+        "description": "Dolphin",
+        "action": { "type": "window.activate", "args": { "window": "41aa" } }
+      },
+      {
+        "id": "window:07d2",
+        "label": "Terminal",
+        "icon": "org.kde.konsole",
+        "description": "Konsole, minimized",
+        "action": { "type": "window.activate", "args": { "window": "07d2" } }
+      }
+    ]
+  }
+}

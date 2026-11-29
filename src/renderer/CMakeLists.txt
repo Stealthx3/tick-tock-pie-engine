@@ -1,8 +1,13 @@
 # SPDX-FileCopyrightText: Tick-Tock contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Renderer layer: QML module org.ticktock.pieengine. Depends on Qt and the core, never on Plasma.
+# Renderer layer: QML module org.ticktock.pieengine. Depends on Qt and the
+# core, never on Plasma.
 ecm_add_qml_module(TickTockPieEngineQml URI "org.ticktock.pieengine" VERSION 0.1 GENERATE_PLUGIN_SOURCE)
-target_sources(TickTockPieEngineQml PRIVATE moduleinfo.cpp moduleinfo.h)
+target_sources(TickTockPieEngineQml PRIVATE
+    moduleinfo.cpp moduleinfo.h
+    piecontroller.cpp piecontroller.h
+)
+ecm_target_qml_sources(TickTockPieEngineQml SOURCES PieView.qml)
 target_link_libraries(TickTockPieEngineQml PRIVATE Qt6::Qml Qt6::Quick TickTock::PieEngineCore)
 ecm_finalize_qml_module(TickTockPieEngineQml DESTINATION ${KDE_INSTALL_QMLDIR})

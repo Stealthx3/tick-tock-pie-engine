@@ -1,8 +1,33 @@
 # SPDX-FileCopyrightText: Tick-Tock contributors
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Milestone M0 placeholder test: the core reports the project version.
+find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Test)
+include(ECMAddTests)
+
 add_executable(pieengine_core_version_test core_version_test.cpp)
 target_link_libraries(pieengine_core_version_test PRIVATE TickTock::PieEngineCore)
 target_compile_definitions(pieengine_core_version_test PRIVATE EXPECTED_VERSION="${PROJECT_VERSION}")
 add_test(NAME tick-tock-pie-engine.core.version COMMAND pieengine_core_version_test)
+
+# Unit tests of the core: the menu format, layout and hit testing, and the
+# state machine tables (README, "Done when").
+foreach(_test menu_format geometry statemachine)
+    ecm_add_test(${_test}_test.cpp
+        TEST_NAME tick-tock-pie-engine.core.${_test}
+        LINK_LIBRARIES TickTock::PieEngineCore Qt6::Test)
+endforeach()
+target_compile_definitions(tick-tock-pie-engine.core.menu_format PRIVATE
+    EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json")
+
+# The renderer: PieView and PieController from the built QML module.
+if(TICKTOCK_BUILD_RENDERER)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Quick)
+    ecm_add_test(renderer_test.cpp
+        TEST_NAME tick-tock-pie-engine.renderer.pieview
+        LINK_LIBRARIES Qt6::Quick Qt6::Test)
+    target_compile_definitions(tick-tock-pie-engine.renderer.pieview PRIVATE
+        QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin"
+        EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json")
+    set_tests_properties(tick-tock-pie-engine.renderer.pieview PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    add_dependencies(tick-tock-pie-engine.renderer.pieview TickTockPieEngineQml)
+endif()

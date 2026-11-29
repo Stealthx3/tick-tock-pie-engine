@@ -1,0 +1,183 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Done-when check 1 (README): every slice can be hit anywhere in its sector,
+// out to the screen edge (rule 1.12), at every zoom (rule 1.15); and the edge
+// fan keeps every slice on screen (rule 1.6).
+
+#include "geometry.h"
+
+#include <QTest>
+#include <cmath>
+
+using namespace ticktock::pieengine;
+
+namespace
+{
+const Rect screen{0, 0, 1920, 1080};
+const Metrics m;
+
+// The first point on the ray where it leaves the screen.
+double distanceToEdge(Point c, double angle)
+{
+    double lo = 0, hi = 4000;
+    for (int i = 0; i < 60; ++i) {
+        const double mid = (lo + hi) / 2;
+        const Point p = pointAt(c, angle, mid);
+        (p.x >= 0 && p.x <= screen.width && p.y >= 0 && p.y <= screen.height ? lo : hi) = mid;
+    }
+    return lo;
+}
+
+void expectSectorsReachEdge(const PieGeometry &g)
+{
+    for (const SliceGeometry &s : g.slices) {
+        const double width = s.to - s.from;
+        for (double f : {0.02, 0.5, 0.98}) {
+            const double angle = s.from + width * f;
+            const double edge = distanceToEdge(g.center, angle);
+            for (double d = g.hubRadius + 0.5; d < edge; d += std::max(1.0, edge / 40)) {
+                const Hit h = hitTest(g, pointAt(g.center, angle, d));
+                QCOMPARE(int(h.kind), int(Hit::Kind::Slice));
+                QCOMPARE(h.slice, s.index);
+            }
+            const Hit atEdge = hitTest(g, pointAt(g.center, angle, edge - 0.01));
+            QCOMPARE(atEdge.slice, s.index);
+        }
+    }
+}
+} // namespace
+
+class GeometryTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void angles()
+    {
+        const Point c{100, 100};
+        QCOMPARE(angleOf(c, {100, 50}), 0.0);
+        QCOMPARE(angleOf(c, {150, 100}), 90.0);
+        QCOMPARE(angleOf(c, {100, 150}), 180.0);
+        QCOMPARE(angleOf(c, {50, 100}), 270.0);
+    }
+
+    void fullPieSlotsClockwiseFromTop()
+    {
+        const PieGeometry g = layoutLevel(8, {}, {960, 540}, screen, 1.0, 0, 0, m);
+        QCOMPARE(int(g.form), int(PieForm::Full));
+        QCOMPARE(g.slices.size(), 8u);
+        for (std::size_t i = 0; i < 8; ++i) {
+            QCOMPARE(g.slices[i].center, 45.0 * double(i));
+        }
+    }
+
+    void hubIsTheOnlyDeadZone()
+    {
+        const PieGeometry g = layoutLevel(8, {}, {960, 540}, screen, 1.0, 0, 0, m);
+        QCOMPARE(int(hitTest(g, {960, 540}).kind), int(Hit::Kind::Hub));
+        QCOMPARE(int(hitTest(g, pointAt(g.center, 10, m.hubRadius - 1)).kind), int(Hit::Kind::Hub));
+        QCOMPARE(int(hitTest(g, pointAt(g.center, 10, m.hubRadius + 1)).kind), int(Hit::Kind::Slice));
+    }
+
+    void sectorsReachTheScreenEdge_data()
+    {
+        QTest::addColumn<int>("count");
+        QTest::addColumn<double>("zoom");
+        for (int n : {1, 2, 3, 5, 8}) {
+            for (double z : {0.5, 1.0, 2.0, 3.0}) {
+                QTest::addRow("%d slices, zoom %.1f", n, z) << n << z;
+            }
+        }
+    }
+
+    void sectorsReachTheScreenEdge()
+    {
+        QFETCH(int, count);
+        QFETCH(double, zoom);
+        expectSectorsReachEdge(layoutLevel(std::size_t(count), {}, {960, 540}, screen, zoom, 0, 0, m));
+    }
+
+    void zoomChangesOnlySize()
+    {
+        const PieGeometry a = layoutLevel(8, {}, {960, 540}, screen, 1.0, 0, 0, m);
+        const PieGeometry b = layoutLevel(8, {}, {960, 540}, screen, 2.0, 0, 0, m);
+        QCOMPARE(b.radius, a.radius * 2);
+        for (std::size_t i = 0; i < 8; ++i) {
+            QCOMPARE(b.slices[i].center, a.slices[i].center);
+        }
+    }
+
+    void edgeFans_data()
+    {
+        QTest::addColumn<double>("x");
+        QTest::addColumn<double>("y");
+        QTest::addColumn<int>("form");
+        QTest::addColumn<double>("spanStart");
+        QTest::newRow("bottom edge") << 960.0 << 1070.0 << int(PieForm::EdgeFan) << 270.0;
+        QTest::newRow("top edge") << 960.0 << 5.0 << int(PieForm::EdgeFan) << 90.0;
+        QTest::newRow("left edge") << 3.0 << 540.0 << int(PieForm::EdgeFan) << 0.0;
+        QTest::newRow("right edge") << 1915.0 << 540.0 << int(PieForm::EdgeFan) << 180.0;
+        QTest::newRow("bottom-left corner") << 2.0 << 1078.0 << int(PieForm::CornerFan) << 0.0;
+        QTest::newRow("top-right corner") << 1918.0 << 2.0 << int(PieForm::CornerFan) << 180.0;
+        QTest::newRow("well inside") << 400.0 << 400.0 << int(PieForm::Full) << 0.0;
+    }
+
+    void edgeFans()
+    {
+        QFETCH(double, x);
+        QFETCH(double, y);
+        QFETCH(int, form);
+        QFETCH(double, spanStart);
+        const PieGeometry g = layoutLevel(8, {}, {x, y}, screen, 1.0, 0, 0, m);
+        QCOMPARE(int(g.form), form);
+        if (form != int(PieForm::Full)) {
+            QCOMPARE(g.spanStart, spanStart);
+            // The hub stays whole on screen; every slice's direction points
+            // into the screen, so its drawn button is never cut off.
+            QVERIFY(g.center.x >= g.hubRadius && g.center.y >= g.hubRadius);
+            for (const SliceGeometry &s : g.slices) {
+                const Point tip = pointAt(g.center, s.center, g.radius * 0.6);
+                QVERIFY2(tip.x >= 0 && tip.x <= screen.width && tip.y >= 0 && tip.y <= screen.height, QTest::currentDataTag());
+            }
+            // Order is kept: slice i comes before slice i+1, clockwise.
+            for (std::size_t i = 1; i < g.slices.size(); ++i) {
+                QVERIFY(g.slices[i].from > g.slices[i - 1].from);
+            }
+            expectSectorsReachEdge(g);
+        }
+    }
+
+    void fanDirectionsBehindTheEdgeGoToTheNearerEnd()
+    {
+        // Bottom-edge fan: straight down from the hub is between the last and
+        // the first slice; slightly left of down goes to the first slice.
+        const PieGeometry g = layoutLevel(4, {}, {960, 1000}, screen, 1.0, 0, 0, m);
+        QCOMPARE(int(g.form), int(PieForm::EdgeFan));
+        QCOMPARE(hitTest(g, pointAt(g.center, 200, 70)).slice, 0u);
+        QCOMPARE(hitTest(g, pointAt(g.center, 160, 70)).slice, 3u);
+    }
+
+    void moreThanEightOrDeeperThanThreeIsAList()
+    {
+        QCOMPARE(int(layoutLevel(9, {}, {500, 500}, screen, 1.0, 0, 0, m).form), int(PieForm::List));
+        QCOMPARE(int(layoutLevel(4, {}, {500, 500}, screen, 1.0, 3, 0, m).form), int(PieForm::List));
+        QCOMPARE(int(layoutLevel(4, {}, {500, 500}, screen, 1.0, 2, 0, m).form), int(PieForm::Full));
+        const PieGeometry list = layoutLevel(5, {}, {500, 500}, screen, 1.0, 3, 0, m);
+        QCOMPARE(hitTest(list, {510, 500 + m.listRowHeight * 2.5}).slice, 2u);
+        QCOMPARE(int(hitTest(list, {490, 510}).kind), int(Hit::Kind::None));
+    }
+
+    void childRingsShareTheHub()
+    {
+        const PieGeometry root = layoutLevel(8, {}, {960, 540}, screen, 1.0, 0, 0, m);
+        const PieGeometry ring = layoutLevel(6, {}, {0, 0}, screen, 1.0, 1, 1, m, &root);
+        QCOMPARE(ring.center.x, root.center.x);
+        QCOMPARE(ring.center.y, root.center.y);
+        QCOMPARE(ring.innerRadius, root.radius);
+        QVERIFY(ring.radius > root.radius);
+    }
+};
+
+QTEST_GUILESS_MAIN(GeometryTest)
+#include "geometry_test.moc"

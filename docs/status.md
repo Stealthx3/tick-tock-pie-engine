@@ -1,28 +1,50 @@
 # Status
 
-## Milestone M0 (Groundwork): done, in review
+## Check first: the pointer position at the moment Meta is pressed (answered 2026-11-29)
 
-Pull request from branch `m0-groundwork`:
+**Result: solved without a KWin plugin.** A KWin *script* (JavaScript, packaged, no compiled code) registers Meta as a global shortcut. When it fires, the script reads `workspace.cursorPos` and calls the pie host over D-Bus with that position, so the host knows where the pointer was when Meta was pressed, before the pie surface exists. Measured in a headless nested KWin (Plasma 6.8.3 and 6.6.7): the pie opened at exactly the pointer, 0 ms after the call arrived. The script and host are tick-tock-input's `tick-tock-first-test` (`src/host/firsttest/`).
 
-- CMake skeleton with the layer split (plan section 4): a core target (`src/core`, `TickTock::PieEngineCore`, C++ standard library only), a renderer QML module (`src/renderer`, `org.ticktock.pieengine` on Qt Quick, linking the core). All of it is a placeholder: the core only reports its version, and the QML module only exposes it as `ModuleInfo.coreVersion`.
-- One placeholder test (`tick-tock-pie-engine.core.version`).
-- An exported, versioned CMake package: `find_package(TickTockPieEngine 0.1 REQUIRED)`; `tests/consumer` checks it after install.
-- CI: `plasma-free` jobs on Arch Linux containers, and a REUSE lint job.
-- Build and test commands in `CLAUDE.md`; workstation standards (lab, PII, phone alerts) set up.
+What did not work, for the record:
 
-Checked in the lab guest (2026-11-29): builds and passes its test on its own and inside the tick-tock-shell integration build, with no Plasma installed; the installed package is found by `tests/consumer`.
+- **KWin's `[ModifierOnlyShortcuts]` in kwinrc** (Plasma 5's route for Meta): KWin 6.8 no longer reads it; modifier-only shortcuts now go through the kglobalaccel built into KWin. A plain global shortcut with the key "Meta" works there, which is what the script uses.
+- **Asking the pie surface:** a full-screen layer-shell overlay that appears under a still pointer received no pointer position (no `wl_pointer.enter` and no Qt Enter event) within 400 ms in the nested session; it learns the position only at the next motion. The host keeps this route, with a fallback to the screen center, for callers without a position.
+
+Still to check on real hardware (tick-tock-shell's checklist): Meta in a full login session, where plasmashell also registers Meta for its launcher (see Open points).
+
+## Milestone M1 (first test): built, in review
+
+Branch `m1-first-test`. Exit check, *a pie opens at the cursor on Meta and switches windows in the nested kwin_wayland session, with no KWin plugin, and the engine's state machine tests pass*: **passed** in the lab, on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04), as `tick-tock-input.e2e.first-test` inside tick-tock-shell's integration build.
+
+What this project adds:
+
+- **The menu model and its data format, version 1** (`src/core/menu.h`, `menuformat.h`; documented in `docs/menu-model.md`, a shared interface owned here). Newer versions are refused; unknown keys warn; ids, labels, types and sibling ids are validated.
+- **Layout** (`geometry.h`): slices clockwise from the top; edge fans facing into the screen (rule 1.6); lists below the third level (2.23) and, until the reel exists, for more than eight slices (2.21); child rings around one hub; zoom changes only size (1.15).
+- **Hit testing** by angle outside the hub, out to the screen edge (1.12); in a fan, directions behind the edge go to the nearer end slice; parent nodes of a chain answer only a click that starts and ends on them.
+- **The state machine** (`statemachine.h`): aim; one-stroke choice; click; release in the hub after a held summon keeps the pie open; out and back to the hub cancels; Esc and right-click go back a level, then close; a deliberate hub click asks for home; dimmed slices take no aim and do nothing; quick-select; zoom; switching mode keeps the path.
+- **The placeholder renderer**: `PieController` and `PieView.qml` (plain wedges in the system palette; bloom 280 ms, aim fill 120 ms, drain 180 ms from the motion studies).
+- **Tests**: the README's three done-when checks (every slice hit anywhere in its sector to the screen edge at four zooms; one stroke giving the same item as a node chain, as child rings aimed by angle, and stepped with keys, at four zooms; the Back, hub-to-home and dismissing tables) plus format, edge fans and an offscreen renderer test.
 
 ## Next
 
-M1 starts here with Prompt 2 in `tick-tock-shell/docs/handoff/starting-prompts.md`: the menu model and its versioned data format (`docs/menu-model.md`), then the engine, the placeholder renderer and the check of the pointer position when Meta is pressed.
+- Merge the M1 pull requests here and in tick-tock-input; tick-tock-shell moves the pins.
+- Themes (tick-tock-themes) take over the look; the controls thread brings the reel.
 
 ## Open points
 
-- See the release 1 plan, section 10, for design points this component touches.
-- Placeholder names chosen at M0 by the integration session, not by a design document: CMake package `TickTockPieEngine`, targets `TickTock::PieEngineCore`, QML URI `org.ticktock.pieengine`. To confirm or rename before other projects depend on them.
-- Toolchain minimums (CMake 3.24, Qt 6.8, KDE Frameworks 6.13) are the lowest that Debian 13 brings; whether release 1 needs lower or higher ones follows from the 6.6 LTS question (plan section 10).
-- The plan lists layer-shell-qt for the pie surface. layer-shell-qt is released with Plasma, so by the KDE foundations layer table it is host code, not renderer code. Where the pie surface lives (a host target here, or in tick-tock-shell) is open; M0 has no host target in this project.
+Questions the design documents do not answer; each has a marked placeholder in code (`PLACEHOLDER` or `GUESS` comments).
+
+1. **Sizes** (`Metrics` in `geometry.h`): hub radius 48, rim 150, ring width 102, parent node 16, list rows 32 by 260 logical pixels. No document sets them.
+2. **Node chain commit distance**: rim + 60 px (the motion studies' guess). The case study recommends millimetres scaled by zoom and re-reading the whole stroke on release; both proposals are not decided, and neither is built.
+3. **When a stroke opens a submenu**: only while a button or finger is held (a stroke); a pie opened by Meta and only hovered never opens submenus by crossing (interpretation of rule 1.9 and Kando's marking mode). Choosing a submenu slice by click opens it at the click.
+4. **Edge fan order**: the first slice starts the clockwise sweep of the half circle (rule 1.6 says only that order is kept). **Corner**: a quarter fan into the screen (decision log "Edges" is open; rule 4.2's clock fan is the precedent). **"Too close to the edge"**: closer than the rim's radius.
+5. **More than eight slices**: shown as a plain list until tick-tock-controls has the A to Z reel (rule 2.21).
+6. **Parent nodes in a chain keep their drawn targets** (case study's guess); a stroke that merely ends over a parent node chooses in the newest pie instead (interpretation, found by the stroke tests).
+7. **A deliberate click on the home pie's own hub** at the top level does nothing; inside its submenus it returns to the top (interpretation of rule 1.4).
+8. **Zoom limits** 0.5 to 3.0 (open point "remembered zoom and its limits").
+9. **Who owns Meta in a full Tick-Tock session.** plasmashell registers Meta for its launcher; the first test's KWin script also registers Meta. In the nested test no plasmashell runs. Settled with the home pie (M3) and the session (tick-tock-shell).
+10. **layer-shell-qt** is released with Plasma, so the pie's layer-shell surface lives in host code (tick-tock-input's first-test app for now), as KDE foundations p. 10 requires; where the final pie host lives is open.
+11. **Animations on close and on submenus** (the bloom in reverse, nodes folding) are not drawn yet; the placeholder only blooms and fills. A fast stroke never waits for them.
 
 ## Interface needs
 
-- None recorded yet.
+- The menu model is now a shared interface (version 1). Components that build menus: read `docs/menu-model.md`. Proposed changes come here as pull requests, reviewed by tick-tock-shell.
