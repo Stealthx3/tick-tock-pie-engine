@@ -1,0 +1,97 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The renderer's view of the engine: a QML-facing wrapper around the core's
+// PieStateMachine. It exposes the laid-out levels for PieView.qml to draw and
+// takes intents from the input layer (tick-tock-input). It interprets no raw
+// device input itself.
+
+#pragma once
+
+#include <QObject>
+#include <QRectF>
+#include <QVariantList>
+#include <qqmlregistration.h>
+
+#include <statemachine.h>
+
+class PieController : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+
+    Q_PROPERTY(bool open READ isOpen NOTIFY changed)
+    Q_PROPERTY(bool home READ isHome NOTIFY changed)
+    Q_PROPERTY(Mode mode READ mode WRITE setMode NOTIFY changed)
+    Q_PROPERTY(qreal zoom READ zoom NOTIFY changed)
+    Q_PROPERTY(QString hubLabel READ hubLabel NOTIFY changed)
+    Q_PROPERTY(QString hubDescription READ hubDescription NOTIFY changed)
+    Q_PROPERTY(QString hubIcon READ hubIcon NOTIFY changed)
+    Q_PROPERTY(int aimedIndex READ aimedIndex NOTIFY changed)
+    /// One map per open level: center, form, radii, spans and its slices.
+    Q_PROPERTY(QVariantList levels READ levels NOTIFY changed)
+    /// The screen the pie is on, in the coordinates the intents use.
+    Q_PROPERTY(QRectF screen READ screen WRITE setScreen NOTIFY changed)
+    Q_PROPERTY(QString lastError READ lastError NOTIFY errorChanged)
+
+public:
+    enum Mode { NodeChain, ChildRing };
+    Q_ENUM(Mode)
+    enum CloseReason { Chosen, Cancelled, Dismissed };
+    Q_ENUM(CloseReason)
+    enum Form { Full, EdgeFan, CornerFan, List };
+    Q_ENUM(Form)
+
+    explicit PieController(QObject *parent = nullptr);
+
+    /// For hosts in C++.
+    void summon(const ticktock::pieengine::Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld = false);
+
+    /// For QML: a menu document (docs/menu-model.md). Returns false and sets
+    /// lastError when the document is refused.
+    Q_INVOKABLE bool summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld = false);
+
+    Q_INVOKABLE void pointerMoved(qreal x, qreal y);
+    Q_INVOKABLE void pointerPressed(qreal x, qreal y);
+    Q_INVOKABLE void pointerReleased(qreal x, qreal y);
+    Q_INVOKABLE void step(int delta);
+    Q_INVOKABLE void select();
+    Q_INVOKABLE void back();
+    Q_INVOKABLE void goHome();
+    Q_INVOKABLE bool quickSelect(const QString &shortcut);
+    Q_INVOKABLE void zoomBy(int notches);
+    Q_INVOKABLE void dismiss();
+
+    bool isOpen() const;
+    bool isHome() const;
+    Mode mode() const;
+    void setMode(Mode mode);
+    qreal zoom() const;
+    QString hubLabel() const;
+    QString hubDescription() const;
+    QString hubIcon() const;
+    int aimedIndex() const;
+    QVariantList levels() const;
+    QRectF screen() const;
+    void setScreen(const QRectF &screen);
+    QString lastError() const;
+
+    ticktock::pieengine::PieStateMachine &engine()
+    {
+        return m_engine;
+    }
+
+Q_SIGNALS:
+    void changed();
+    void errorChanged();
+    /// A leaf was chosen: its id path and its action.
+    void activated(const QStringList &path, const QString &actionType, const QVariantMap &actionArgs);
+    void closed(CloseReason reason);
+    /// A deliberate click on the hub of a pie that is not the home pie.
+    void homeRequested(qreal x, qreal y);
+
+private:
+    ticktock::pieengine::PieStateMachine m_engine;
+    QRectF m_screen{0, 0, 1920, 1080};
+    QString m_lastError;
+};

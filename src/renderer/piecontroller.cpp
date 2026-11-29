@@ -1,0 +1,206 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#include "piecontroller.h"
+
+#include <menuformat.h>
+
+using namespace ticktock::pieengine;
+
+namespace
+{
+QString q(const std::string &s)
+{
+    return QString::fromStdString(s);
+}
+ticktock::pieengine::Mode toCore(PieController::Mode m)
+{
+    return m == PieController::ChildRing ? ticktock::pieengine::Mode::ChildRing : ticktock::pieengine::Mode::NodeChain;
+}
+} // namespace
+
+PieController::PieController(QObject *parent)
+    : QObject(parent)
+{
+    Callbacks cb;
+    cb.changed = [this] {
+        Q_EMIT changed();
+    };
+    cb.activated = [this](const std::vector<std::string> &path, const MenuItem &item) {
+        QStringList p;
+        for (const std::string &s : path) {
+            p << q(s);
+        }
+        QVariantMap args;
+        for (const auto &[k, v] : item.action.args) {
+            args.insert(q(k), q(v));
+        }
+        Q_EMIT activated(p, q(item.action.type), args);
+    };
+    cb.closed = [this](ticktock::pieengine::CloseReason r) {
+        Q_EMIT closed(r == ticktock::pieengine::CloseReason::Chosen ? Chosen : r == ticktock::pieengine::CloseReason::Cancelled ? Cancelled : Dismissed);
+    };
+    cb.homeRequested = [this] {
+        const Point c = m_engine.rootCenter();
+        Q_EMIT homeRequested(c.x, c.y);
+    };
+    m_engine.setCallbacks(std::move(cb));
+}
+
+void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld)
+{
+    const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
+    m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, m_engine.isOpen() ? m_engine.zoom() : 1.0);
+}
+
+bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld)
+{
+    const MenuReadResult r = readMenu(json.toStdString());
+    if (!r.menu) {
+        m_lastError = q(r.errors.empty() ? std::string("unreadable menu") : r.errors.front());
+        Q_EMIT errorChanged();
+        return false;
+    }
+    summon(*r.menu, {x, y}, mode, isHome, buttonHeld);
+    return true;
+}
+
+void PieController::pointerMoved(qreal x, qreal y)
+{
+    m_engine.pointerMoved({x, y});
+}
+void PieController::pointerPressed(qreal x, qreal y)
+{
+    m_engine.pointerPressed({x, y});
+}
+void PieController::pointerReleased(qreal x, qreal y)
+{
+    m_engine.pointerReleased({x, y});
+}
+void PieController::step(int delta)
+{
+    m_engine.step(delta);
+}
+void PieController::select()
+{
+    m_engine.select();
+}
+void PieController::back()
+{
+    m_engine.back();
+}
+void PieController::goHome()
+{
+    m_engine.home();
+}
+bool PieController::quickSelect(const QString &shortcut)
+{
+    return m_engine.quickSelect(shortcut.toStdString());
+}
+void PieController::zoomBy(int notches)
+{
+    m_engine.zoomBy(notches);
+}
+void PieController::dismiss()
+{
+    m_engine.dismiss();
+}
+
+bool PieController::isOpen() const
+{
+    return m_engine.isOpen();
+}
+bool PieController::isHome() const
+{
+    return m_engine.isHome();
+}
+PieController::Mode PieController::mode() const
+{
+    return m_engine.mode() == ticktock::pieengine::Mode::ChildRing ? ChildRing : NodeChain;
+}
+void PieController::setMode(Mode mode)
+{
+    m_engine.setMode(toCore(mode));
+}
+qreal PieController::zoom() const
+{
+    return m_engine.zoom();
+}
+QString PieController::hubLabel() const
+{
+    return q(m_engine.hubLabel());
+}
+QString PieController::hubDescription() const
+{
+    return q(m_engine.hubDescription());
+}
+QString PieController::hubIcon() const
+{
+    const MenuItem *item = m_engine.aimedItem();
+    return item ? q(item->icon) : QString();
+}
+int PieController::aimedIndex() const
+{
+    return m_engine.aimed() ? int(*m_engine.aimed()) : -1;
+}
+QRectF PieController::screen() const
+{
+    return m_screen;
+}
+void PieController::setScreen(const QRectF &screen)
+{
+    if (screen != m_screen) {
+        m_screen = screen;
+        Q_EMIT changed();
+    }
+}
+QString PieController::lastError() const
+{
+    return m_lastError;
+}
+
+QVariantList PieController::levels() const
+{
+    QVariantList out;
+    if (!m_engine.isOpen()) {
+        return out;
+    }
+    const auto &levels = m_engine.levels();
+    for (std::size_t i = 0; i < levels.size(); ++i) {
+        const Level &l = levels[i];
+        const PieGeometry &g = l.geometry;
+        const bool newest = i + 1 == levels.size();
+        QVariantList slices;
+        for (const SliceGeometry &s : g.slices) {
+            const MenuItem &item = l.item->items[s.index];
+            slices << QVariantMap{{QStringLiteral("index"), int(s.index)},
+                                  {QStringLiteral("from"), s.from},
+                                  {QStringLiteral("to"), s.to},
+                                  {QStringLiteral("center"), s.center},
+                                  {QStringLiteral("enabled"), s.enabled},
+                                  {QStringLiteral("label"), q(item.label)},
+                                  {QStringLiteral("icon"), q(item.icon)},
+                                  {QStringLiteral("shortcut"), q(item.shortcut)},
+                                  {QStringLiteral("submenu"), item.isSubmenu()},
+                                  {QStringLiteral("aimed"), newest && m_engine.aimed() == s.index},
+                                  {QStringLiteral("chosen"), !newest && levels[i + 1].chosenFromParent == s.index}};
+        }
+        out << QVariantMap{{QStringLiteral("x"), g.center.x - m_screen.x()},
+                           {QStringLiteral("y"), g.center.y - m_screen.y()},
+                           {QStringLiteral("form"), int(g.form)},
+                           {QStringLiteral("spanStart"), g.spanStart},
+                           {QStringLiteral("span"), g.span},
+                           {QStringLiteral("hubRadius"), g.hubRadius},
+                           {QStringLiteral("innerRadius"), g.innerRadius},
+                           {QStringLiteral("radius"), g.radius},
+                           {QStringLiteral("rowHeight"), g.rowHeight},
+                           {QStringLiteral("width"), g.width},
+                           {QStringLiteral("newest"), newest},
+                           {QStringLiteral("nodeRadius"), m_engine.metrics().nodeRadius * m_engine.zoom()},
+                           {QStringLiteral("label"), q(l.item->label)},
+                           {QStringLiteral("slices"), slices}};
+    }
+    return out;
+}
+
+#include "moc_piecontroller.cpp"
