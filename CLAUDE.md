@@ -26,4 +26,35 @@ Scope, dependencies, prototype and done check are in `README.md`. Design sources
 
 ## Build and test
 
-Set at milestone M0 by the integration session. Until then there is no code; do not invent a build system here before `tick-tock-shell` defines the shared one.
+Set at milestone M0 by the integration session (`tick-tock-shell`, plan sections 4, 7 and 8). The layers are separate CMake targets, and dependencies point host to renderer to core only:
+
+- `src/core`: `TickTock::PieEngineCore`, C++ standard library only (no Qt GUI, no Plasma).
+- `src/renderer`: the QML module `org.ticktock.pieengine` on Qt Quick; it links the core.
+- No host layer yet: this component needs none at M0.
+
+Requirements: CMake 3.24, ECM and KDE Frameworks 6.13, Qt 6.8 (Core, Qml, Quick).
+
+```sh
+cmake -S . -B build -G Ninja -DBUILD_TESTING=ON        # add -DTICKTOCK_BUILD_HOST=OFF for the Plasma-free build
+cmake --build build
+ctest --test-dir build --output-on-failure
+# The exported package, used from outside:
+cmake --install build --prefix /tmp/tick-tock
+cmake -S tests/consumer -B build-consumer -DCMAKE_PREFIX_PATH=/tmp/tick-tock && cmake --build build-consumer
+```
+
+- Other projects use it with `find_package(TickTockPieEngine 0.1 REQUIRED)` (targets `TickTock::PieEngineCore`) and `import org.ticktock.pieengine` in QML. The version is in `project()` in `CMakeLists.txt`; 0.x versions are compatible within the same minor version.
+- In the whole shell: `tick-tock-shell` pulls this project at the commit pinned in its `version-pins.txt`. To build the shell against this checkout instead, configure `tick-tock-shell` with `-DTICKTOCK_LOCAL_SOURCES=<folder holding the checkouts>`.
+- In the lab (workstation): push `tick-tock-shell` too, then for example
+  `scripts/lab.sh run '../tick-tock-shell/scripts/in-container.sh arch-plasma-free tick-tock-pie-engine sh -c "cmake -S . -B build-lab/free -G Ninja -DBUILD_TESTING=ON -DTICKTOCK_BUILD_HOST=OFF && cmake --build build-lab/free && ctest --test-dir build-lab/free"'`
+  (images: `arch-plasma-free`, `arch-plasma` for Plasma's current release, `ubuntu-plasma` for 6.6 LTS).
+- CI (`.github/workflows/ci.yml`): `plasma-free` (core and renderer with no Plasma installed), both on Arch Linux containers; `reuse.yml` runs REUSE lint. Every change runs both.
+
+## Workstation standards
+
+The masters are in `tick-tock-shell/docs/standards/`; their scripts are copied verbatim into `scripts/` and are never edited per project.
+
+- **Lab (VM-LAB-STANDARD):** on the workstation, build, test and run code only inside the lab guest, through `scripts/lab.sh` (see `tick-tock-shell/docs/LAB.md`). All Tick-Tock projects share one guest, `lab-tick-tock-main`, watchable in virt-manager; each syncs to `/home/lab/src/<project>`. Cloud sessions are already isolated containers and run the build commands above directly.
+- **PII (PII-REDACTION-STANDARD):** nothing may identify the maintainer or their machines. Commit as the public identity in `.pii-redaction.json`; after a fresh clone run `node scripts/pii-scan.mjs install-hooks`. Scan with `node scripts/pii-scan.mjs scan` before every push or publish.
+- **Phone alerts (PHONE-ALERTS-STANDARD):** hooks are installed in `.claude/settings.json`; check with `node scripts/phone-alerts.mjs check`.
+- **Progress (PROGRESS-BAR-STANDARD):** the release 1 progress page is generated from `tick-tock-shell/docs/PLAN.md`; only the integration session ticks it and republishes the page.
