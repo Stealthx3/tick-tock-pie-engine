@@ -60,7 +60,16 @@ public:
     /// summon itself is a press still held, such as a right-button context
     /// summon: releasing it on a slice chooses in one stroke, and releasing it
     /// in the hub without leaving keeps the pie open (motion studies).
-    void summon(const Menu &menu, Point at, const Rect &screen, Mode mode, bool isHome, bool buttonHeld = false, double zoom = 1.0);
+    /// `anchor` opens the first level as a fan placed by the host, apex at
+    /// `at` (pies opened from The Timepiece, rule 4.2); see Anchor.
+    void summon(const Menu &menu,
+                Point at,
+                const Rect &screen,
+                Mode mode,
+                bool isHome,
+                bool buttonHeld = false,
+                double zoom = 1.0,
+                std::optional<Anchor> anchor = std::nullopt);
 
     // Pointer intents (absolute positions on the pie's screen).
     void pointerMoved(Point p);
@@ -135,6 +144,7 @@ private:
     Callbacks m_cb;
     Menu m_menu; ///< Copy, so the levels' item pointers stay valid.
     Rect m_screen;
+    std::optional<Anchor> m_anchor;
     Mode m_mode = Mode::NodeChain;
     bool m_open = false;
     bool m_isHome = false;

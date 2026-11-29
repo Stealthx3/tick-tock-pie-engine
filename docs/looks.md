@@ -28,11 +28,11 @@ PieView {
 
 ## What a look may read
 
-Everything on `PieController` that is a property or a notification. It may not call `summon*`, `pointer*`, `step`, `select`, `back`, `goHome`, `quickSelect`, `zoomBy` or `dismiss`.
+Everything on `PieController` that is a property or a notification. It may not call `summon*` (including `summonFanJson` and `summonAnchored`), `pointer*`, `step`, `select`, `back`, `goHome`, `quickSelect`, `zoomBy` or `dismiss`.
 
 | Read | What it is |
 |---|---|
-| `levels` | One map per open level, oldest first: `x`, `y` (the hub, or a list's top-left corner), `form` (`Full`, `EdgeFan`, `CornerFan`, `List`), `spanStart`, `span`, `hubRadius`, `innerRadius`, `radius`, `rowHeight`, `width`, `newest`, `nodeRadius`, `label`, and `slices`: one map per slice with `index`, `from`, `to`, `center` (degrees clockwise from 12 o'clock), `enabled`, `label`, `icon`, `shortcut`, `submenu`, `aimed`, `chosen`. All sizes are in logical pixels with zoom applied. |
+| `levels` | One map per open level, oldest first: `x`, `y` (the hub, or a list's top-left corner), `form` (`Full`, `EdgeFan`, `CornerFan`, `List`), `spanStart`, `span`, `hubRadius`, `hubless`, `innerRadius`, `radius`, `rowHeight`, `width`, `newest`, `nodeRadius`, `label`, and `slices`: one map per slice with `index`, `from`, `to`, `center` (degrees clockwise from 12 o'clock), `enabled`, `label`, `icon`, `shortcut`, `submenu`, `aimed`, `chosen`. All sizes are in logical pixels with zoom applied. |
 | `open`, `home`, `mode`, `zoom` | State of the pie. |
 | `hubLabel`, `hubDescription`, `hubIcon`, `aimedIndex` | What the hub reads (rule 1.3). |
 | `pointer` | Where the pointer was last seen, in the levels' coordinates, for an aim hand that follows it. |
@@ -44,4 +44,5 @@ Everything on `PieController` that is a property or a notification. It may not c
 - **Draw where the engine says.** Slices sit in their sectors (`from` to `to` around `center`), between `innerRadius` and `radius`; the hub has `hubRadius`. A look may draw any shape inside that (petals with gaps, buttons on an orbit, outlines), but the targets stay the engine's: they run from the hub to the screen edge whatever is drawn (rule 1.12).
 - **End on the same layout.** An opening or a submenu may animate in any way, but it ends with every slice in its own direction, so a practiced stroke lands on the same slice in any look (artbook p. 28).
 - **Never hold input back.** The engine has already chosen by the time anything animates; a choice made during an animation counts at once.
+- **A hubless fan** (`hubless` true: a pie opened from The Timepiece, whose widget takes the hub's place, rule 4.2): draw no hub; put the hub's text (`hubLabel`, `hubDescription`) on a plate just past the rim on the fan's center line (`spanStart + span / 2`). `hubRadius` is then the dead zone around the apex, not a drawn hub. `PlaceholderLook` shows one way.
 - **A look holds no menu data of its own** and does not reorder, hide or add slices. A dimmed slice stays in place, dimmed (rules 2.28, 2.30).

@@ -380,6 +380,41 @@ private Q_SLOTS:
         pie.zoomBy(-100);
         QCOMPARE(pie.zoom(), pie.metrics().minZoom);
     }
+
+    // The clock's home fan (rule 4.2): a click opens it and it stays open,
+    // while press, drag and release on a slice chooses it in one stroke. The
+    // press on the clock is the summon itself (buttonHeld).
+    void anchoredFanFromAHeldPress()
+    {
+        Anchor a;
+        a.deadRadius = 30;
+        const Point apex{960, 1040};
+        {
+            PieStateMachine pie;
+            Recorder rec;
+            pie.setCallbacks(rec.callbacks());
+            pie.summon(testmenus::flat(8), apex, screen, Mode::NodeChain, true, true, 1.0, a);
+            QVERIFY(pie.levels().front().geometry.hubless);
+            pie.pointerReleased({apex.x + 3, apex.y - 3}); // released on the clock: a click
+            QVERIFY(pie.isOpen());
+            QVERIFY(rec.closed.empty());
+        }
+        {
+            PieStateMachine pie;
+            Recorder rec;
+            pie.setCallbacks(rec.callbacks());
+            pie.summon(testmenus::flat(8), apex, screen, Mode::NodeChain, true, true, 1.0, a);
+            const SliceGeometry s = pie.levels().front().geometry.slices[3];
+            for (int d = 40; d <= 300; d += 20) {
+                pie.pointerMoved(pointAt(apex, s.center, d));
+            }
+            QCOMPARE(pie.aimed().value_or(99), 3u);
+            pie.pointerReleased(pointAt(apex, s.center, 300));
+            QVERIFY(!pie.isOpen());
+            QCOMPARE(rec.activated.size(), 1u);
+            QCOMPARE(rec.activated.front().back(), testmenus::flat(8).root.items[3].id);
+        }
+    }
 };
 
 QTEST_GUILESS_MAIN(StateMachineTest)

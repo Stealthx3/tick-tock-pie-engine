@@ -20,10 +20,11 @@ void PieStateMachine::setCallbacks(Callbacks callbacks)
     m_cb = std::move(callbacks);
 }
 
-void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mode mode, bool isHome, bool buttonHeld, double zoom)
+void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mode mode, bool isHome, bool buttonHeld, double zoom, std::optional<Anchor> anchor)
 {
     m_menu = menu;
     m_screen = screen;
+    m_anchor = anchor;
     m_mode = mode;
     m_isHome = isHome;
     m_zoom = std::clamp(zoom, m_metrics.minZoom, m_metrics.maxZoom);
@@ -83,7 +84,7 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
         // A child ring around the same hub.
         return layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, i, m_metrics, &m_levels.front().geometry);
     }
-    return layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics);
+    return layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, i == 0 && m_anchor ? &*m_anchor : nullptr);
 }
 
 void PieStateMachine::relayout()

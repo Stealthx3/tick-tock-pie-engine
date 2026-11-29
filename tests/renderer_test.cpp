@@ -73,6 +73,60 @@ private Q_SLOTS:
         QVERIFY(!pie->property("open").toBool());
     }
 
+    // A hubless fan from The Timepiece (rule 4.2): no hub is drawn, and the
+    // aimed name sits on the plate past the apex, on the fan's center line.
+    void hublessFanShowsThePlate()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonFanJson(json, 640, 770, PieController.EdgeFan, 270, true, 30, PieController.NodeChain, true, true) }
+                function summonFull(json) { return pie.summonFanJson(json, 0, 0, PieController.Full, 0, true, -1, PieController.NodeChain, false, false) }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800) }
+                PieView { id: view; objectName: "view"; anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_fan_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QFile f(QStringLiteral(EXAMPLE_MENU));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(f.readAll()))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        const QVariantMap level = pie->property("levels").toList().value(0).toMap();
+        QVERIFY(level.value(QStringLiteral("hubless")).toBool());
+        QCOMPARE(level.value(QStringLiteral("x")).toDouble(), 640.0);
+        QCOMPARE(level.value(QStringLiteral("y")).toDouble(), 770.0);
+        QCOMPARE(level.value(QStringLiteral("form")).toInt(), 1); // EdgeFan
+
+        // Aim straight up: the middle slice of three.
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640), Q_ARG(qreal, 500));
+        QCOMPARE(pie->property("aimedIndex").toInt(), 1);
+        auto *plate = root->findChild<QQuickItem *>(QStringLiteral("plate"));
+        QVERIFY(plate);
+        QVERIFY(plate->isVisible());
+        const double r = level.value(QStringLiteral("radius")).toDouble();
+        QCOMPARE(qRound(plate->x() + plate->width() / 2), 640);
+        QVERIFY(plate->y() + plate->height() < 770 - r); // past the rim, above the apex
+
+        if (const QByteArray out = qgetenv("TICKTOCK_RENDERER_SNAPSHOT_FAN"); !out.isEmpty()) {
+            auto *window = qobject_cast<QQuickWindow *>(root.data());
+            QVERIFY(QTest::qWaitForWindowExposed(window));
+            QTest::qWait(100);
+            QVERIFY(window->grabWindow().save(QString::fromLocal8Bit(out)));
+        }
+
+        // A form that is not a fan is refused.
+        QVariant refused;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summonFull", Q_RETURN_ARG(QVariant, refused), Q_ARG(QVariant, QStringLiteral("{}"))));
+        QVERIFY(!refused.toBool());
+    }
+
     // The geometry and look split (docs/looks.md): PieView draws with the look
     // it is given, hands it the controller and the speed, and falls back to
     // PlaceholderLook; the look only reads, and the pointer is readable.

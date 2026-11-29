@@ -34,6 +34,16 @@ What this project adds:
 - **The placeholder renderer**: `PieController` and `PieView.qml` (plain wedges in the system palette; bloom 280 ms, aim fill 120 ms, drain 180 ms from the motion studies).
 - **Tests**: the README's three done-when checks (every slice hit anywhere in its sector to the screen edge at four zooms; one stroke giving the same item as a node chain, as child rings aimed by angle, and stepped with keys, at four zooms; the Back, hub-to-home and dismissing tables) plus format, edge fans and an offscreen renderer test.
 
+## Proposed: the anchored, hubless fan (for The Timepiece)
+
+Branch `hubless-fan`, from the Timepiece session. Pies opened from The Timepiece have no hub of their own: the clock (or the band that was clicked) takes the hub's place, and the aimed item's name and metadata sit on a small plate just past the fan's apex, outside the rim on the fan's center line (rule 4.2; motion brief, "The Timepiece"). They radiate from the clock or band and rest on the Timepiece's inner edge: a half circle along an edge, a quarter fan in a corner, chosen by where the Timepiece sits rather than by how close the pointer is to the screen edge (rules 4.2, 4.13 to 4.15).
+
+- Core: `Anchor` (form, span start, hubless, dead-zone radius) in `geometry.h`; `layoutLevel(..., anchor)` places the first level's apex exactly at the given point with no clamping and no edge rules; child rings around a hubless fan keep its dead zone and plate; `platePosition()`; `PieStateMachine::summon(..., anchor)`. Lists (more than eight, or below the third level) are unchanged.
+- Renderer: `PieController::summonFanJson()` (QML) and `summonAnchored()` (C++); each level map gains `hubless`; `PieView` draws no hub for a hubless fan and draws the plate (object name `plate`).
+- Tests: anchored fans in five placements (apex, form, span, dead zone, sectors to the screen edge, plate on the center line), zoom, child rings, lists; the clock's click-opens and one-stroke-chooses from a held press; the plate in the renderer.
+- No change to the menu format (`docs/menu-model.md`): how a pie is opened is not part of the menu document.
+- PLACEHOLDERS: the plate's look and its 12 px gap past the rim (motion studies: "plate look: guess").
+
 ## Next
 
 - Merge the M1 pull requests here and in tick-tock-input; tick-tock-shell moves the pins.

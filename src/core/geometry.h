@@ -60,6 +60,24 @@ enum class PieForm {
     List, ///< Below the third level (rule 2.23); also stands in for the A to Z reel (rule 2.21) until tick-tock-controls has it.
 };
 
+/// A fan placed by its host instead of by the screen edges. Pies opened from
+/// The Timepiece use it: the clock's home fan, the status pie and the Tray pie
+/// radiate from the clock or band that opened them and rest on the
+/// Timepiece's inner edge, a half circle along an edge and a quarter fan in a
+/// corner (rules 4.2, 4.13 to 4.15). The host knows which edge and corner the
+/// Timepiece sits in; the engine does not guess it from the pointer.
+struct Anchor {
+    PieForm form = PieForm::EdgeFan; ///< EdgeFan (span 180) or CornerFan (span 90).
+    double spanStart = 270; ///< First angle the slices cover, clockwise (270: left, up, right).
+    /// No hub of its own: the host's widget (the clock, a band) takes the
+    /// hub's place, so the aimed item's name sits on a plate past the fan's
+    /// apex instead (rule 4.2). The dead zone around the apex stays.
+    bool hubless = true;
+    /// Radius of the dead zone around the apex at zoom 1, where the host's
+    /// widget sits; negative: Metrics::hubRadius.
+    double deadRadius = -1;
+};
+
 struct SliceGeometry {
     std::size_t index = 0; ///< Position in the menu level, clockwise.
     double from = 0; ///< Sector start angle.
@@ -74,7 +92,8 @@ struct PieGeometry {
     PieForm form = PieForm::Full;
     double spanStart = 0; ///< First angle the slices cover, clockwise.
     double span = 360; ///< 360 full, 180 edge fan, 90 corner fan.
-    double hubRadius = 0; ///< Scaled by zoom.
+    double hubRadius = 0; ///< Scaled by zoom. In a hubless fan, the dead zone around the apex.
+    bool hubless = false; ///< Anchored with Anchor::hubless: draw no hub; name the aimed item on a plate past the apex.
     double innerRadius = 0; ///< Where this level's band starts (hub rim, or the ring inside it).
     double radius = 0; ///< Where its band ends (the drawn rim).
     double rowHeight = 0; ///< Lists only.
@@ -92,6 +111,9 @@ Point pointAt(Point origin, double angle, double dist);
 /// `ring` > 0 lays it out as the ring-th child ring around the hub of
 /// `surrounds` (the root ring), taking its center and its fan shape.
 /// `enabled` may be empty (every slice enabled) or have `count` entries.
+/// `anchor`, for a first level (ring 0) that is not a list, places a fan with
+/// its apex exactly at `at`, in the anchor's form and direction, with no
+/// clamping to the screen and no edge rules.
 PieGeometry layoutLevel(std::size_t count,
                         const std::vector<bool> &enabled,
                         Point at,
@@ -100,7 +122,12 @@ PieGeometry layoutLevel(std::size_t count,
                         std::size_t depth,
                         std::size_t ring,
                         const Metrics &metrics,
-                        const PieGeometry *surrounds = nullptr);
+                        const PieGeometry *surrounds = nullptr,
+                        const Anchor *anchor = nullptr);
+
+/// Where a hubless fan's plate goes: on the fan's center line, `gap` past its
+/// rim (rule 4.2).
+Point platePosition(const PieGeometry &fan, double gap);
 
 struct Hit {
     enum class Kind { None, Hub, Slice };
