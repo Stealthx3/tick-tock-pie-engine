@@ -73,6 +73,82 @@ private Q_SLOTS:
         QVERIFY(!pie->property("open").toBool());
     }
 
+    // The geometry and look split (docs/looks.md): PieView draws with the look
+    // it is given, hands it the controller and the speed, and falls back to
+    // PlaceholderLook; the look only reads, and the pointer is readable.
+    void pieViewHostsTheLookItIsGiven()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                property alias view: view
+                property alias plain: plain
+                function summon(json, x, y) { return pie.summonJson(json, x, y, PieController.NodeChain, false, false) }
+                property Component custom: Component {
+                    Item {
+                        objectName: "customLook"
+                        required property PieController controller
+                        property real motionScale: 1
+                        // What a look reads: the laid-out slices and the pointer.
+                        readonly property int sliceCount: controller.levels.length > 0 ? controller.levels[0].slices.length : 0
+                        readonly property point pointer: controller.pointer
+                    }
+                }
+                PieController { id: pie; screen: Qt.rect(100, 50, 1280, 800) }
+                PieView { id: view; anchors.fill: parent; controller: pie; motionScale: 0.5 }
+                PieView { id: plain; anchors.fill: parent; controller: pie }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_look_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *view = root->property("view").value<QQuickItem *>();
+        auto *plain = root->property("plain").value<QQuickItem *>();
+        QObject *pie = root->property("controller").value<QObject *>();
+        QVERIFY(view && plain && pie);
+
+        // No look: the engine's placeholder.
+        auto *placeholder = view->property("lookItem").value<QQuickItem *>();
+        QVERIFY(placeholder);
+        QVERIFY(QString::fromLatin1(placeholder->metaObject()->className()).startsWith(QLatin1String("PlaceholderLook")));
+        QCOMPARE(placeholder->property("motionScale").toReal(), 0.5);
+
+        // A look of one's own replaces it and gets the controller and the speed.
+        view->setProperty("look", root->property("custom"));
+        auto *custom = view->property("lookItem").value<QQuickItem *>();
+        QVERIFY(custom);
+        QCOMPARE(custom->objectName(), QStringLiteral("customLook"));
+        QCOMPARE(custom->property("controller").value<QObject *>(), pie);
+        QCOMPARE(custom->property("motionScale").toReal(), 0.5);
+        QCOMPARE(custom->width(), view->width());
+        view->setProperty("motionScale", 2.0);
+        QCOMPARE(custom->property("motionScale").toReal(), 2.0);
+        // The placeholder it replaced is gone (deleted later).
+        QTRY_VERIFY(view->childItems().size() == 1);
+
+        QFile f(QStringLiteral(EXAMPLE_MENU));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(f.readAll())),
+                                          Q_ARG(QVariant, 740), Q_ARG(QVariant, 450)));
+        QVERIFY(ok.toBool());
+        QCOMPARE(custom->property("sliceCount").toInt(), 3);
+        // The pointer is in the levels' coordinates: the screen's origin is subtracted.
+        QCOMPARE(custom->property("pointer").toPointF(), QPointF(640, 400));
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 740 + 300), Q_ARG(qreal, 450 + 170));
+        QCOMPARE(custom->property("pointer").toPointF(), QPointF(940, 570));
+        QCOMPARE(pie->property("aimedIndex").toInt(), 1);
+
+        // Clearing the look brings the placeholder back.
+        view->setProperty("look", QVariant::fromValue<QQmlComponent *>(nullptr));
+        auto *again = view->property("lookItem").value<QQuickItem *>();
+        QVERIFY(again);
+        QVERIFY(QString::fromLatin1(again->metaObject()->className()).startsWith(QLatin1String("PlaceholderLook")));
+    }
+
 private:
     QQmlEngine m_engine;
 };

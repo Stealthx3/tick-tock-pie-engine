@@ -51,6 +51,7 @@ void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome,
 {
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
     m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, m_engine.isOpen() ? m_engine.zoom() : 1.0);
+    notePointer(at.x(), at.y());
 }
 
 bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld)
@@ -67,14 +68,17 @@ bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode,
 
 void PieController::pointerMoved(qreal x, qreal y)
 {
+    notePointer(x, y);
     m_engine.pointerMoved({x, y});
 }
 void PieController::pointerPressed(qreal x, qreal y)
 {
+    notePointer(x, y);
     m_engine.pointerPressed({x, y});
 }
 void PieController::pointerReleased(qreal x, qreal y)
 {
+    notePointer(x, y);
     m_engine.pointerReleased({x, y});
 }
 void PieController::step(int delta)
@@ -152,6 +156,18 @@ void PieController::setScreen(const QRectF &screen)
     if (screen != m_screen) {
         m_screen = screen;
         Q_EMIT changed();
+    }
+}
+QPointF PieController::pointer() const
+{
+    return m_pointer;
+}
+void PieController::notePointer(qreal x, qreal y)
+{
+    const QPointF p(x - m_screen.x(), y - m_screen.y());
+    if (p != m_pointer) {
+        m_pointer = p;
+        Q_EMIT pointerChanged();
     }
 }
 QString PieController::lastError() const

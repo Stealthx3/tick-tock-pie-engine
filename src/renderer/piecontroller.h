@@ -33,6 +33,10 @@ class PieController : public QObject
     /// The screen the pie is on, in the coordinates the intents use.
     Q_PROPERTY(QRectF screen READ screen WRITE setScreen NOTIFY changed)
     Q_PROPERTY(QString lastError READ lastError NOTIFY errorChanged)
+    /// Where the pointer was last seen, in the same coordinates as the levels'
+    /// x and y (the screen's origin subtracted), for looks that draw an aim hand
+    /// following it (docs/looks.md). Read only: looks never feed it back.
+    Q_PROPERTY(QPointF pointer READ pointer NOTIFY pointerChanged)
 
 public:
     enum Mode { NodeChain, ChildRing };
@@ -75,6 +79,7 @@ public:
     QRectF screen() const;
     void setScreen(const QRectF &screen);
     QString lastError() const;
+    QPointF pointer() const;
 
     ticktock::pieengine::PieStateMachine &engine()
     {
@@ -84,6 +89,7 @@ public:
 Q_SIGNALS:
     void changed();
     void errorChanged();
+    void pointerChanged();
     /// A leaf was chosen: its id path and its action.
     void activated(const QStringList &path, const QString &actionType, const QVariantMap &actionArgs);
     void closed(CloseReason reason);
@@ -94,4 +100,6 @@ private:
     ticktock::pieengine::PieStateMachine m_engine;
     QRectF m_screen{0, 0, 1920, 1080};
     QString m_lastError;
+    QPointF m_pointer;
+    void notePointer(qreal x, qreal y);
 };
