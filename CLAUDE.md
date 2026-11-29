@@ -28,11 +28,13 @@ Scope, dependencies, prototype and done check are in `README.md`. Design sources
 
 Set at milestone M0 by the integration session (`tick-tock-shell`, plan sections 4, 7 and 8). The layers are separate CMake targets, and dependencies point host to renderer to core only:
 
-- `src/core`: `TickTock::PieEngineCore`, C++ standard library only (no Qt GUI, no Plasma).
-- `src/renderer`: the QML module `org.ticktock.pieengine` on Qt Quick; it links the core.
+- `src/core`: `TickTock::PieEngineCore`: the menu model and its format (`menu.h`, `menuformat.h`, documented in `docs/menu-model.md`), layout and hit testing (`geometry.h`) and the state machine (`statemachine.h`). C++ standard library, plus Qt Core inside the format reader only; no Qt GUI, no Plasma.
+- `src/renderer`: the QML module `org.ticktock.pieengine` on Qt Quick: `PieController` (the engine for QML; takes intents, exposes the laid-out levels) and `PieView.qml` (a PLACEHOLDER look; the default look belongs to tick-tock-themes). It links the core.
 - No host layer yet: this component needs none at M0.
 
-Requirements: CMake 3.24, ECM and KDE Frameworks 6.13, Qt 6.8 (Core, Qml, Quick).
+Requirements: CMake 3.24, ECM and KDE Frameworks 6.13, Qt 6.8 (Core, Qml, Quick, Test; Qt Quick Shapes at run time).
+
+Tests: `tick-tock-pie-engine.core.*` (format, geometry, state machine tables: the README's done-when checks) and `tick-tock-pie-engine.renderer.pieview` (offscreen; `TICKTOCK_RENDERER_SNAPSHOT=<file.png>` saves what it drew).
 
 ```sh
 cmake -S . -B build -G Ninja -DBUILD_TESTING=ON        # add -DTICKTOCK_BUILD_HOST=OFF for the Plasma-free build
