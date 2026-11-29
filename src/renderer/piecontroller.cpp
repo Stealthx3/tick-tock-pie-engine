@@ -13,6 +13,28 @@ QString q(const std::string &s)
 {
     return QString::fromStdString(s);
 }
+QStringList qlist(const std::vector<std::string> &v)
+{
+    QStringList out;
+    for (const std::string &s : v) {
+        out << q(s);
+    }
+    return out;
+}
+QVariantMap qmap(const std::map<std::string, std::string> &m)
+{
+    QVariantMap out;
+    for (const auto &[k, v] : m) {
+        out.insert(q(k), q(v));
+    }
+    return out;
+}
+QVariantMap controlMap(const MenuItem &item)
+{
+    return {{QStringLiteral("type"), q(controlTypeName(item.control.type))},
+            {QStringLiteral("binding"), q(item.control.binding)},
+            {QStringLiteral("args"), qmap(item.control.args)}};
+}
 ticktock::pieengine::Mode toCore(PieController::Mode m)
 {
     return m == PieController::ChildRing ? ticktock::pieengine::Mode::ChildRing : ticktock::pieengine::Mode::NodeChain;
@@ -39,6 +61,9 @@ PieController::PieController(QObject *parent)
     };
     cb.closed = [this](ticktock::pieengine::CloseReason r) {
         Q_EMIT closed(r == ticktock::pieengine::CloseReason::Chosen ? Chosen : r == ticktock::pieengine::CloseReason::Cancelled ? Cancelled : Dismissed);
+    };
+    cb.toggled = [this](const std::vector<std::string> &path, const MenuItem &item, bool checked) {
+        Q_EMIT toggled(qlist(path), checked, q(item.control.binding), q(item.action.type), qmap(item.action.args));
     };
     cb.homeRequested = [this] {
         const Point c = m_engine.rootCenter();
@@ -173,6 +198,11 @@ QString PieController::hubLabel() const
 }
 QString PieController::hubDescription() const
 {
+    // The hub of a pie of flip slices counts what is on (artbook p. 42).
+    // PLACEHOLDER wording, English only until translations exist.
+    if (!m_engine.aimedItem() && m_engine.hasFlipSlices() && !m_engine.controlActive()) {
+        return QStringLiteral("%1 on").arg(m_engine.checkedCount());
+    }
     return q(m_engine.hubDescription());
 }
 QString PieController::hubIcon() const
@@ -212,6 +242,45 @@ QString PieController::lastError() const
     return m_lastError;
 }
 
+bool PieController::controlsAvailable() const
+{
+    return m_engine.controlsAvailable();
+}
+
+void PieController::setControlsAvailable(bool available)
+{
+    if (available != m_engine.controlsAvailable()) {
+        m_engine.setControlsAvailable(available);
+        Q_EMIT changed();
+    }
+}
+
+bool PieController::controlActive() const
+{
+    return m_engine.controlActive();
+}
+
+void PieController::chooseItem(int index)
+{
+    if (index >= 0) {
+        m_engine.chooseItem(std::size_t(index));
+    }
+}
+
+void PieController::done()
+{
+    m_engine.done();
+}
+
+bool PieController::setChecked(const QStringList &path, bool checked)
+{
+    std::vector<std::string> p;
+    for (const QString &s : path) {
+        p.push_back(s.toStdString());
+    }
+    return m_engine.setChecked(p, checked);
+}
+
 QVariantList PieController::levels() const
 {
     QVariantList out;
@@ -219,8 +288,15 @@ QVariantList PieController::levels() const
         return out;
     }
     const auto &levels = m_engine.levels();
+    QStringList path; // ids from the root's first level down to this level
     for (std::size_t i = 0; i < levels.size(); ++i) {
         const Level &l = levels[i];
+        if (i > 0) {
+            path << q(l.item->id);
+        }
+        // A level replaced by a control or reel in its place, or a control
+        // that is no longer the newest, is not drawn (rule 2.7).
+        const bool hidden = (i + 1 < levels.size() && levels[i + 1].inPlace) || (l.inPlace && i + 1 < levels.size());
         const PieGeometry &g = l.geometry;
         const bool newest = i + 1 == levels.size();
         QVariantList slices;
@@ -235,6 +311,12 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("icon"), q(item.icon)},
                                   {QStringLiteral("shortcut"), q(item.shortcut)},
                                   {QStringLiteral("submenu"), item.isSubmenu()},
+                                  {QStringLiteral("id"), q(item.id)},
+                                  {QStringLiteral("description"), q(item.description)},
+                                  {QStringLiteral("control"), q(controlTypeName(item.control.type))},
+                                  {QStringLiteral("binding"), q(item.control.binding)},
+                                  {QStringLiteral("flip"), item.isFlip()},
+                                  {QStringLiteral("checked"), item.checked},
                                   {QStringLiteral("aimed"), newest && m_engine.aimed() == s.index},
                                   {QStringLiteral("chosen"), !newest && levels[i + 1].chosenFromParent == s.index}};
         }
@@ -252,6 +334,13 @@ QVariantList PieController::levels() const
                            {QStringLiteral("newest"), newest},
                            {QStringLiteral("nodeRadius"), m_engine.metrics().nodeRadius * m_engine.zoom()},
                            {QStringLiteral("label"), q(l.item->label)},
+                           {QStringLiteral("description"), q(l.item->description)},
+                           {QStringLiteral("icon"), q(l.item->icon)},
+                           {QStringLiteral("inPlace"), l.inPlace},
+                           {QStringLiteral("hidden"), hidden},
+                           {QStringLiteral("path"), path},
+                           {QStringLiteral("control"), controlMap(*l.item)},
+                           {QStringLiteral("aimedIndex"), newest && m_engine.aimed() ? int(*m_engine.aimed()) : -1},
                            {QStringLiteral("slices"), slices}};
     }
     return out;

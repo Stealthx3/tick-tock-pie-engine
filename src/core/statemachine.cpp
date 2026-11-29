@@ -32,12 +32,14 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
     Level root;
     root.item = &m_menu.root;
     root.openedAt = at;
+    root.inPlace = opensInPlace(m_menu.root, 0);
     m_levels.push_back(root);
     m_levels.back().geometry = layoutFor(0, at);
     m_open = true;
     m_aimed.reset();
-    m_pressed = buttonHeld;
-    m_summonPress = buttonHeld;
+    // Opening a control resets every held press (rule 2.7).
+    m_pressed = buttonHeld && !root.inPlace;
+    m_summonPress = m_pressed;
     m_pressTarget = {Target::Kind::Hub, 0};
     m_leftHub = false;
     notify();
@@ -78,11 +80,15 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
     std::vector<bool> enabled;
     enabled.reserve(item.items.size());
     for (const MenuItem &c : item.items) {
-        enabled.push_back(c.enabled);
+        enabled.push_back(c.enabled && choosable(c));
     }
-    if (m_mode == Mode::ChildRing && i > 0 && i < m_metrics.maxPieDepth) {
+    if (m_levels[i].inPlace) {
+        return layoutInPlace(item.isSubmenu() ? PieForm::Reel : PieForm::Control, item.items.size(), enabled, at, m_screen, m_zoom, m_metrics);
+    }
+    const std::size_t base = baseOf(i);
+    if (m_mode == Mode::ChildRing && i > base && i < m_metrics.maxPieDepth) {
         // A child ring around the same hub.
-        return layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, i, m_metrics, &m_levels.front().geometry);
+        return layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, i - base, m_metrics, &m_levels[base].geometry);
     }
     return layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, i == 0 && m_anchor ? &*m_anchor : nullptr);
 }
@@ -91,7 +97,9 @@ void PieStateMachine::relayout()
 {
     for (std::size_t i = 0; i < m_levels.size(); ++i) {
         Point at = m_levels[i].openedAt;
-        if (m_mode == Mode::NodeChain && i > 0 && !m_levels[i].placedByPointer && m_levels[i - 1].geometry.form != PieForm::List) {
+        if (i > 0 && (m_levels[i].inPlace || m_levels[i - 1].inPlace)) {
+            at = m_levels[i - 1].geometry.center; // In the place of the pie it replaced.
+        } else if (m_mode == Mode::NodeChain && i > 0 && !m_levels[i].placedByPointer && m_levels[i - 1].geometry.form != PieForm::List) {
             // Coming from child rings: place the level past its parent's rim
             // in the direction it was chosen (PLACEHOLDER).
             const PieGeometry &parent = m_levels[i - 1].geometry;
@@ -112,7 +120,7 @@ PieStateMachine::Target PieStateMachine::targetAt(Point p) const
     if (m_mode == Mode::NodeChain) {
         for (std::size_t i = 0; i + 1 < m_levels.size(); ++i) {
             const PieGeometry &g = m_levels[i].geometry;
-            if (g.form != PieForm::List && distance(g.center, p) <= m_metrics.nodeRadius * m_zoom) {
+            if (isNode(i) && distance(g.center, p) <= m_metrics.nodeRadius * m_zoom) {
                 return {Target::Kind::ParentNode, i};
             }
         }
@@ -131,7 +139,7 @@ PieStateMachine::Target PieStateMachine::targetAt(Point p) const
 
 void PieStateMachine::aim(std::optional<std::size_t> slice)
 {
-    if (slice && !m_levels.back().item->items[*slice].enabled) {
+    if (slice && !(m_levels.back().item->items[*slice].enabled && choosable(m_levels.back().item->items[*slice]))) {
         slice.reset(); // A dimmed slice takes no aim (motion studies, guess).
     }
     if (slice != m_aimed) {
@@ -142,7 +150,7 @@ void PieStateMachine::aim(std::optional<std::size_t> slice)
 
 void PieStateMachine::pointerMoved(Point p)
 {
-    if (!m_open) {
+    if (!m_open || controlActive()) {
         return;
     }
     const Target t = targetAt(p);
@@ -156,7 +164,7 @@ void PieStateMachine::pointerMoved(Point p)
     if (m_mode == Mode::NodeChain && m_pressed && m_aimed) {
         const PieGeometry &g = m_levels.back().geometry;
         const MenuItem &item = m_levels.back().item->items[*m_aimed];
-        if (g.form != PieForm::List && item.isSubmenu() && distance(g.center, p) >= g.radius + m_metrics.commitDistance * m_zoom) {
+        if (g.form != PieForm::List && item.isSubmenu() && !opensInPlace(item, m_levels.size()) && distance(g.center, p) >= g.radius + m_metrics.commitDistance * m_zoom) {
             openSubmenu(*m_aimed, p);
         }
     }
@@ -164,7 +172,7 @@ void PieStateMachine::pointerMoved(Point p)
 
 void PieStateMachine::pointerPressed(Point p)
 {
-    if (!m_open) {
+    if (!m_open || controlActive()) {
         return;
     }
     m_pressed = true;
@@ -178,7 +186,7 @@ void PieStateMachine::pointerPressed(Point p)
 
 void PieStateMachine::pointerReleased(Point p)
 {
-    if (!m_open) {
+    if (!m_open || controlActive()) {
         return;
     }
     const bool wasPressed = m_pressed;
@@ -213,9 +221,12 @@ void PieStateMachine::pointerReleased(Point p)
             close(CloseReason::Cancelled); // Out and back to the hub, then release (rule 1.4).
         }
         return;
-    case Target::Kind::Slice:
-        choose(t.index, p);
+    case Target::Kind::Slice: {
+        // A click starts and ends on the slice; anything else is a stroke.
+        const bool click = wasPressed && !m_summonPress && m_pressTarget.kind == Target::Kind::Slice && m_pressTarget.index == t.index;
+        choose(t.index, p, !click);
         return;
+    }
     case Target::Kind::None:
         return;
     }
@@ -223,7 +234,7 @@ void PieStateMachine::pointerReleased(Point p)
 
 void PieStateMachine::step(int delta)
 {
-    if (!m_open || delta == 0 || m_levels.back().item->items.empty()) {
+    if (!m_open || delta == 0 || controlActive() || m_levels.back().item->items.empty()) {
         return;
     }
     const auto &items = m_levels.back().item->items;
@@ -233,7 +244,7 @@ void PieStateMachine::step(int delta)
     for (int steps = 0; steps < std::abs(delta); ++steps) {
         for (int tries = 0; tries < n; ++tries) {
             i = ((i + dir) % n + n) % n;
-            if (items[std::size_t(i)].enabled) {
+            if (items[std::size_t(i)].enabled && choosable(items[std::size_t(i)])) {
                 break;
             }
         }
@@ -243,21 +254,21 @@ void PieStateMachine::step(int delta)
 
 void PieStateMachine::select()
 {
-    if (m_open && m_aimed) {
-        choose(*m_aimed, std::nullopt);
+    if (m_open && m_aimed && !controlActive()) {
+        choose(*m_aimed, std::nullopt, false);
     }
 }
 
 bool PieStateMachine::quickSelect(const std::string &shortcut)
 {
-    if (!m_open || shortcut.empty()) {
+    if (!m_open || shortcut.empty() || controlActive()) {
         return false;
     }
     const auto &items = m_levels.back().item->items;
     for (std::size_t i = 0; i < items.size(); ++i) {
-        if (items[i].shortcut == shortcut && items[i].enabled) {
+        if (items[i].shortcut == shortcut && items[i].enabled && choosable(items[i])) {
             aim(i);
-            choose(i, std::nullopt);
+            choose(i, std::nullopt, false);
             return true;
         }
     }
@@ -325,11 +336,32 @@ void PieStateMachine::dismiss()
     }
 }
 
-void PieStateMachine::choose(std::size_t slice, std::optional<Point> at)
+void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool stroke)
 {
     const MenuItem &item = m_levels.back().item->items[slice];
-    if (!item.enabled) {
+    if (!item.enabled || !choosable(item)) {
         return; // A click on a dimmed slice does nothing; the pie stays open (guess).
+    }
+    if (item.isFlip()) {
+        // The slice is a switch: a click or a key flips it and the pie stays
+        // open; a stroke that ends on it flips it and closes (rule 2.26).
+        auto &flip = const_cast<MenuItem &>(item); // m_menu is ours; levels point into it.
+        flip.checked = !flip.checked;
+        const std::vector<std::string> path = pathTo(slice);
+        const MenuItem flipped = flip;
+        if (m_cb.toggled) {
+            m_cb.toggled(path, flipped, flipped.checked);
+        }
+        if (stroke) {
+            close(CloseReason::Chosen);
+        } else {
+            notify();
+        }
+        return;
+    }
+    if (opensInPlace(item, m_levels.size())) {
+        openInPlace(slice);
+        return;
     }
     if (item.isSubmenu()) {
         openSubmenu(slice, at);
@@ -349,7 +381,10 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
     Level next;
     next.item = &m_levels.back().item->items[slice];
     next.chosenFromParent = slice;
-    if (m_mode == Mode::NodeChain) {
+    if (m_levels.back().inPlace) {
+        // Chosen from a reel: in the reel's place (rule 2.7, interpretation).
+        next.openedAt = parent.center;
+    } else if (m_mode == Mode::NodeChain) {
         // Where the stroke ended, or, from a key or a list, past the rim in
         // the slice's direction (PLACEHOLDER).
         if (at) {
@@ -373,6 +408,165 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
     notify();
 }
 
+void PieStateMachine::openInPlace(std::size_t slice)
+{
+    Level next;
+    next.item = &m_levels.back().item->items[slice];
+    next.chosenFromParent = slice;
+    next.inPlace = true;
+    next.openedAt = m_levels.back().geometry.center;
+    m_levels.push_back(next);
+    m_levels.back().geometry = layoutFor(m_levels.size() - 1, next.openedAt);
+    m_aimed.reset();
+    // Opening a control resets every held button, stroke or press (rule 2.7).
+    m_pressed = false;
+    m_summonPress = false;
+    m_pressTarget = {};
+    m_leftHub = false;
+    notify();
+}
+
+bool PieStateMachine::opensInPlace(const MenuItem &item, std::size_t depth) const
+{
+    if (!m_controlsAvailable) {
+        return false;
+    }
+    switch (item.control.type) {
+    case ControlType::Dial:
+    case ControlType::DetentDial:
+    case ControlType::ColorWheel:
+    case ControlType::HubPad:
+    case ControlType::Reel:
+        return true;
+    case ControlType::Flip:
+    case ControlType::Pull:
+        return false;
+    case ControlType::None:
+        break;
+    }
+    // More than eight items: an A to Z reel instead of a pie (rule 2.21), down
+    // to the third level; below it, a list (rule 2.23).
+    return item.isSubmenu() && depth < m_metrics.maxPieDepth && item.items.size() > m_metrics.maxSlices;
+}
+
+bool PieStateMachine::choosable(const MenuItem &item) const
+{
+    switch (item.control.type) {
+    case ControlType::Pull:
+        // PLACEHOLDER: pull past the rim arrives with milestone M5. Until then
+        // a pull slice stays dimmed, so a destructive action never runs on a
+        // plain click (rule 2.14).
+        return false;
+    case ControlType::Dial:
+    case ControlType::DetentDial:
+    case ControlType::ColorWheel:
+    case ControlType::HubPad:
+        return m_controlsAvailable; // Nothing can draw it otherwise.
+    case ControlType::Reel:
+    case ControlType::Flip:
+    case ControlType::None:
+        break;
+    }
+    return true;
+}
+
+bool PieStateMachine::isNode(std::size_t level) const
+{
+    // A level drawn as a node of a chain: not a list, not in place, and not
+    // replaced by a control or reel opened in its place.
+    return level + 1 < m_levels.size() && !m_levels[level].inPlace && !m_levels[level + 1].inPlace
+        && m_levels[level].geometry.form != PieForm::List;
+}
+
+std::size_t PieStateMachine::baseOf(std::size_t level) const
+{
+    // Child rings grow around the nearest pie that is not a ring itself: the
+    // root, or a pie opened in the place of a reel.
+    for (std::size_t i = level; i > 0; --i) {
+        if (m_levels[i].inPlace || m_levels[i - 1].inPlace) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+bool PieStateMachine::controlActive() const
+{
+    return m_open && !m_levels.empty() && m_levels.back().inPlace;
+}
+
+void PieStateMachine::setControlsAvailable(bool available)
+{
+    if (available == m_controlsAvailable) {
+        return;
+    }
+    m_controlsAvailable = available;
+    if (m_open) {
+        relayout();
+        notify();
+    }
+}
+
+void PieStateMachine::chooseItem(std::size_t index)
+{
+    if (!m_open || m_levels.empty() || index >= m_levels.back().item->items.size()) {
+        return;
+    }
+    aim(index);
+    choose(index, std::nullopt, false);
+}
+
+void PieStateMachine::done()
+{
+    if (m_open) {
+        close(CloseReason::Chosen);
+    }
+}
+
+bool PieStateMachine::setChecked(const std::vector<std::string> &path, bool checked)
+{
+    MenuItem *item = &m_menu.root;
+    for (const std::string &id : path) {
+        auto it = std::find_if(item->items.begin(), item->items.end(), [&](const MenuItem &c) {
+            return c.id == id;
+        });
+        if (it == item->items.end()) {
+            return false;
+        }
+        item = &*it;
+    }
+    if (!item->isFlip()) {
+        return false;
+    }
+    if (item->checked != checked) {
+        item->checked = checked;
+        notify();
+    }
+    return true;
+}
+
+std::size_t PieStateMachine::checkedCount() const
+{
+    if (m_levels.empty()) {
+        return 0;
+    }
+    const auto &items = m_levels.back().item->items;
+    return std::size_t(std::count_if(items.begin(), items.end(), [](const MenuItem &c) {
+        return c.isFlip() && c.checked;
+    }));
+}
+
+bool PieStateMachine::hasFlipSlices() const
+{
+    if (m_levels.empty()) {
+        return false;
+    }
+    const auto &items = m_levels.back().item->items;
+    return std::any_of(items.begin(), items.end(), [](const MenuItem &c) {
+        return c.isFlip();
+    });
+}
+
 void PieStateMachine::truncateTo(std::size_t level)
 {
     if (level + 1 >= m_levels.size()) {
@@ -381,7 +575,9 @@ void PieStateMachine::truncateTo(std::size_t level)
     const std::size_t reopened = m_levels[level + 1].chosenFromParent;
     m_levels.resize(level + 1);
     m_aimed.reset();
-    if (m_levels.back().item->items[reopened].enabled) {
+    // Back from a control restores the pie it replaced, aimed at the control's
+    // slice (rule 2.7); from a submenu, aimed at where you came from.
+    if (m_levels.back().item->items[reopened].enabled && choosable(m_levels.back().item->items[reopened])) {
         m_aimed = reopened; // The way back points at where you came from.
     }
     m_pressed = false;

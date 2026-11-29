@@ -52,7 +52,7 @@ private Q_SLOTS:
         QTest::addColumn<QString>("message");
         QTest::newRow("not json") << "{" << "not valid JSON";
         QTest::newRow("wrong format") << R"({"format":"x","version":1,"menu":{}})" << "not a menu document";
-        QTest::newRow("newer version") << R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"m","label":"M"}})" << "newer than this reader";
+        QTest::newRow("newer version") << R"({"format":"org.ticktock.menu","version":3,"menu":{"id":"m","label":"M"}})" << "newer than this reader";
         QTest::newRow("bad version") << R"({"format":"org.ticktock.menu","version":1.5,"menu":{"id":"m","label":"M"}})" << "whole number";
         QTest::newRow("no id") << R"({"format":"org.ticktock.menu","version":1,"menu":{"id":"m","label":"M","items":[{"label":"A"}]}})" << "has no id";
         QTest::newRow("duplicate ids")

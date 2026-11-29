@@ -17,7 +17,7 @@ namespace ticktock::pieengine
 /// The format name every menu document carries.
 inline constexpr const char *MenuFormatName = "org.ticktock.menu";
 /// The newest format version this library reads and the one it writes.
-inline constexpr int MenuFormatVersion = 1;
+inline constexpr int MenuFormatVersion = 2;
 
 struct MenuReadResult {
     std::optional<Menu> menu; ///< Set when the document could be read.

@@ -24,16 +24,18 @@ const QSet<QString> itemKeys = {QStringLiteral("id"),
                                 QStringLiteral("enabled"),
                                 QStringLiteral("action"),
                                 QStringLiteral("items")};
+// Added in version 2: controls are slices (docs/menu-model.md, "Changes").
+const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked")};
 
 std::string str(const QString &s)
 {
     return s.toStdString();
 }
 
-bool readItem(const QJsonObject &o, const std::string &path, MenuItem &item, MenuReadResult &r)
+bool readItem(const QJsonObject &o, const std::string &path, int version, MenuItem &item, MenuReadResult &r)
 {
     for (auto it = o.begin(); it != o.end(); ++it) {
-        if (!itemKeys.contains(it.key())) {
+        if (!itemKeys.contains(it.key()) && !(version >= 2 && itemKeysV2.contains(it.key()))) {
             r.warnings.push_back(path + ": unknown key \"" + str(it.key()) + "\" ignored");
         }
     }
@@ -78,6 +80,46 @@ bool readItem(const QJsonObject &o, const std::string &path, MenuItem &item, Men
             }
         }
     }
+    if (version >= 2) {
+        if (const QJsonValue v = o.value(QStringLiteral("checked")); !v.isUndefined()) {
+            if (!v.isBool()) {
+                r.errors.push_back(path + ": \"checked\" must be true or false");
+                ok = false;
+            } else {
+                item.checked = v.toBool();
+            }
+        }
+        if (const QJsonValue v = o.value(QStringLiteral("control")); !v.isUndefined()) {
+            const QJsonObject c = v.toObject();
+            const auto type = controlTypeFromName(str(c.value(QStringLiteral("type")).toString()));
+            if (!v.isObject() || !type) {
+                r.errors.push_back(path + ": \"control\" must be an object whose \"type\" is dial, detent-dial, flip, color-wheel, pull, reel or hub-pad");
+                ok = false;
+            } else {
+                item.control.type = *type;
+                const QJsonValue binding = c.value(QStringLiteral("binding"));
+                if (!binding.isUndefined() && !binding.isString()) {
+                    r.errors.push_back(path + ": the control's \"binding\" must be a string");
+                    ok = false;
+                }
+                item.control.binding = str(binding.toString());
+                const QJsonObject args = c.value(QStringLiteral("args")).toObject();
+                for (auto it = args.begin(); it != args.end(); ++it) {
+                    if (!it.value().isString()) {
+                        r.errors.push_back(path + ": control argument \"" + str(it.key()) + "\" must be a string");
+                        ok = false;
+                        continue;
+                    }
+                    item.control.args[str(it.key())] = str(it.value().toString());
+                }
+                for (auto it = c.begin(); it != c.end(); ++it) {
+                    if (it.key() != QLatin1String("type") && it.key() != QLatin1String("binding") && it.key() != QLatin1String("args")) {
+                        r.warnings.push_back(path + ": unknown control key \"" + str(it.key()) + "\" ignored");
+                    }
+                }
+            }
+        }
+    }
     if (const QJsonValue v = o.value(QStringLiteral("items")); !v.isUndefined()) {
         if (!v.isArray()) {
             r.errors.push_back(path + ": \"items\" must be an array");
@@ -91,7 +133,7 @@ bool readItem(const QJsonObject &o, const std::string &path, MenuItem &item, Men
             }
             MenuItem child;
             const QString childId = c.toObject().value(QStringLiteral("id")).toString(QStringLiteral("?"));
-            ok = readItem(c.toObject(), path + "/" + str(childId), child, r) && ok;
+            ok = readItem(c.toObject(), path + "/" + str(childId), version, child, r) && ok;
             item.items.push_back(std::move(child));
         }
     }
@@ -125,6 +167,23 @@ QJsonObject writeItem(const MenuItem &item)
             a[QStringLiteral("args")] = args;
         }
         o[QStringLiteral("action")] = a;
+    }
+    if (item.isControl()) {
+        QJsonObject c{{QStringLiteral("type"), QString::fromStdString(controlTypeName(item.control.type))}};
+        if (!item.control.binding.empty()) {
+            c[QStringLiteral("binding")] = QString::fromStdString(item.control.binding);
+        }
+        if (!item.control.args.empty()) {
+            QJsonObject args;
+            for (const auto &[k, v] : item.control.args) {
+                args[QString::fromStdString(k)] = QString::fromStdString(v);
+            }
+            c[QStringLiteral("args")] = args;
+        }
+        o[QStringLiteral("control")] = c;
+    }
+    if (item.checked) {
+        o[QStringLiteral("checked")] = true;
     }
     if (!item.items.empty()) {
         QJsonArray items;
@@ -167,7 +226,7 @@ MenuReadResult readMenu(const std::string &json)
     }
     Menu menu;
     const QJsonObject root = top.value(QStringLiteral("menu")).toObject();
-    if (!readItem(root, str(root.value(QStringLiteral("id")).toString(QStringLiteral("?"))), menu.root, r)) {
+    if (!readItem(root, str(root.value(QStringLiteral("id")).toString(QStringLiteral("?"))), version.toInt(), menu.root, r)) {
         return r;
     }
     for (const std::string &p : validate(menu)) {

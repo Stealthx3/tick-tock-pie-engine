@@ -2,7 +2,7 @@
 
 **Shared interface, owned by tick-tock-pie-engine.** Every component that builds a pie (home, context pies, the Timepiece, windows, the Table) hands the engine a menu in this model. A change to it is opened here as a pull request and reviewed by tick-tock-shell, the integration project, before it merges (CLAUDE.md, "Shared interfaces"). The format carries a version number from its first release (plan section 4; case study p. 10, the lesson of Kando's schema migrations).
 
-Format version: **1** (milestone M1). Code: `src/core/menu.h` (the model), `src/core/menuformat.h` (reading and writing).
+Format version: **2** (milestone M3: controls are slices). Version 1 documents are still read. Code: `src/core/menu.h` (the model), `src/core/menuformat.h` (reading and writing).
 
 ## What a menu is
 
@@ -19,11 +19,32 @@ The model holds no geometry and no look: where slices point on screen, edge fans
 | `shortcut` | string | no | A key combination that quick-selects the slice while its pie is open, written as Qt writes it (`Ctrl+X`, `Alt+F`, `Meta+1`). Opened from the keyboard, each slice shows its combination (rule 2.35). Which modifier carries what is an open point in the matrix. |
 | `enabled` | boolean | no, default `true` | `false`: the item stays in its slot, dimmed, and cannot be chosen (rules 2.28 and 2.30). Never leave an item out to disable it: that would move the slices after it and break learned strokes. |
 | `action` | object | leaves only | What the host runs: `type` (string) and `args` (object of strings). The engine never runs actions. Types are defined by the component that builds the menu, for example `window.activate` with `args.window`. A submenu cannot have an action. |
+| `control` | object | no (version 2) | The slice is a control (rules 2.7 to 2.16): see "Controls" below. |
+| `checked` | boolean | no (version 2), default `false` | Flip slices only: the switch is on (rules 2.12, 2.20, 2.26). |
 | `items` | array of items | no | Present and not empty: the item is a submenu. |
+
+### Controls
+
+A control slice changes a value inside the pie instead of running an action and closing (rule 2.7; case study p. 40, "The control model"). The menu names the control's **type** and its **binding**; tick-tock-controls owns how each type looks, which inputs turn it and the haptic ticks, and it reads and writes the bound value. The engine never touches the value.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `type` | string | `dial`, `detent-dial`, `flip`, `color-wheel`, `pull`, `reel` or `hub-pad`. Any other name is refused. |
+| `binding` | string | What the control is bound to, for example `output-volume`, `screen-brightness` or `output-mute` (the built-in bindings are listed in tick-tock-controls' README). Required for `dial`, `detent-dial`, `color-wheel` and `hub-pad`; optional for `flip`, where the host may handle the switch itself. |
+| `args` | object of strings | Settings for the binding, such as which player or which display. |
+
+How the engine treats each type:
+
+- **`dial`, `detent-dial`, `color-wheel`, `hub-pad`**: choosing the slice (a click, a stroke that ends on it, Enter or its shortcut) opens the control **in the pie's place**, as a pie of its own (form `Control`): it adds no node to a chain, every held press is reset, and the control runs its own input until a selection or Back. Back restores the pie, aimed at the control's slice. A crossing stroke never opens one. No items and no action.
+- **`reel`**: its items open as an A to Z reel in the pie's place (form `Reel`, rule 2.15). Every submenu of **more than eight** items opens the same way without declaring it (rule 2.21), down to the third level; below it a list (rule 2.23). Choosing a submenu on a reel opens it in the reel's place; Back returns to the reel.
+- **`flip`**: the slice is a switch that shows `checked`. A click, Enter or its shortcut flips it and the pie stays open; a stroke that ends on it flips it and closes the pie (rule 2.26). The engine reports every flip to the host (`toggled`), and the host reports outside changes back (`setChecked`). No items; an action is optional and is passed along with the flip.
+- **`pull`**: needs the action it confirms, and no items. PLACEHOLDER: until pull past the rim is built (milestone M5) the slice stays dimmed and cannot be chosen, so a destructive action never runs on a plain click (rule 2.14).
+
+Only a host that draws and drives controls (tick-tock-controls' `ControlHost`) turns them on (`controlsAvailable`). Without one, levels of more than eight are plain lists and control slices other than flips are dimmed, exactly as with version 1.
 
 ### Rules the engine applies, not the menu
 
-- **At most eight slices** per pie; a level with more becomes an A to Z reel (rule 2.21). Until tick-tock-controls has the reel, the engine shows such a level as a plain list (a placeholder).
+- **At most eight slices** per pie; a level with more becomes an A to Z reel (rule 2.21), drawn and driven by tick-tock-controls. A host without it shows such a level as a plain list.
 - **Below the third level**, a submenu opens as a list (rule 2.23).
 - **Pie modes** (node chain, child ring) and the edge fan never change the order of slices (rules 1.6, 1.9).
 
@@ -52,7 +73,7 @@ A menu document is UTF-8 JSON with three top-level keys:
 }
 ```
 
-The full example, read by the format test, is `docs/examples/window-list.json` (an illustration of the window list pie of milestone M1, not a design).
+The full example, read by the format test, is `docs/examples/window-list.json` (an illustration of the window list pie of milestone M1, not a design). A version 2 example with controls is `docs/examples/controls.json` (an illustration, not a design).
 
 ## Versions
 
@@ -81,3 +102,4 @@ Components can also build `Menu` values directly in code; `validate()` checks th
 | Version | Date | Change |
 |---|---|---|
 | 1 | 2026-11-29 | First version (milestone M1). |
+| 2 | 2026-11-29 | Controls are slices: `control` (type, binding, args) and `checked` on items; control slices and long levels open in the pie's place; flip slices are switches. Proposed by tick-tock-controls (milestone M3). Additive: version 1 documents read unchanged, and a version 1 reader refuses version 2 rather than showing a dial as a plain slice. |

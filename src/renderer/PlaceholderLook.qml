@@ -8,7 +8,11 @@
 // not design here. It follows the look contract in docs/looks.md.
 //
 // Timings are the motion studies' shown values at the default half-speed look:
-// bloom 280 ms from 55% (ease-out), aimed fill 120 ms and drain 180 ms.
+// bloom 280 ms from 55% (ease-out), aimed fill 120 ms and drain 180 ms; a flip
+// slice turns over in 360 ms, swapping its state halfway, and aiming only
+// outlines it (120 ms) so its on or off color stays readable (guesses).
+// Reels and controls opened in the pie's place (forms Reel and Control) are
+// drawn by tick-tock-controls; the levels they replaced are hidden.
 // Drawing never gates selection: the engine has already chosen by the time
 // anything animates.
 
@@ -25,6 +29,8 @@ Item {
     readonly property int bloomMs: 280 * motionScale
     readonly property int fillMs: 120 * motionScale
     readonly property int drainMs: 180 * motionScale
+    readonly property int flipMs: 360 * motionScale
+    readonly property int outlineMs: 120 * motionScale
 
     SystemPalette { id: palette; colorGroup: SystemPalette.Active }
 
@@ -37,6 +43,7 @@ Item {
             required property int index
             readonly property var from: view.controller.levels[index]
             readonly property var to: view.controller.levels[index + 1]
+            visible: !from.hidden && !to.hidden && !to.inPlace
             anchors.fill: parent
             ShapePath {
                 strokeColor: palette.mid
@@ -56,6 +63,9 @@ Item {
             required property int index
             readonly property var modelData: view.controller.levels[index]
             readonly property bool isList: modelData.form === PieController.List
+            // Drawn by tick-tock-controls, or replaced by a control in its place.
+            readonly property bool drawnElsewhere: modelData.hidden || modelData.form === PieController.Reel || modelData.form === PieController.Control
+            visible: !drawnElsewhere
             // In a chain, earlier levels shrink to a small node (artbook p. 19).
             readonly property bool asNode: !modelData.newest && view.controller.mode === PieController.NodeChain
             anchors.fill: parent
@@ -99,15 +109,45 @@ Item {
                     anchors.fill: parent
                     opacity: modelData.enabled ? 1 : 0.35 // dimmed in place (rule 2.30)
 
+                    // A flip slice shows its state, swapped halfway through the turn.
+                    property bool shownChecked: modelData.checked
+                    readonly property bool checkedNow: modelData.checked
+                    onCheckedNowChanged: {
+                        if (view.flipMs > 0) {
+                            flipTurn.restart()
+                        } else {
+                            shownChecked = checkedNow
+                        }
+                    }
+                    transform: Rotation {
+                        id: turn
+                        origin.x: slice.lv.x; origin.y: slice.lv.y
+                        axis {
+                            x: Math.sin(slice.modelData.center * Math.PI / 180)
+                            y: -Math.cos(slice.modelData.center * Math.PI / 180)
+                            z: 0
+                        }
+                        angle: 0
+                    }
+                    SequentialAnimation {
+                        id: flipTurn
+                        NumberAnimation { target: turn; property: "angle"; from: 0; to: 90; duration: view.flipMs / 2; easing.type: Easing.InQuad }
+                        ScriptAction { script: slice.shownChecked = slice.checkedNow }
+                        NumberAnimation { target: turn; property: "angle"; from: 90; to: 180; duration: view.flipMs / 2; easing.type: Easing.OutQuad }
+                        PropertyAction { target: turn; property: "angle"; value: 0 }
+                    }
+
                     Shape {
                         anchors.fill: parent
                         preferredRendererType: Shape.CurveRenderer
                         ShapePath {
                             id: wedge
-                            strokeColor: palette.mid
-                            strokeWidth: 1
-                            fillColor: slice.modelData.aimed ? palette.highlight : (slice.modelData.chosen ? palette.midlight : palette.button)
-                            Behavior on fillColor { ColorAnimation { duration: slice.modelData.aimed ? view.fillMs : view.drainMs } }
+                            strokeColor: slice.modelData.flip && slice.modelData.aimed ? palette.highlight : palette.mid
+                            strokeWidth: slice.modelData.flip && slice.modelData.aimed ? 4 : 1
+                            Behavior on strokeWidth { NumberAnimation { duration: view.outlineMs } }
+                            fillColor: slice.modelData.flip ? (slice.shownChecked ? palette.highlight : palette.button)
+                                     : slice.modelData.aimed ? palette.highlight : (slice.modelData.chosen ? palette.midlight : palette.button)
+                            Behavior on fillColor { enabled: !slice.modelData.flip; ColorAnimation { duration: slice.modelData.aimed ? view.fillMs : view.drainMs } }
                             startX: slice.lv.x + slice.lv.innerRadius * Math.cos(view.rad(slice.modelData.from))
                             startY: slice.lv.y + slice.lv.innerRadius * Math.sin(view.rad(slice.modelData.from))
                             PathLine {
@@ -142,14 +182,14 @@ Item {
                         maximumLineCount: 2
                         elide: Text.ElideRight
                         text: slice.modelData.label + (slice.modelData.submenu ? " ›" : "")
-                        color: slice.modelData.aimed ? palette.highlightedText : palette.buttonText
+                        color: (slice.modelData.flip ? slice.shownChecked : slice.modelData.aimed) ? palette.highlightedText : palette.buttonText
                         font.pixelSize: Math.max(10, 13 * view.controller.zoom)
                     }
                 }
             }
 
             // A list: below the third level (rule 2.23), and the stand-in for
-            // the A to Z reel (rule 2.21) until tick-tock-controls has it.
+            // the A to Z reel (rule 2.21) when no controls are available.
             Column {
                 visible: level.isList && !level.asNode
                 x: level.modelData.x
@@ -183,7 +223,7 @@ Item {
     Rectangle {
         id: hub
         readonly property var lv: view.controller.levels.length > 0 ? view.controller.levels[view.controller.levels.length - 1] : null
-        visible: lv !== null && lv.form !== PieController.List && !lv.hubless
+        visible: lv !== null && lv.form !== PieController.List && lv.form !== PieController.Reel && lv.form !== PieController.Control && !lv.hubless
         x: lv ? lv.x - width / 2 : 0
         y: lv ? lv.y - height / 2 : 0
         width: lv ? lv.hubRadius * 2 : 0
@@ -228,7 +268,7 @@ Item {
         readonly property real cx: lv ? lv.x + (lv.radius + gap + height / 2) * Math.cos(dir) : 0
         readonly property real cy: lv ? lv.y + (lv.radius + gap + height / 2) * Math.sin(dir) : 0
         objectName: "plate"
-        visible: lv !== null && lv.hubless === true && view.controller.hubLabel.length > 0
+        visible: lv !== null && lv.hubless === true && lv.form !== PieController.Reel && lv.form !== PieController.Control && view.controller.hubLabel.length > 0
         x: cx - width / 2
         y: cy - height / 2
         width: Math.max(plateText.implicitWidth, plateDescription.implicitWidth) + 16
