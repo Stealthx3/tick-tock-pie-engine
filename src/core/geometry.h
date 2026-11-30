@@ -49,6 +49,9 @@ struct Metrics {
     double zoomStep = 1.12; ///< GUESS (motion studies): one wheel notch.
     double minZoom = 0.5; ///< PLACEHOLDER (open point: remembered zoom and its limits).
     double maxZoom = 3.0; ///< PLACEHOLDER.
+    double hollowRimDepth = 0.25; ///< Rule 2.32: a hollow ring's slices sit on a rim about a quarter of the radius deep (fraction of radius).
+    double hollowGap = 8; ///< PLACEHOLDER. Space between the content's corners and a hollow ring's opening.
+    double homeDotRadius = 12; ///< PLACEHOLDER. The dot in a hollow ring's middle that leads home (rule 2.32).
     std::size_t maxSlices = 8; ///< Rule 2.21: more than eight become a reel.
     std::size_t maxPieDepth = 3; ///< Rule 2.23: below the third level, a list.
 };
@@ -78,6 +81,21 @@ struct Anchor {
     /// Radius of the dead zone around the apex at zoom 1, where the host's
     /// widget sits; negative: Metrics::hubRadius.
     double deadRadius = -1;
+
+    /// A hollow ring (rule 2.32), with form Full: a whole ring around content
+    /// that must stay in view (a thumbnail, a file icon, a text selection, a
+    /// small widget, rule 2.39). The ring centers on `target` and its opening
+    /// is the hub: nothing is aimed there, and only the dot in the middle
+    /// leads home. The rim is Metrics::hollowRimDepth of the radius deep and
+    /// the ring is the size of a regular pie, unless the content needs a
+    /// larger opening (PLACEHOLDER: the documents do not say what happens
+    /// then; the Table opens it only for widgets up to 200 px, rule 2.39).
+    /// `hubless` puts the hub's text on a plate below the ring (rule 2.39,
+    /// plate p. 123), as platePosition() places it; otherwise the look draws
+    /// it in the opening. Note that `hubless` defaults to true (for The
+    /// Timepiece's fans): set it to false for a ring with no plate.
+    bool hollow = false;
+    Rect target; ///< The content, in screen coordinates (hollow rings only).
 };
 
 struct SliceGeometry {
@@ -96,6 +114,8 @@ struct PieGeometry {
     double span = 360; ///< 360 full, 180 edge fan, 90 corner fan.
     double hubRadius = 0; ///< Scaled by zoom. In a hubless fan, the dead zone around the apex.
     bool hubless = false; ///< Anchored with Anchor::hubless: draw no hub; name the aimed item on a plate past the apex.
+    bool hollow = false; ///< A hollow ring (rule 2.32): the hub is an open viewport onto the content; draw no hub disc.
+    double homeDotRadius = 0; ///< Hollow rings: the dot in the middle that leads home; the rest of the opening only takes no aim.
     double innerRadius = 0; ///< Where this level's band starts (hub rim, or the ring inside it).
     double radius = 0; ///< Where its band ends (the drawn rim).
     double rowHeight = 0; ///< Lists only.
@@ -128,7 +148,8 @@ PieGeometry layoutLevel(std::size_t count,
                         const Anchor *anchor = nullptr);
 
 /// Where a hubless fan's plate goes: on the fan's center line, `gap` past its
-/// rim (rule 4.2).
+/// rim (rule 4.2). For a hollow ring with a plate, straight below the ring
+/// (rule 2.39, plate p. 123).
 Point platePosition(const PieGeometry &fan, double gap);
 
 /// Lays out a control or a reel in the place of the pie it was opened from

@@ -54,6 +54,29 @@ Open points it adds: a submenu chosen on a reel opens in the reel's place (inter
 
 Branch `pull-past-the-rim`. With `controlsAvailable` set, a pull slice is no longer dimmed: it can be aimed, but a click, a stroke that ends on it, Enter or its shortcut only aims it (rule 2.14; case study p. 27, interpretation). Its action runs only through the new `confirmPull(index)`, which tick-tock-controls' `ControlHost` calls when the slice has been pulled past the rim to its notch and let go; the pie then closes as chosen. New property `held` (a press or the summon's own press is down), so the control host can grab a pull slice from a stroke as well as a press. Without a control host, pull slices stay dimmed. The menu format does not change. Tests: `core.controls` (`pullIsDimmedWithoutControls`, `pullOnlyRunsWhenConfirmed`, `heldFollowsThePress`).
 
+## The hollow ring (rule 2.32; proposed by tick-tock-context-pies, in review)
+
+Branch `hollow-ring`. A context pie summoned over content that must stay in view opens as a hollow ring around it: a thumbnail, a file or folder icon, a text selection (rule 2.32), or a small widget on the Table (rule 2.39 as of edition 5.13: at most 2 × 2 cells, 200 px, with the hub's text on a plate below the ring, plate p. 123).
+
+- **Core:**
+  - `Anchor::hollow` with `Anchor::target`, the content's rectangle, for a first level of form Full.
+  - The ring centers on the content. Its rim is `Metrics::hollowRimDepth` (0.25, rule 2.32: "about a quarter of the radius") of the radius deep.
+  - It is the size of a regular pie, unless the content needs a wider opening: half its diagonal plus `Metrics::hollowGap` (PLACEHOLDER).
+  - `Anchor::hubless` puts the hub's text on the plate below (`platePosition()`).
+  - `PieGeometry::hollow` and `homeDotRadius`. Child rings start at the hollow ring's rim.
+- **State machine:** the opening is the hub, so it takes no aim, and out-and-back then release still cancels (rule 1.4). A deliberate click leads home only on the dot in the middle (`Metrics::homeDotRadius`, PLACEHOLDER 12 px). A click elsewhere on the content leaves the pie open (interpretation of rule 2.32: "the dot in the middle leads home").
+- **Renderer:** `PieController.summonRingJson(json, x, y, width, height, plate, mode, isHome, held)`. Level maps carry `hollow` and `homeDotRadius`. `PlaceholderLook` draws no hub disc for a hollow ring, draws the home dot (`homeDot`), and draws the plate when `hubless`.
+- **No menu format change.** How a pie is opened is not part of the menu document.
+- **Tests:**
+  - `core.geometry` `hollowRingAroundContent`: centered, rim depth, opening fits a 2 × 2 widget at zoom 0.5 and 1, corners take no aim, sectors to the screen edge, plate below, child ring;
+  - `core.statemachine` `hollowRingOpening`;
+  - `renderer` `hollowRingWithPlate`.
+- **Users:** tick-tock-context-pies (file, folder, selection, link, image and app icon pies, atlas pp. 65 to 70) and tick-tock-table (the widget pie for a small widget, rule 2.39).
+- **Open points:**
+  - the ring near a screen edge stays centered on the content and may run off screen (PLACEHOLDER; rule 1.6's edge fans are not applied);
+  - the ring grows past a regular pie when the content needs it (the documents do not say);
+  - the sizes are placeholders.
+
 ## Next
 
 - Merge the M1 pull requests here and in tick-tock-input; tick-tock-shell moves the pins.

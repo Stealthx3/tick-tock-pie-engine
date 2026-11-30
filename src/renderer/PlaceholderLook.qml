@@ -223,17 +223,33 @@ Item {
     Rectangle {
         id: hub
         readonly property var lv: view.controller.levels.length > 0 ? view.controller.levels[view.controller.levels.length - 1] : null
-        visible: lv !== null && lv.form !== PieController.List && lv.form !== PieController.Reel && lv.form !== PieController.Control && !lv.hubless
+        visible: lv !== null && lv.form !== PieController.List && lv.form !== PieController.Reel && lv.form !== PieController.Control && (!lv.hubless || lv.hollow)
         x: lv ? lv.x - width / 2 : 0
         y: lv ? lv.y - height / 2 : 0
         width: lv ? lv.hubRadius * 2 : 0
         height: width
         radius: width / 2
-        color: palette.window
+        // A hollow ring (rule 2.32): the opening is a viewport onto the
+        // content, so no disc is drawn; only the dot that leads home.
+        color: lv && lv.hollow ? "transparent" : palette.window
         border.color: palette.highlight
-        border.width: 2
-        Column {
+        border.width: lv && lv.hollow ? 1 : 2
+        Rectangle {
+            objectName: "homeDot"
+            visible: hub.lv !== null && hub.lv.hollow === true
             anchors.centerIn: parent
+            width: hub.lv ? hub.lv.homeDotRadius * 2 : 0
+            height: width
+            radius: width / 2
+            color: palette.highlight
+        }
+        Column {
+            // PLACEHOLDER: a hollow ring's hub text sits low in the opening;
+            // with a plate (hubless) it is on the plate instead.
+            visible: !(hub.lv && hub.lv.hubless)
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.verticalCenterOffset: hub.lv && hub.lv.hollow ? parent.height * 0.3 : 0
             width: parent.width * 0.8
             Text {
                 width: parent.width

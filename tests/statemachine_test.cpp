@@ -415,6 +415,46 @@ private Q_SLOTS:
             QCOMPARE(rec.activated.front().back(), testmenus::flat(8).root.items[3].id);
         }
     }
+
+    // Rule 2.32: in a hollow ring the opening is the content. A click on it
+    // leaves the pie open; only the dot in the middle leads home; out to a
+    // slice and back into the opening, then release, still cancels (rule 1.4).
+    void hollowRingOpening()
+    {
+        Anchor a;
+        a.form = PieForm::Full;
+        a.hollow = true;
+        a.target = {900, 500, 64, 64};
+        const Point c{932, 532};
+        {
+            PieStateMachine pie;
+            Recorder rec;
+            pie.setCallbacks(rec.callbacks());
+            pie.summon(testmenus::flat(8), c, screen, Mode::NodeChain, false, false, 1.0, a);
+            QVERIFY(pie.levels().front().geometry.hollow);
+            pie.pointerPressed({c.x + 30, c.y + 20});
+            pie.pointerReleased({c.x + 30, c.y + 20});
+            QVERIFY(pie.isOpen());
+            QCOMPARE(rec.homeRequests, 0);
+            pie.pointerPressed({c.x + 2, c.y - 2});
+            pie.pointerReleased({c.x + 2, c.y - 2});
+            QCOMPARE(rec.homeRequests, 1);
+        }
+        {
+            PieStateMachine pie;
+            Recorder rec;
+            pie.setCallbacks(rec.callbacks());
+            pie.summon(testmenus::flat(8), c, screen, Mode::NodeChain, false, true, 1.0, a);
+            const SliceGeometry s = pie.levels().front().geometry.slices[2];
+            pie.pointerMoved(pointAt(c, s.center, 200));
+            QCOMPARE(pie.aimed().value_or(99), 2u);
+            pie.pointerMoved({c.x + 20, c.y});
+            QVERIFY(!pie.aimed());
+            pie.pointerReleased({c.x + 20, c.y});
+            QVERIFY(!pie.isOpen());
+            QVERIFY(rec.activated.empty());
+        }
+    }
 };
 
 QTEST_GUILESS_MAIN(StateMachineTest)

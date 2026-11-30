@@ -127,6 +127,55 @@ private Q_SLOTS:
         QVERIFY(!refused.toBool());
     }
 
+    // Rule 2.32 and plate p. 123: a hollow ring around a small widget. The
+    // level says hollow and hubless; the look draws no hub disc, the home dot,
+    // and the plate straight below the ring.
+    void hollowRingWithPlate()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonRingJson(json, 540, 300, 200, 200, true, PieController.NodeChain, false, false) }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800) }
+                PieView { id: view; objectName: "view"; anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_ring_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QFile f(QStringLiteral(EXAMPLE_MENU));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(f.readAll()))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        const QVariantMap level = pie->property("levels").toList().value(0).toMap();
+        QVERIFY(level.value(QStringLiteral("hollow")).toBool());
+        QVERIFY(level.value(QStringLiteral("hubless")).toBool());
+        QCOMPARE(level.value(QStringLiteral("x")).toDouble(), 640.0);
+        QCOMPARE(level.value(QStringLiteral("y")).toDouble(), 400.0);
+        QVERIFY(level.value(QStringLiteral("homeDotRadius")).toDouble() > 0);
+        auto *dot = root->findChild<QQuickItem *>(QStringLiteral("homeDot"));
+        QVERIFY(dot);
+        QVERIFY(dot->isVisible());
+        auto *plate = root->findChild<QQuickItem *>(QStringLiteral("plate"));
+        QVERIFY(plate);
+        QVERIFY(plate->isVisible());
+        const double r = level.value(QStringLiteral("radius")).toDouble();
+        QCOMPARE(qRound(plate->x() + plate->width() / 2), 640);
+        QVERIFY(plate->y() > 400 + r); // below the ring
+
+        if (const QByteArray out = qgetenv("TICKTOCK_RENDERER_SNAPSHOT_RING"); !out.isEmpty()) {
+            auto *window = qobject_cast<QQuickWindow *>(root.data());
+            QVERIFY(QTest::qWaitForWindowExposed(window));
+            QTest::qWait(100);
+            QVERIFY(window->grabWindow().save(QString::fromLocal8Bit(out)));
+        }
+    }
+
     // The geometry and look split (docs/looks.md): PieView draws with the look
     // it is given, hands it the controller and the speed, and falls back to
     // PlaceholderLook; the look only reads, and the pointer is readable.
