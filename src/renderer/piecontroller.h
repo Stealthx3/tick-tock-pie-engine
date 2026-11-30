@@ -88,6 +88,22 @@ public:
                                    bool isHome,
                                    bool buttonHeld = false);
 
+    /// For QML: a menu document opened as a hollow ring (rule 2.32) around
+    /// content that must stay in view, the rectangle (x, y, width, height):
+    /// a thumbnail, a file icon, a text selection, a small widget (rule 2.39).
+    /// The opening is the hub: nothing is aimed there and only the dot in the
+    /// middle leads home. `plate`: the hub's text on a plate below the ring
+    /// (plate p. 123); the level map then says `hubless`. See Anchor::hollow.
+    Q_INVOKABLE bool summonRingJson(const QString &json,
+                                    qreal x,
+                                    qreal y,
+                                    qreal width,
+                                    qreal height,
+                                    bool plate,
+                                    Mode mode,
+                                    bool isHome,
+                                    bool buttonHeld = false);
+
     Q_INVOKABLE void pointerMoved(qreal x, qreal y);
     Q_INVOKABLE void pointerPressed(qreal x, qreal y);
     Q_INVOKABLE void pointerReleased(qreal x, qreal y);

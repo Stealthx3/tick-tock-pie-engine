@@ -216,7 +216,11 @@ void PieStateMachine::pointerReleased(Point p)
         if (m_pressTarget.kind == Target::Kind::Hub && !m_leftHub) {
             // A press that started in the hub and never left it is a deliberate
             // click. A summon press released here leaves the pie open instead.
-            if (!m_summonPress) {
+            // In a hollow ring only the dot in the middle leads home (rule
+            // 2.32); the rest of the opening is the content, so a click there
+            // leaves the pie open.
+            const PieGeometry &g = m_levels.back().geometry;
+            if (!m_summonPress && (!g.hollow || distance(g.center, p) <= g.homeDotRadius)) {
                 home();
             }
             return;

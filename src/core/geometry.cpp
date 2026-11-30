@@ -78,6 +78,24 @@ PieGeometry layoutLevel(std::size_t count,
         return g;
     }
 
+    const bool hollow = anchor && ring == 0 && anchor->hollow && anchor->form == PieForm::Full;
+    if (hollow) {
+        // Rule 2.32: centered on the content, a rim a quarter of the radius
+        // deep, the rest open; wider only when the content needs it.
+        const Rect &t = anchor->target;
+        const double depth = m.radius * m.hollowRimDepth * zoom;
+        const double opening = std::max(m.radius * zoom - depth, std::hypot(t.width, t.height) / 2 + m.hollowGap * zoom);
+        g.form = PieForm::Full;
+        g.center = {t.x + t.width / 2, t.y + t.height / 2};
+        g.hollow = true;
+        g.hubless = anchor->hubless;
+        g.hubRadius = opening;
+        g.innerRadius = opening;
+        g.radius = opening + depth;
+        g.homeDotRadius = m.homeDotRadius * zoom;
+        assignSlices(g, count, isEnabled);
+        return g;
+    }
     const bool anchored = anchor && ring == 0 && (anchor->form == PieForm::EdgeFan || anchor->form == PieForm::CornerFan);
     if (anchored && anchor->deadRadius >= 0) {
         g.hubRadius = anchor->deadRadius * zoom;
@@ -86,9 +104,16 @@ PieGeometry layoutLevel(std::size_t count,
         // A ring around a hubless fan keeps its dead zone and its plate.
         g.hubRadius = surrounds->hubRadius;
         g.hubless = surrounds->hubless;
+        g.hollow = surrounds->hollow;
+        g.homeDotRadius = surrounds->homeDotRadius;
     }
     g.innerRadius = ring == 0 ? g.hubRadius : (m.radius + m.ringWidth * double(ring - 1)) * zoom;
     g.radius = (m.radius + m.ringWidth * double(ring)) * zoom;
+    if (ring > 0 && surrounds && surrounds->hollow) {
+        // Child rings around a hollow ring start at its rim, which may be wider.
+        g.innerRadius = surrounds->radius + m.ringWidth * double(ring - 1) * zoom;
+        g.radius = g.innerRadius + m.ringWidth * zoom;
+    }
 
     if (ring > 0 && surrounds && surrounds->form != PieForm::List) {
         g.center = surrounds->center;

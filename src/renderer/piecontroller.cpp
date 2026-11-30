@@ -128,6 +128,23 @@ bool PieController::summonFanJson(const QString &json,
     return true;
 }
 
+bool PieController::summonRingJson(const QString &json, qreal x, qreal y, qreal width, qreal height, bool plate, Mode mode, bool isHome, bool buttonHeld)
+{
+    const MenuReadResult r = readMenu(json.toStdString());
+    if (!r.menu) {
+        m_lastError = q(r.errors.empty() ? std::string("unreadable menu") : r.errors.front());
+        Q_EMIT errorChanged();
+        return false;
+    }
+    Anchor anchor;
+    anchor.form = PieForm::Full;
+    anchor.hollow = true;
+    anchor.target = {x, y, width, height};
+    anchor.hubless = plate;
+    summonAnchored(*r.menu, {x + width / 2, y + height / 2}, anchor, mode, isHome, buttonHeld);
+    return true;
+}
+
 void PieController::pointerMoved(qreal x, qreal y)
 {
     notePointer(x, y);
@@ -337,6 +354,8 @@ QVariantList PieController::levels() const
                            {QStringLiteral("span"), g.span},
                            {QStringLiteral("hubRadius"), g.hubRadius},
                            {QStringLiteral("hubless"), g.hubless},
+                           {QStringLiteral("hollow"), g.hollow},
+                           {QStringLiteral("homeDotRadius"), g.homeDotRadius},
                            {QStringLiteral("innerRadius"), g.innerRadius},
                            {QStringLiteral("radius"), g.radius},
                            {QStringLiteral("rowHeight"), g.rowHeight},

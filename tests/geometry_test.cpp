@@ -62,6 +62,59 @@ private Q_SLOTS:
         QCOMPARE(angleOf(c, {50, 100}), 270.0);
     }
 
+    // Rule 2.32: a hollow ring around content that stays in view. It centers
+    // on the content, its rim is a quarter of the radius deep, the opening is
+    // the hub (no aim), and sectors still run to the screen edge.
+    void hollowRingAroundContent()
+    {
+        Anchor a;
+        a.form = PieForm::Full;
+        a.hollow = true;
+        a.target = {900, 500, 64, 48}; // a file icon
+        const PieGeometry g = layoutLevel(8, {}, {0, 0}, screen, 1.0, 0, 0, m, nullptr, &a);
+        QCOMPARE(int(g.form), int(PieForm::Full));
+        QVERIFY(g.hollow);
+        QVERIFY(!g.hubless);
+        QCOMPARE(g.center.x, 932.0);
+        QCOMPARE(g.center.y, 524.0);
+        QCOMPARE(g.radius, m.radius); // no bigger than a regular pie
+        QCOMPARE(g.radius - g.innerRadius, m.radius * m.hollowRimDepth);
+        QCOMPARE(g.hubRadius, g.innerRadius);
+        QCOMPARE(g.homeDotRadius, m.homeDotRadius);
+        QCOMPARE(g.slices.size(), 8u);
+        QCOMPARE(g.slices[2].center, 90.0);
+        // The content's corners are inside the opening: they aim nothing.
+        for (const Point p : {Point{900, 500}, Point{964, 500}, Point{900, 548}, Point{964, 548}}) {
+            QCOMPARE(int(hitTest(g, p).kind), int(Hit::Kind::Hub));
+        }
+        // Far out at the top edge still aims the top slice (motion study
+        // "A hollow ring: the opening and the edge").
+        QCOMPARE(hitTest(g, {932, 1}).slice, 0u);
+        expectSectorsReachEdge(g);
+
+        // A 2 x 2 widget (200 px, rule 2.39) needs a wider opening; the plate
+        // goes straight below the ring (plate p. 123).
+        a.target = {800, 400, 200, 200};
+        a.hubless = true;
+        const PieGeometry w = layoutLevel(8, {}, {0, 0}, screen, 1.0, 0, 0, m, nullptr, &a);
+        QVERIFY(w.hubless);
+        QVERIFY(w.innerRadius >= std::hypot(100.0, 100.0));
+        QCOMPARE(w.radius - w.innerRadius, m.radius * m.hollowRimDepth);
+        const Point plate = platePosition(w, 12);
+        QCOMPARE(plate.x, 900.0);
+        QCOMPARE(plate.y, 500.0 + w.radius + 12);
+
+        // Zoom scales the ring but the opening still fits the content.
+        const PieGeometry z = layoutLevel(8, {}, {0, 0}, screen, 0.5, 0, 0, m, nullptr, &a);
+        QVERIFY(z.innerRadius >= std::hypot(100.0, 100.0));
+
+        // A child ring around it starts at its rim.
+        const PieGeometry child = layoutLevel(3, {}, {0, 0}, screen, 1.0, 1, 1, m, &w);
+        QCOMPARE(child.innerRadius, w.radius);
+        QVERIFY(child.hollow);
+        QCOMPARE(child.center.x, w.center.x);
+    }
+
     void fullPieSlotsClockwiseFromTop()
     {
         const PieGeometry g = layoutLevel(8, {}, {960, 540}, screen, 1.0, 0, 0, m);
