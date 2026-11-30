@@ -92,7 +92,8 @@ struct Anchor {
     /// then; the Table opens it only for widgets up to 200 px, rule 2.39).
     /// `hubless` puts the hub's text on a plate below the ring (rule 2.39,
     /// plate p. 123), as platePosition() places it; otherwise the look draws
-    /// it in the opening.
+    /// it in the opening. Note that `hubless` defaults to true (for The
+    /// Timepiece's fans): set it to false for a ring with no plate.
     bool hollow = false;
     Rect target; ///< The content, in screen coordinates (hollow rings only).
 };

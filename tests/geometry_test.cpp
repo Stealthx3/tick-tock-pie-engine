@@ -70,6 +70,7 @@ private Q_SLOTS:
         Anchor a;
         a.form = PieForm::Full;
         a.hollow = true;
+        a.hubless = false; // the hub's text in the opening (hubless defaults to true, for The Timepiece's fans)
         a.target = {900, 500, 64, 48}; // a file icon
         const PieGeometry g = layoutLevel(8, {}, {0, 0}, screen, 1.0, 0, 0, m, nullptr, &a);
         QCOMPARE(int(g.form), int(PieForm::Full));
