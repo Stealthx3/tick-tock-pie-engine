@@ -77,6 +77,14 @@ Branch `hollow-ring`. A context pie summoned over content that must stay in view
   - the ring grows past a regular pie when the content needs it (the documents do not say);
   - the sizes are placeholders.
 
+## A clicked submenu keeps its parent's node clear (proposed by tick-tock-context-pies, in review)
+
+Branch `back-slot`. In a node chain, a submenu opened by a click inside the parent's band opened exactly at the click. The parent's node then sat inside the new ring, on the slice facing back, and a press there went back instead (found by tick-tock-windows with the window pie's category submenus, such as Close with Force close).
+- **The rule:** a submenu opened at a point now keeps at least a pie radius plus two node radii from its parent's center, moved outward along the same direction.
+- Strokes already open past the rim plus the commit distance, so they are unchanged.
+- PLACEHOLDER distance, like the commit distance.
+- **Test:** `core.statemachine` `submenuKeepsTheParentNodeClear`.
+
 ## Next
 
 - Merge the M1 pull requests here and in tick-tock-input; tick-tock-shell moves the pins.
