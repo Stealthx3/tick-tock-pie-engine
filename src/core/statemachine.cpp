@@ -405,6 +405,16 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
         if (at) {
             next.openedAt = *at;
             next.placedByPointer = true;
+            // A click inside the parent's band would open the submenu so close
+            // that the parent's node sat inside its ring, on the slice facing
+            // back: a press there would go back instead (tick-tock-windows'
+            // finding with category submenus). Keep the parent node clear of
+            // the new ring: at least a pie radius and two node radii away,
+            // further out along the same direction.
+            const double clear = (m_metrics.radius + 2 * m_metrics.nodeRadius) * m_zoom;
+            if (parent.form != PieForm::List && distance(parent.center, *at) < clear) {
+                next.openedAt = pointAt(parent.center, angleOf(parent.center, *at), clear);
+            }
         } else if (parent.form == PieForm::List) {
             next.openedAt = {parent.center.x + parent.width, parent.center.y + parent.rowHeight * double(slice)};
         } else {

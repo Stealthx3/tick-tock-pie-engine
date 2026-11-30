@@ -419,6 +419,34 @@ private Q_SLOTS:
     // Rule 2.32: in a hollow ring the opening is the content. A click on it
     // leaves the pie open; only the dot in the middle leads home; out to a
     // slice and back into the opening, then release, still cancels (rule 1.4).
+    // A submenu opened by a click inside the parent's band keeps the parent's
+    // node out of its ring, so its slice facing back still takes a press
+    // (tick-tock-windows' finding with category submenus).
+    void submenuKeepsTheParentNodeClear()
+    {
+        PieStateMachine pie;
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        const Point c{960, 540};
+        pie.summon(testmenus::deep(8, 2), c, screen, Mode::NodeChain, false, false);
+        const SliceGeometry s = pie.levels().front().geometry.slices[4]; // the bottom
+        const Point mid = pointAt(c, s.center, 100); // a click mid-band
+        pie.pointerPressed(mid);
+        pie.pointerReleased(mid);
+        QCOMPARE(pie.levels().size(), 2u);
+        const PieGeometry &child = pie.levels().back().geometry;
+        const double node = pie.metrics().nodeRadius;
+        QVERIFY(distance(child.center, c) >= child.radius + 2 * node - 0.01);
+        QCOMPARE(angleOf(c, child.center), s.center); // still in the slice's direction
+        // Every point of the child's band toward the parent belongs to a child
+        // slice, none to the parent node.
+        const double back = angleOf(child.center, c);
+        for (double d = child.innerRadius + 1; d < child.radius; d += 5) {
+            pie.pointerMoved(pointAt(child.center, back, d));
+            QVERIFY(pie.aimed().has_value());
+        }
+    }
+
     void hollowRingOpening()
     {
         Anchor a;
