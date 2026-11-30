@@ -42,6 +42,9 @@ class PieController : public QObject
     Q_PROPERTY(bool controlsAvailable READ controlsAvailable WRITE setControlsAvailable NOTIFY changed)
     /// The newest level is a control or a reel in the pie's place (rule 2.7).
     Q_PROPERTY(bool controlActive READ controlActive NOTIFY changed)
+    /// A button, finger or stroke is held on the pie (a press, or the summon's
+    /// own). tick-tock-controls reads it to grab a pull slice (rule 2.14).
+    Q_PROPERTY(bool held READ held NOTIFY changed)
 
 public:
     enum Mode { NodeChain, ChildRing };
@@ -99,6 +102,10 @@ public:
     Q_INVOKABLE void chooseItem(int index);
     /// Controls: a control finished with a selection; the pie closes.
     Q_INVOKABLE void done();
+    /// Controls: pull slice `index` was pulled past the rim to its notch and
+    /// let go (rule 2.14); its action runs and the pie closes. False for
+    /// anything that is not an enabled pull slice of the newest level.
+    Q_INVOKABLE bool confirmPull(int index);
     /// Controls: a flip slice's bound value changed; `path` as in activated().
     Q_INVOKABLE bool setChecked(const QStringList &path, bool checked);
 
@@ -119,6 +126,7 @@ public:
     bool controlsAvailable() const;
     void setControlsAvailable(bool available);
     bool controlActive() const;
+    bool held() const;
 
     ticktock::pieengine::PieStateMachine &engine()
     {

@@ -361,17 +361,65 @@ private Q_SLOTS:
         QVERIFY(pie.controlActive());
     }
 
-    void pullStaysDimmedUntilBuilt()
+    void pullIsDimmedWithoutControls()
     {
-        PieStateMachine pie;
-        pie.setControlsAvailable(true);
+        PieStateMachine pie; // no control host: nothing could pull it
         Recorder rec;
         pie.setCallbacks(rec.callbacks());
         pie.summon(mixed(), centre, screen, Mode::NodeChain, false);
         QVERIFY(!pie.levels().back().geometry.slices[4].enabled);
         click(pie, onSlice(pie, 4));
+        QVERIFY(!pie.confirmPull(4));
         QVERIFY(rec.activated.empty());
         QVERIFY(pie.isOpen());
+    }
+
+    void pullOnlyRunsWhenConfirmed()
+    {
+        // Rule 2.14: a click, a stroke, Enter or the shortcut aims a pull
+        // slice but never runs it; only the pull to its notch does.
+        PieStateMachine pie;
+        pie.setControlsAvailable(true);
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        Menu menu = mixed();
+        menu.root.items[4].shortcut = "Del";
+        pie.summon(menu, centre, screen, Mode::NodeChain, false);
+        QVERIFY(pie.levels().back().geometry.slices[4].enabled);
+        click(pie, onSlice(pie, 4));
+        QCOMPARE(pie.aimed(), std::optional<std::size_t>(4));
+        pie.select();
+        QVERIFY(pie.quickSelect("Del"));
+        pie.chooseItem(4);
+        QVERIFY(rec.activated.empty());
+        QVERIFY(pie.isOpen());
+        // A summoning stroke that ends on it leaves the pie open too.
+        pie.summon(menu, centre, screen, Mode::NodeChain, false, true);
+        QVERIFY(pie.held());
+        pie.pointerMoved(onSlice(pie, 4));
+        pie.pointerReleased(onSlice(pie, 4));
+        QVERIFY(!pie.held());
+        QVERIFY(rec.activated.empty());
+        QVERIFY(pie.isOpen());
+        // Not a pull slice: refused.
+        QVERIFY(!pie.confirmPull(5));
+        QVERIFY(!pie.confirmPull(99));
+        QVERIFY(pie.isOpen());
+        QVERIFY(pie.confirmPull(4));
+        QCOMPARE(rec.activated, std::vector<std::string>{"delete"});
+        QCOMPARE(rec.closed.back(), CloseReason::Chosen);
+        QVERIFY(!pie.isOpen());
+    }
+
+    void heldFollowsThePress()
+    {
+        PieStateMachine pie;
+        pie.summon(mixed(), centre, screen, Mode::NodeChain, false);
+        QVERIFY(!pie.held());
+        pie.pointerPressed(onSlice(pie, 5));
+        QVERIFY(pie.held());
+        pie.dismiss();
+        QVERIFY(!pie.held());
     }
 };
 

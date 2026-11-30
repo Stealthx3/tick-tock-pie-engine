@@ -50,6 +50,10 @@ Branch `controls-in-menu`. Items gain `control` (type, binding, args) and `check
 
 Open points it adds: a submenu chosen on a reel opens in the reel's place (interpretation); a control near a screen edge moves to stay whole (placeholder); the hub's "N on" wording (placeholder); a control or a reel opened from an anchored, hubless fan is a whole disc around the fan's apex, like any control in place (placeholder: how controls meet the Timepiece is not drawn yet).
 
+## Pull past the rim (proposed by tick-tock-controls, in review)
+
+Branch `pull-past-the-rim`. With `controlsAvailable` set, a pull slice is no longer dimmed: it can be aimed, but a click, a stroke that ends on it, Enter or its shortcut only aims it (rule 2.14; case study p. 27, interpretation). Its action runs only through the new `confirmPull(index)`, which tick-tock-controls' `ControlHost` calls when the slice has been pulled past the rim to its notch and let go; the pie then closes as chosen. New property `held` (a press or the summon's own press is down), so the control host can grab a pull slice from a stroke as well as a press. Without a control host, pull slices stay dimmed. The menu format does not change. Tests: `core.controls` (`pullIsDimmedWithoutControls`, `pullOnlyRunsWhenConfirmed`, `heldFollowsThePress`).
+
 ## Next
 
 - Merge the M1 pull requests here and in tick-tock-input; tick-tock-shell moves the pins.
