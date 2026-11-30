@@ -95,6 +95,7 @@ struct Anchor {
     /// it in the opening.
     bool hollow = false;
     Rect target; ///< The content, in screen coordinates (hollow rings only).
+};
 
 struct SliceGeometry {
     std::size_t index = 0; ///< Position in the menu level, clockwise.
