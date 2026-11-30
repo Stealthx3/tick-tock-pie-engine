@@ -267,6 +267,16 @@ void PieController::chooseItem(int index)
     }
 }
 
+bool PieController::held() const
+{
+    return m_engine.held();
+}
+
+bool PieController::confirmPull(int index)
+{
+    return index >= 0 && m_engine.confirmPull(std::size_t(index));
+}
+
 void PieController::done()
 {
     m_engine.done();

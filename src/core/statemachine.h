@@ -108,6 +108,17 @@ public:
     void chooseItem(std::size_t index);
     /// A control finished with a selection: the pie closes (CloseReason::Chosen).
     void done();
+    /// A pull slice (ControlType::Pull) of the newest level was pulled past
+    /// the rim to its notch and let go (rule 2.14): its action runs and the
+    /// pie closes. Nothing else runs a pull slice: a click, a stroke, Enter or
+    /// its shortcut only aims it. False, and nothing happens, for any other item.
+    bool confirmPull(std::size_t index);
+    /// A button, finger or stroke is held down on the pie: a press, or the
+    /// summon's own press while it lasts. Controls read it to grab a slice.
+    bool held() const
+    {
+        return m_open && m_pressed;
+    }
     /// The bound value of a flip slice changed elsewhere; `path` as in activated().
     bool setChecked(const std::vector<std::string> &path, bool checked);
     /// Flip slices of the newest level that are on (the hub counts them, p. 42).

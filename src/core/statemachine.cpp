@@ -182,6 +182,7 @@ void PieStateMachine::pointerPressed(Point p)
     if (m_pressTarget.kind == Target::Kind::Slice) {
         aim(m_pressTarget.index);
     }
+    notify(); // held() changed
 }
 
 void PieStateMachine::pointerReleased(Point p)
@@ -191,6 +192,9 @@ void PieStateMachine::pointerReleased(Point p)
     }
     const bool wasPressed = m_pressed;
     m_pressed = false;
+    if (wasPressed) {
+        notify(); // held() changed
+    }
     Target t = targetAt(p);
     if (t.kind == Target::Kind::ParentNode) {
         if (wasPressed && m_pressTarget.kind == Target::Kind::ParentNode && m_pressTarget.index == t.index) {
@@ -342,6 +346,13 @@ void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool st
     if (!item.enabled || !choosable(item)) {
         return; // A click on a dimmed slice does nothing; the pie stays open (guess).
     }
+    if (item.control.type == ControlType::Pull) {
+        // A click, a stroke that ends on it, Enter or its shortcut aims a pull
+        // slice but never runs it: only the pull past the rim to its notch
+        // does (rule 2.14; case study p. 27, interpretation). See confirmPull().
+        aim(slice);
+        return;
+    }
     if (item.isFlip()) {
         // The slice is a switch: a click or a key flips it and the pie stays
         // open; a stroke that ends on it flips it and closes (rule 2.26).
@@ -453,10 +464,8 @@ bool PieStateMachine::choosable(const MenuItem &item) const
 {
     switch (item.control.type) {
     case ControlType::Pull:
-        // PLACEHOLDER: pull past the rim arrives with milestone M5. Until then
-        // a pull slice stays dimmed, so a destructive action never runs on a
-        // plain click (rule 2.14).
-        return false;
+        // Aimable where a control host can pull it (choose() never runs it);
+        // dimmed otherwise, so a destructive action never runs on a plain click.
     case ControlType::Dial:
     case ControlType::DetentDial:
     case ControlType::ColorWheel:
@@ -514,6 +523,25 @@ void PieStateMachine::chooseItem(std::size_t index)
     }
     aim(index);
     choose(index, std::nullopt, false);
+}
+
+bool PieStateMachine::confirmPull(std::size_t index)
+{
+    if (!m_open || m_levels.empty() || controlActive() || index >= m_levels.back().item->items.size()) {
+        return false;
+    }
+    const MenuItem &item = m_levels.back().item->items[index];
+    if (item.control.type != ControlType::Pull || !item.enabled || !choosable(item)) {
+        return false;
+    }
+    aim(index);
+    const std::vector<std::string> path = pathTo(index);
+    const MenuItem chosen = item; // close() may be followed by a new summon.
+    if (m_cb.activated) {
+        m_cb.activated(path, chosen);
+    }
+    close(CloseReason::Chosen);
+    return true;
 }
 
 void PieStateMachine::done()
