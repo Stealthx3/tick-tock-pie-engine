@@ -101,6 +101,66 @@ private Q_SLOTS:
         QVERIFY(!pie->property("open").toBool());
     }
 
+    // The Back slice of a child pie (decided 2026-12-01): last in the level's
+    // slices, `back` true, named after where it goes; backAimed while aimed.
+    void backSliceInTheLevelMap()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonJson(json, 500, 400, PieController.NodeChain, false, false, "test") }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        const QString json = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 1, "menu": {"id": "r", "label": "Root", "items": [
+            {"id": "a", "label": "Open", "items": [{"id": "a1", "label": "One", "action": {"type": "t"}},
+                                                    {"id": "a2", "label": "Two", "action": {"type": "t"}},
+                                                    {"id": "a3", "label": "Three", "action": {"type": "t"}}]},
+            {"id": "b", "label": "Bee", "action": {"type": "t"}},
+            {"id": "c", "label": "Sea", "action": {"type": "t"}}]}})");
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json)));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList().size(), 3); // the root: no Back
+        QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+        QMetaObject::invokeMethod(pie, "select");
+        const QVariantMap child = pie->property("levels").toList().value(1).toMap();
+        const QVariantList slices = child.value(QStringLiteral("slices")).toList();
+        QCOMPARE(slices.size(), 4);
+        const QVariantMap back = slices.last().toMap();
+        QVERIFY(back.value(QStringLiteral("back")).toBool());
+        QCOMPARE(back.value(QStringLiteral("index")).toInt(), -1);
+        QCOMPARE(back.value(QStringLiteral("label")).toString(), QStringLiteral("Root"));
+        // Aim it: backAimed, the hub names the level it goes back to.
+        const qreal a = back.value(QStringLiteral("center")).toReal() * M_PI / 180;
+        const qreal r = (child.value(QStringLiteral("hubRadius")).toReal() + child.value(QStringLiteral("radius")).toReal()) / 2;
+        const qreal x = child.value(QStringLiteral("x")).toReal() + r * std::sin(a);
+        const qreal y = child.value(QStringLiteral("y")).toReal() - r * std::cos(a);
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, x), Q_ARG(qreal, y));
+        QVERIFY(pie->property("backAimed").toBool());
+        QCOMPARE(pie->property("aimedIndex").toInt(), -1);
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Root"));
+        QVERIFY(pie->property("levels").toList().value(1).toMap().value(QStringLiteral("slices")).toList().last().toMap().value(QStringLiteral("aimed")).toBool());
+        if (const QByteArray out = qgetenv("TICKTOCK_RENDERER_SNAPSHOT_BACK"); !out.isEmpty()) {
+            auto *window = qobject_cast<QQuickWindow *>(root.data());
+            QVERIFY(QTest::qWaitForWindowExposed(window));
+            QTest::qWait(100);
+            QVERIFY(window->grabWindow().save(QString::fromLocal8Bit(out)));
+        }
+        QMetaObject::invokeMethod(pie, "pointerPressed", Q_ARG(qreal, x), Q_ARG(qreal, y));
+        QMetaObject::invokeMethod(pie, "pointerReleased", Q_ARG(qreal, x), Q_ARG(qreal, y));
+        QCOMPARE(pie->property("levels").toList().size(), 1);
+        QVERIFY(!pie->property("backAimed").toBool());
+    }
+
     // The List form (rule 2.41): summonJson's `form` argument.
     void listFormFromQml()
     {

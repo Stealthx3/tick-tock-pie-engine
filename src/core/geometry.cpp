@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <numbers>
 
 namespace ticktock::pieengine
@@ -228,6 +229,44 @@ void assignSlices(PieGeometry &g, std::size_t count, const std::function<bool(st
 }
 } // namespace
 
+void addBackSlice(PieGeometry &g, double backAngle)
+{
+    if (g.form != PieForm::Full || g.hollow || !std::isfinite(backAngle)) {
+        return;
+    }
+    const std::size_t n = g.slices.size();
+    const double width = 360.0 / double(n + 1);
+    const auto apart = [](double a, double b) {
+        const double d = std::fmod(std::fabs(a - b), 360.0);
+        return std::min(d, 360.0 - d);
+    };
+    // Item `first` takes the sector right after Back, clockwise; the rest
+    // follow in order. Pick the `first` that moves the items least.
+    std::size_t best = 0;
+    double bestMove = std::numeric_limits<double>::infinity();
+    for (std::size_t first = 0; first < n; ++first) {
+        double move = 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            const double at = backAngle + width * double((i + n - first) % n + 1);
+            move += apart(at, 360.0 / double(n) * double(i));
+        }
+        if (move < bestMove - 1e-9) {
+            bestMove = move;
+            best = first;
+        }
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+        SliceGeometry &s = g.slices[i];
+        s.center = norm(backAngle + width * double((i + n - best) % n + 1));
+        s.from = s.center - width / 2;
+        s.to = s.center + width / 2;
+    }
+    g.hasBack = true;
+    g.back = {n, 0, 0, norm(backAngle), true};
+    g.back.from = g.back.center - width / 2;
+    g.back.to = g.back.center + width / 2;
+}
+
 Point platePosition(const PieGeometry &g, double gap)
 {
     return pointAt(g.center, norm(g.spanStart + g.span / 2), g.radius + gap);
@@ -256,12 +295,21 @@ Hit hitTest(const PieGeometry &g, Point p)
         return {};
     }
     const double a = angleOf(g.center, p);
-    for (const SliceGeometry &s : g.slices) {
+    const auto inSector = [a](const SliceGeometry &s) {
         // Sectors may run past 360 or start below 0; test the angle both ways.
         for (double candidate : {a, a + 360.0, a - 360.0}) {
             if (candidate >= s.from && candidate < s.to) {
-                return {Hit::Kind::Slice, s.index};
+                return true;
             }
+        }
+        return false;
+    };
+    if (g.hasBack && inSector(g.back)) {
+        return {Hit::Kind::Back, g.back.index};
+    }
+    for (const SliceGeometry &s : g.slices) {
+        if (inSector(s)) {
+            return {Hit::Kind::Slice, s.index};
         }
     }
     // Outside a fan's span: the nearer end slice.

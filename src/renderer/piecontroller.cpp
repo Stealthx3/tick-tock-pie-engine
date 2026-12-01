@@ -332,6 +332,10 @@ QString PieController::hubIcon() const
     const MenuItem *item = m_engine.aimedItem();
     return item ? q(item->icon) : QString();
 }
+bool PieController::backAimed() const
+{
+    return m_engine.backAimed();
+}
 int PieController::aimedIndex() const
 {
     return m_engine.aimed() ? int(*m_engine.aimed()) : -1;
@@ -520,6 +524,29 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("checked"), item.checked},
                                   {QStringLiteral("aimed"), newest && m_engine.aimed() == s.index},
                                   {QStringLiteral("chosen"), !newest && levels[i + 1].chosenFromParent == s.index}};
+        }
+        if (g.hasBack && i > 0) {
+            // The Back slice (decided 2026-12-01): last in the list, `back`
+            // true, index -1, named after the level it goes back to.
+            const MenuItem &to = *levels[i - 1].item;
+            slices << QVariantMap{{QStringLiteral("index"), -1},
+                                  {QStringLiteral("back"), true},
+                                  {QStringLiteral("from"), g.back.from},
+                                  {QStringLiteral("to"), g.back.to},
+                                  {QStringLiteral("center"), g.back.center},
+                                  {QStringLiteral("enabled"), true},
+                                  {QStringLiteral("label"), q(to.label)},
+                                  {QStringLiteral("icon"), q(to.icon)},
+                                  {QStringLiteral("shortcut"), QString()},
+                                  {QStringLiteral("submenu"), false},
+                                  {QStringLiteral("id"), QString()},
+                                  {QStringLiteral("description"), QString()},
+                                  {QStringLiteral("control"), QString()},
+                                  {QStringLiteral("binding"), QString()},
+                                  {QStringLiteral("flip"), false},
+                                  {QStringLiteral("checked"), false},
+                                  {QStringLiteral("aimed"), newest && m_engine.backAimed()},
+                                  {QStringLiteral("chosen"), false}};
         }
         out << QVariantMap{{QStringLiteral("x"), g.center.x - m_screen.x()},
                            {QStringLiteral("y"), g.center.y - m_screen.y()},

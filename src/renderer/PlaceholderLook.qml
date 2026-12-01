@@ -302,7 +302,7 @@ Item {
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
-                        text: slice.modelData.label + (slice.modelData.submenu ? " ›" : "")
+                        text: (slice.modelData.back ? "‹ " : "") + slice.modelData.label + (slice.modelData.submenu ? " ›" : "")
                         color: (slice.modelData.flip ? slice.shownChecked : slice.modelData.aimed) ? palette.highlightedText : palette.buttonText
                         font.pixelSize: Math.max(10, 13 * view.controller.zoom)
                     }
