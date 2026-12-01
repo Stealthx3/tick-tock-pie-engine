@@ -1,0 +1,215 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// One pie at a time (maintainer, 2026-12-01; src/renderer/activepie.h): the
+// newest pie wins, in this process and across processes, and the pie it
+// replaces closes at once (Dismissed), choosing nothing. Run under its own
+// session bus (dbus-run-session). `--child` is the other process: it opens a
+// pie, says "open", and reports how its pie closed.
+
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QFile>
+#include <QGuiApplication>
+#include <QProcess>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTest>
+
+#include <cstdio>
+#include <memory>
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+const QString service = u"org.ticktock.ActivePie"_s;
+
+// Two pies of one host, and a menu with a dial slice for the control case.
+const char *qml = R"(
+    import QtQuick
+    import org.ticktock.pieengine
+    QtObject {
+        property PieController a: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+        property PieController b: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; controlsAvailable: true }
+        function open(pie, json) { return pie.summonJson(json, 640, 400, PieController.NodeChain, false, false) }
+    }
+)";
+
+QString menu()
+{
+    QFile f(QStringLiteral(EXAMPLE_MENU));
+    return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.readAll()) : QString();
+}
+
+const QString dialMenu = uR"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "s", "label": "Status", "items": [
+    {"id": "vol", "label": "Volume", "control": {"type": "dial", "binding": "output-volume"}},
+    {"id": "net", "label": "Network", "action": {"type": "t"}}]}})"_s;
+
+QString owner()
+{
+    QDBusConnectionInterface *bus = QDBusConnection::sessionBus().interface();
+    return bus && bus->isServiceRegistered(service) ? bus->serviceOwner(service).value() : QString();
+}
+} // namespace
+
+class OnePieTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        m_engine.addImportPath(QStringLiteral(QML_IMPORT_DIR));
+        QQmlComponent component(&m_engine);
+        component.setData(qml, QUrl(u"file:///onepie_test.qml"_s));
+        m_root.reset(component.create());
+        QVERIFY2(m_root, qPrintable(component.errorString()));
+        m_a = m_root->property("a").value<QObject *>();
+        m_b = m_root->property("b").value<QObject *>();
+        QVERIFY(m_a && m_b);
+    }
+
+    void cleanup()
+    {
+        QMetaObject::invokeMethod(m_a, "dismiss");
+        QMetaObject::invokeMethod(m_b, "dismiss");
+    }
+
+    // Two pies of one process: the newer one wins.
+    void inOneProcess()
+    {
+        QSignalSpy closedA(m_a, SIGNAL(closed(CloseReason)));
+        QSignalSpy activatedA(m_a, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QVERIFY(open(m_a, menu()));
+        QVERIFY(m_a->property("open").toBool());
+        QVERIFY(open(m_b, menu()));
+        QVERIFY(m_b->property("open").toBool());
+        QVERIFY(!m_a->property("open").toBool());
+        QCOMPARE(closedA.size(), 1);
+        QCOMPARE(closedA.at(0).at(0).toInt(), 2); // Dismissed
+        QCOMPARE(activatedA.size(), 0);           // nothing ran
+        // And back: A again closes B.
+        QVERIFY(open(m_a, menu()));
+        QVERIFY(!m_b->property("open").toBool());
+        // The same pie summoned again stays open.
+        QVERIFY(open(m_a, menu()));
+        QVERIFY(m_a->property("open").toBool());
+    }
+
+    // A control open in the pie's place closes with it.
+    void anOpenControlClosesWithItsPie()
+    {
+        QVERIFY(open(m_b, dialMenu));
+        QMetaObject::invokeMethod(m_b, "step", Q_ARG(int, 1));
+        QMetaObject::invokeMethod(m_b, "select");
+        QVERIFY(m_b->property("controlActive").toBool());
+        QSignalSpy closedB(m_b, SIGNAL(closed(CloseReason)));
+        QVERIFY(open(m_a, menu()));
+        QVERIFY(!m_b->property("open").toBool());
+        QVERIFY(!m_b->property("controlActive").toBool());
+        QCOMPARE(closedB.size(), 1);
+        QCOMPARE(closedB.at(0).at(0).toInt(), 2);
+    }
+
+    // Open A here, open B in another process: A closes. Then A again: B closes.
+    void acrossProcesses()
+    {
+        if (!QDBusConnection::sessionBus().isConnected()) {
+            QSKIP("no session bus: run under dbus-run-session");
+        }
+        const QString me = QDBusConnection::sessionBus().baseService();
+        QSignalSpy closedA(m_a, SIGNAL(closed(CloseReason)));
+        QSignalSpy activatedA(m_a, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QVERIFY(open(m_a, menu()));
+        QTRY_COMPARE(owner(), me);
+
+        QProcess child;
+        child.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+        child.start(QCoreApplication::applicationFilePath(), {u"--child"_s});
+        QVERIFY(child.waitForStarted());
+        QTRY_VERIFY_WITH_TIMEOUT(child.canReadLine(), 10000);
+        QCOMPARE(child.readLine().trimmed(), QByteArray("open"));
+
+        // A closed, choosing nothing; the child owns the name now.
+        QTRY_VERIFY(!m_a->property("open").toBool());
+        QCOMPARE(closedA.size(), 1);
+        QCOMPARE(closedA.at(0).at(0).toInt(), 2);
+        QCOMPARE(activatedA.size(), 0);
+        QVERIFY(owner() != me && !owner().isEmpty());
+
+        // A again: the child's pie closes the same way.
+        QVERIFY(open(m_a, menu()));
+        QTRY_VERIFY_WITH_TIMEOUT(child.canReadLine(), 10000);
+        QCOMPARE(child.readLine().trimmed(), QByteArray("closed 2 activated 0"));
+        QTRY_COMPARE(child.state(), QProcess::NotRunning); // it may have ended already
+        QCOMPARE(child.exitCode(), 0);
+        QTRY_COMPARE(owner(), me);
+        QVERIFY(m_a->property("open").toBool());
+
+        // Closing gives the name back.
+        QMetaObject::invokeMethod(m_a, "dismiss");
+        QTRY_VERIFY(owner().isEmpty());
+    }
+
+private:
+    bool open(QObject *pie, const QString &json)
+    {
+        QVariant ok;
+        QMetaObject::invokeMethod(m_root.get(), "open", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QVariant::fromValue(pie)), Q_ARG(QVariant, json));
+        return ok.toBool();
+    }
+
+    QQmlEngine m_engine;
+    std::unique_ptr<QObject> m_root;
+    QObject *m_a = nullptr;
+    QObject *m_b = nullptr;
+};
+
+// The other process: one pie, opened at once; reports how it closed.
+static int child()
+{
+    QStandardPaths::setTestModeEnabled(true);
+    QQmlEngine engine;
+    engine.addImportPath(QStringLiteral(QML_IMPORT_DIR));
+    QQmlComponent component(&engine);
+    component.setData(qml, QUrl(u"file:///onepie_child.qml"_s));
+    std::unique_ptr<QObject> root(component.create());
+    if (!root) {
+        std::fprintf(stderr, "%s\n", qPrintable(component.errorString()));
+        return 1;
+    }
+    QObject *pie = root->property("a").value<QObject *>();
+    QSignalSpy activatedSpy(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+    QSignalSpy closed(pie, SIGNAL(closed(CloseReason)));
+    QVariant ok;
+    QMetaObject::invokeMethod(root.get(), "open", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QVariant::fromValue(pie)), Q_ARG(QVariant, menu()));
+    if (!ok.toBool()) {
+        return 1;
+    }
+    std::printf("open\n");
+    std::fflush(stdout);
+    if (!QTest::qWaitFor([&] { return !closed.isEmpty(); }, 15000)) {
+        std::printf("timeout\n");
+        return 1;
+    }
+    std::printf("closed %d activated %d\n", closed.at(0).at(0).toInt(), int(activatedSpy.size()));
+    std::fflush(stdout);
+    return 0;
+}
+
+int main(int argc, char **argv)
+{
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QGuiApplication app(argc, argv);
+    if (argc > 1 && qstrcmp(argv[1], "--child") == 0) {
+        return child();
+    }
+    OnePieTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "onepie_test.moc"

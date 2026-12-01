@@ -65,4 +65,20 @@ if(TICKTOCK_BUILD_RENDERER)
         add_test(NAME tick-tock-pie-engine.renderer.rememberedzoom COMMAND pieengine_rememberedzoom_test)
     endif()
     set_tests_properties(tick-tock-pie-engine.renderer.rememberedzoom PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # One pie at a time (src/renderer/activepie.h): two pies in this process
+    # and one in a second process (the test runs itself with --child), on a
+    # session bus of its own.
+    add_executable(pieengine_onepie_test onepie_test.cpp)
+    target_link_libraries(pieengine_onepie_test PRIVATE Qt6::Gui Qt6::Qml Qt6::DBus Qt6::Test)
+    target_compile_definitions(pieengine_onepie_test PRIVATE
+        QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin"
+        EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json")
+    add_dependencies(pieengine_onepie_test TickTockPieEngineQml)
+    if(DBUS_RUN_SESSION)
+        add_test(NAME tick-tock-pie-engine.renderer.one-pie
+            COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:pieengine_onepie_test>)
+    else()
+        add_test(NAME tick-tock-pie-engine.renderer.one-pie COMMAND pieengine_onepie_test)
+    endif()
 endif()

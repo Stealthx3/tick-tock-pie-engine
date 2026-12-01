@@ -90,6 +90,7 @@ public:
     Q_ENUM(Form)
 
     explicit PieController(QObject *parent = nullptr);
+    ~PieController() override;
 
     // Every summon call takes a last, optional `zoomKey`: which pie this is,
     // for its remembered zoom (RememberedZoom, docs/zoom.md). Empty: the

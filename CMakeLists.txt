@@ -47,7 +47,7 @@ add_subdirectory(src/core)
 # remembered zoom, src/renderer/rememberedzoom.h; KI18n translates the few
 # words the engine itself shows, such as the hub's "N on").
 if(TICKTOCK_BUILD_RENDERER)
-    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core Qml Quick)
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core Qml Quick DBus)
     find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config I18n)
     add_subdirectory(src/renderer)
 endif()

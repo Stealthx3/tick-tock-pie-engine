@@ -5,6 +5,14 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-01, evening: one pie at a time
+
+**Question:** in the Dell test a context pie and the home pie were open together. Every host runs its own engine in its own process, so nothing stopped it.
+
+**Decision:** in the maintainer's words, "Only one pie should be able to be opened at a time." The design documents state no exception (rule 1.11 implies the rule).
+
+**Built as:** `docs/one-pie.md`. The newest pie wins and any other closes at once with `Dismissed`, choosing nothing. A control or reel in its place closes with it. Across processes this uses the session bus name `org.ticktock.ActivePie`, with replacement allowed; within a process, the newest controller wins.
+
 ## 2026-12-01, later: the Back slice removed for now
 
 **Question:** tick-tock-context-pies found that the Back slice (31) broke its rule that a category's default sits in line with the category, one straight stroke away: one sector more moved every item, by 36 to 60 degrees with odd counts.
