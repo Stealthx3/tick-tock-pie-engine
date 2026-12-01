@@ -421,7 +421,7 @@ private Q_SLOTS:
         PieStateMachine stroke;
         stroke.summon(testmenus::deep(4, 3), {960, 540}, screen, Mode::NodeChain, false, true);
         const PieGeometry r = stroke.levels().front().geometry;
-        const Point out = pointAt(r.center, r.slices[1].center, r.radius + stroke.metrics().commitDistance() + 5);
+        const Point out = pointAt(r.center, r.slices[1].center, r.radius + stroke.metrics().commitDistancePx() + 5);
         stroke.pointerMoved(pointAt(r.center, r.slices[1].center, r.radius - 5));
         stroke.pointerMoved(out);
         QCOMPARE(stroke.levels().size(), 2u);
