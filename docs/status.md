@@ -11,9 +11,9 @@ What did not work, for the record:
 
 Still to check on real hardware (tick-tock-shell's checklist): Meta in a full login session, where plasmashell also registers Meta for its launcher (see Open points).
 
-## Geometry and look split (for tick-tock-themes): in review
+## Geometry and look split (for tick-tock-themes): merged (#4)
 
-Branch `look-split`. The engine keeps layout, hit testing and the state machine; looks come from themes (case study p. 71; rule 1.19). `docs/looks.md` is the look contract.
+The engine keeps layout, hit testing and the state machine; looks come from themes (case study p. 71; rule 1.19). `docs/looks.md` is the look contract.
 
 - `PieView` is now the look host: it draws with `look` (a Component), or with the engine's `PlaceholderLook` (the M1 placeholder drawing, moved unchanged) when none is set.
 - `PieController.pointer` (read only): where the pointer was last seen, so a look can draw an aim hand that follows it (motion studies: "the aim hand follows the pointer smoothly in the default look").
@@ -21,9 +21,9 @@ Branch `look-split`. The engine keeps layout, hit testing and the state machine;
 - Test: `tick-tock-pie-engine.renderer.pieview` checks that a given look is used, gets the controller and the speed, sees the laid-out slices and the pointer, and that clearing it brings the placeholder back.
 - Hosts that use `PieView` keep working unchanged; with a theme they set `look` (tick-tock-themes' `ThemedLook`).
 
-## Milestone M1 (first test): built, in review
+## Milestone M1 (first test): merged (#2)
 
-Branch `m1-first-test`. Exit check, *a pie opens at the cursor on Meta and switches windows in the nested kwin_wayland session, with no KWin plugin, and the engine's state machine tests pass*: **passed** in the lab, on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04), as `tick-tock-input.e2e.first-test` inside tick-tock-shell's integration build.
+Exit check, *a pie opens at the cursor on Meta and switches windows in the nested kwin_wayland session, with no KWin plugin, and the engine's state machine tests pass*: **passed** in the lab, on Plasma 6.8.3 (Arch) and 6.6.7 (Ubuntu 26.04), as `tick-tock-input.e2e.first-test` inside tick-tock-shell's integration build.
 
 What this project adds:
 
@@ -34,9 +34,9 @@ What this project adds:
 - **The placeholder renderer**: `PieController` and `PieView.qml` (plain wedges in the system palette; bloom 280 ms, aim fill 120 ms, drain 180 ms from the motion studies).
 - **Tests**: the README's three done-when checks (every slice hit anywhere in its sector to the screen edge at four zooms; one stroke giving the same item as a node chain, as child rings aimed by angle, and stepped with keys, at four zooms; the Back, hub-to-home and dismissing tables) plus format, edge fans and an offscreen renderer test.
 
-## Proposed: the anchored, hubless fan (for The Timepiece)
+## The anchored, hubless fan (for The Timepiece): merged (#3)
 
-Branch `hubless-fan`, from the Timepiece session. Pies opened from The Timepiece have no hub of their own: the clock (or the band that was clicked) takes the hub's place, and the aimed item's name and metadata sit on a small plate just past the fan's apex, outside the rim on the fan's center line (rule 4.2; motion brief, "The Timepiece"). They radiate from the clock or band and rest on the Timepiece's inner edge: a half circle along an edge, a quarter fan in a corner, chosen by where the Timepiece sits rather than by how close the pointer is to the screen edge (rules 4.2, 4.13 to 4.15).
+Pies opened from The Timepiece have no hub of their own: the clock (or the band that was clicked) takes the hub's place, and the aimed item's name and metadata sit on a small plate just past the fan's apex, outside the rim on the fan's center line (rule 4.2; motion brief, "The Timepiece"). They radiate from the clock or band and rest on the Timepiece's inner edge: a half circle along an edge, a quarter fan in a corner, chosen by where the Timepiece sits rather than by how close the pointer is to the screen edge (rules 4.2, 4.13 to 4.15).
 
 - Core: `Anchor` (form, span start, hubless, dead-zone radius) in `geometry.h`; `layoutLevel(..., anchor)` places the first level's apex exactly at the given point with no clamping and no edge rules; child rings around a hubless fan keep its dead zone and plate; `platePosition()`; `PieStateMachine::summon(..., anchor)`. Lists (more than eight, or below the third level) are unchanged.
 - Renderer: `PieController::summonFanJson()` (QML) and `summonAnchored()` (C++); each level map gains `hubless`; `PieView` draws no hub for a hubless fan and draws the plate (object name `plate`).
@@ -44,19 +44,19 @@ Branch `hubless-fan`, from the Timepiece session. Pies opened from The Timepiece
 - No change to the menu format (`docs/menu-model.md`): how a pie is opened is not part of the menu document.
 - PLACEHOLDERS: the plate's look and its 12 px gap past the rim (motion studies: "plate look: guess").
 
-## Menu format version 2: controls are slices (proposed by tick-tock-controls, in review)
+## Menu format version 2: controls are slices (proposed by tick-tock-controls): merged (#5)
 
-Branch `controls-in-menu`. Items gain `control` (type, binding, args) and `checked` (`docs/menu-model.md`, "Controls"). With `controlsAvailable` set (tick-tock-controls' `ControlHost` sets it): dial, detent dial, color wheel, hub pad and reel slices, and every level of more than eight items down to the third, open in the pie's place as levels of their own (forms `Control` and `Reel`, rule 2.7): no node, held input reset, no engine input while open, Back restores the pie aimed at the slice. Flip slices are switches (rules 2.12, 2.26): a click or key flips and stays open, a stroke flips and closes; `toggled` reports it and `setChecked` takes outside changes; the hub counts what is on. Pull past the rim stays dimmed until it is built (milestone M5). New calls: `chooseItem`, `done`, `setChecked`; properties `controlsAvailable`, `controlActive`; level and slice maps carry `inPlace`, `hidden`, `path`, `control`, `id`, `flip`, `checked`, `binding`. `PlaceholderLook` hides replaced levels, leaves `Reel` and `Control` levels to tick-tock-controls and turns flip slices over; `docs/looks.md` lists the new fields for looks. Tests: `core.controls`; the whole integration build passes on Plasma 6.8.3 and 6.6.7, and tick-tock-controls' end-to-end test drives it.
+Items gain `control` (type, binding, args) and `checked` (`docs/menu-model.md`, "Controls"). With `controlsAvailable` set (tick-tock-controls' `ControlHost` sets it): dial, detent dial, color wheel, hub pad and reel slices, and every level of more than eight items down to the third, open in the pie's place as levels of their own (forms `Control` and `Reel`, rule 2.7): no node, held input reset, no engine input while open, Back restores the pie aimed at the slice. Flip slices are switches (rules 2.12, 2.26): a click or key flips and stays open, a stroke flips and closes; `toggled` reports it and `setChecked` takes outside changes; the hub counts what is on. Pull past the rim came later (#6, below). New calls: `chooseItem`, `done`, `setChecked`; properties `controlsAvailable`, `controlActive`; level and slice maps carry `inPlace`, `hidden`, `path`, `control`, `id`, `flip`, `checked`, `binding`. `PlaceholderLook` hides replaced levels, leaves `Reel` and `Control` levels to tick-tock-controls and turns flip slices over; `docs/looks.md` lists the new fields for looks. Tests: `core.controls`; the whole integration build passes on Plasma 6.8.3 and 6.6.7, and tick-tock-controls' end-to-end test drives it.
 
 Open points it adds: a submenu chosen on a reel opens in the reel's place (interpretation); a control near a screen edge moves to stay whole (placeholder); the hub's "N on" wording (placeholder); a control or a reel opened from an anchored, hubless fan is a whole disc around the fan's apex, like any control in place (placeholder: how controls meet the Timepiece is not drawn yet).
 
-## Pull past the rim (proposed by tick-tock-controls, in review)
+## Pull past the rim (proposed by tick-tock-controls): merged (#6)
 
-Branch `pull-past-the-rim`. With `controlsAvailable` set, a pull slice is no longer dimmed: it can be aimed, but a click, a stroke that ends on it, Enter or its shortcut only aims it (rule 2.14; case study p. 27, interpretation). Its action runs only through the new `confirmPull(index)`, which tick-tock-controls' `ControlHost` calls when the slice has been pulled past the rim to its notch and let go; the pie then closes as chosen. New property `held` (a press or the summon's own press is down), so the control host can grab a pull slice from a stroke as well as a press. Without a control host, pull slices stay dimmed. The menu format does not change. Tests: `core.controls` (`pullIsDimmedWithoutControls`, `pullOnlyRunsWhenConfirmed`, `heldFollowsThePress`).
+With `controlsAvailable` set, a pull slice is no longer dimmed: it can be aimed, but a click, a stroke that ends on it, Enter or its shortcut only aims it (rule 2.14; case study p. 27, interpretation). Its action runs only through the new `confirmPull(index)`, which tick-tock-controls' `ControlHost` calls when the slice has been pulled past the rim to its notch and let go; the pie then closes as chosen. New property `held` (a press or the summon's own press is down), so the control host can grab a pull slice from a stroke as well as a press. Without a control host, pull slices stay dimmed. The menu format does not change. Tests: `core.controls` (`pullIsDimmedWithoutControls`, `pullOnlyRunsWhenConfirmed`, `heldFollowsThePress`).
 
-## The hollow ring (rule 2.32; proposed by tick-tock-context-pies, in review)
+## The hollow ring (rule 2.32; proposed by tick-tock-context-pies): merged (#8)
 
-Branch `hollow-ring`. A context pie summoned over content that must stay in view opens as a hollow ring around it: a thumbnail, a file or folder icon, a text selection (rule 2.32), or a small widget on the Table (rule 2.39 as of edition 5.13: at most 2 × 2 cells, 200 px, with the hub's text on a plate below the ring, plate p. 123).
+A context pie summoned over content that must stay in view opens as a hollow ring around it: a thumbnail, a file or folder icon, a text selection (rule 2.32), or a small widget on the Table (rule 2.39 as of edition 5.13: at most 2 × 2 cells, 200 px, with the hub's text on a plate below the ring, plate p. 123).
 
 - **Core:**
   - `Anchor::hollow` with `Anchor::target`, the content's rectangle, for a first level of form Full.
@@ -77,17 +77,17 @@ Branch `hollow-ring`. A context pie summoned over content that must stay in view
   - the ring grows past a regular pie when the content needs it (the documents do not say);
   - the sizes are placeholders.
 
-## A clicked submenu keeps its parent's node clear (proposed by tick-tock-context-pies, in review)
+## A clicked submenu keeps its parent's node clear (proposed by tick-tock-context-pies): merged (#9)
 
-Branch `back-slot`. In a node chain, a submenu opened by a click inside the parent's band opened exactly at the click. The parent's node then sat inside the new ring, on the slice facing back, and a press there went back instead (found by tick-tock-windows with the window pie's category submenus, such as Close with Force close).
+In a node chain, a submenu opened by a click inside the parent's band opened exactly at the click. The parent's node then sat inside the new ring, on the slice facing back, and a press there went back instead (found by tick-tock-windows with the window pie's category submenus, such as Close with Force close).
 - **The rule:** a submenu opened at a point now keeps at least a pie radius plus two node radii from its parent's center, moved outward along the same direction.
 - Strokes already open past the rim plus the commit distance, so they are unchanged.
 - PLACEHOLDER distance, like the commit distance.
 - **Test:** `core.statemachine` `submenuKeepsTheParentNodeClear`.
 
-## Remembered zoom: each pie its own, an accessibility setting (decided 2026-12-01, in review)
+## Remembered zoom: each pie its own, an accessibility setting (decided 2026-12-01): merged (#10, #11)
 
-Branch `remembered-zoom`, PR #10. Maintainer decision (`docs/decisions.md`): every pie and The Timepiece remember their **own** zoom per device. It is an accessibility setting: written at once, never reset silently, live in every process, and settable and resettable per element from the shell's settings. This replaced an earlier "one shared zoom" form the same day, before merge. Contract, key list and settings page input: `docs/zoom.md`.
+Maintainer decision (`docs/decisions.md`): every pie and The Timepiece remember their **own** zoom per device. It is an accessibility setting: written at once, never reset silently, live in every process, and settable and resettable per element from the shell's settings. This replaced an earlier "one shared zoom" form the same day, before merge. Contract, key list and settings page input: `docs/zoom.md`.
 
 - Stored in `~/.config/ticktockrc`, group `[Pie][Zoom]`, one entry per key (`home`, `window`, `timepiece/clock`, ...). It uses KConfig in the renderer; the core stays free of KDE Frameworks and only gains `PieStateMachine::setZoom`. Each change is synced at once with `Notify`. Every host watches the file with KConfigWatcher and rereads it on summon, so an open pie follows a change made elsewhere live.
 - QML singleton `RememberedZoom`: `zoomFor`, `setZoomFor`, `zoomBy`, `isSet`, `reset`, `resetAll`, `reload`, `keys`, `revision`, `minimum`, `maximum`, `step`, `defaultZoom`, `zoomChanged(key)`. One instance per process.
@@ -115,8 +115,10 @@ Found and fixed: a pointer position that was not a number aimed at an undefined 
 
 ## Next
 
-- Merge the M1 pull requests here and in tick-tock-input; tick-tock-shell moves the pins.
-- Themes (tick-tock-themes) take over the look; the controls thread brings the reel.
+- Hosts pass their zoom key at summon (`docs/zoom.md`, "Keys"); the Timepiece adopts `RememberedZoom` for its clock.
+- Themes (tick-tock-themes) take over the look; `PlaceholderLook` stays the fallback.
+- A shared guard for Qt 6.11's context-menu crash at a null position: where it belongs is being settled with the Table thread through the integration session.
+- The open points below wait on the design documents; none is built as a guess.
 
 ## Open points
 
