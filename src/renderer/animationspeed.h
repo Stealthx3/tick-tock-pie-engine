@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The animation speed setting, for the pie's own effects (shell settings
+// list, "Animation speed"; themes#24 for the keys and the scale). Read only:
+// the settings page writes it. Every factor multiplies the effect's Standard
+// duration, today's feel: off 0 (instant), faster 0.5, fast 0.75, standard 1,
+// slow 1.5, slower 2.
+//
+// ~/.config/ticktockrc:
+//   [Animation] AllEffects=<step>      every effect; owned by the shell
+//   [Pie] OpeningSpeed=<step>          one pie effect; absent follows AllEffects
+//
+// Changes made elsewhere apply live (KConfigWatcher); summons also reread the
+// file. PieView hands the factors to the look (docs/looks.md); a host that
+// sets PieView.motionScale overrides them all (tests do). Contract:
+// docs/animation-speed.md.
+
+#pragma once
+
+#include <QObject>
+#include <QStringList>
+#include <qqmlregistration.h>
+
+#include <KConfigWatcher>
+#include <KSharedConfig>
+
+#include <optional>
+
+class QQmlEngine;
+class QJSEngine;
+
+class AnimationSpeed : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    /// [Animation] AllEffects as a factor.
+    Q_PROPERTY(qreal allEffects READ allEffects NOTIFY changed)
+    /// The pie's effects (shell settings list), each its [Pie] key or
+    /// AllEffects: Pie opening, Pie closing, Aim highlight, Hub label, Home
+    /// and context swap, Child rings and node chains, Pie zoom (and the change
+    /// of form a zoom step can bring).
+    Q_PROPERTY(qreal opening READ opening NOTIFY changed)
+    Q_PROPERTY(qreal closing READ closing NOTIFY changed)
+    Q_PROPERTY(qreal aimHighlight READ aimHighlight NOTIFY changed)
+    Q_PROPERTY(qreal hubLabel READ hubLabel NOTIFY changed)
+    Q_PROPERTY(qreal swap READ swap NOTIFY changed)
+    Q_PROPERTY(qreal submenu READ submenu NOTIFY changed)
+    Q_PROPERTY(qreal zoom READ zoom NOTIFY changed)
+
+public:
+    static AnimationSpeed *instance();
+    static AnimationSpeed *create(QQmlEngine *, QJSEngine *);
+
+    /// The factor of a speed step ("off" ... "slower"); nothing for anything else.
+    static std::optional<qreal> factorOf(const QString &step);
+    /// The [Pie] keys, in the order of the properties above.
+    static QStringList pieKeys();
+
+    /// Rereads the file (summons do this, for sessions with no D-Bus).
+    Q_INVOKABLE void reload();
+
+    qreal allEffects() const;
+    qreal opening() const;
+    qreal closing() const;
+    qreal aimHighlight() const;
+    qreal hubLabel() const;
+    qreal swap() const;
+    qreal submenu() const;
+    qreal zoom() const;
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    explicit AnimationSpeed(QObject *parent);
+    ~AnimationSpeed() override;
+    qreal effect(int i) const;
+
+    KSharedConfigPtr m_config;
+    KConfigWatcher::Ptr m_watcher;
+    qreal m_all = 1;
+    /// Per pie effect, in pieKeys() order; empty: follows AllEffects.
+    std::optional<qreal> m_effects[7];
+};

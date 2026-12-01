@@ -444,6 +444,41 @@ private Q_SLOTS:
         QTRY_VERIFY(s->rotation() != first); // it turns
     }
 
+    // PieView follows the animation speed setting unless a host overrides it
+    // (docs/animation-speed.md): the look gets one factor per pie effect.
+    void pieViewFollowsTheSpeedSetting()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Item {
+                width: 400; height: 400
+                property alias view: pieView
+                PieController { id: pie; screen: Qt.rect(0, 0, 400, 400) }
+                PieView { id: pieView; anchors.fill: parent; controller: pie }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *view = root->property("view").value<QObject *>();
+        QCOMPARE(view->property("motionScale").toReal(), -1.0); // follow the setting
+        QCOMPARE(view->property("effectiveMotionScale").toReal(), 1.0); // nothing set: Standard
+        QObject *look = view->property("lookItem").value<QObject *>();
+        QVERIFY(look);
+        QCOMPARE(look->property("bloomMs").toInt(), 280);
+        QCOMPARE(look->property("morphMs").toInt(), 240);
+        // A host's override wins for every effect.
+        view->setProperty("motionScale", 0.5);
+        QObject *speed = view->property("speed").value<QObject *>();
+        QCOMPARE(speed->property("zoom").toReal(), 0.5);
+        QCOMPARE(speed->property("opening").toReal(), 0.5);
+        QCOMPARE(look->property("bloomMs").toInt(), 140);
+        QCOMPARE(look->property("fillMs").toInt(), 60);
+        view->setProperty("motionScale", 0.0);
+        QCOMPARE(look->property("morphMs").toInt(), 0);
+    }
+
     // The geometry and look split (docs/looks.md): PieView draws with the look
     // it is given, hands it the controller and the speed, and falls back to
     // PlaceholderLook; the look only reads, and the pointer is readable.

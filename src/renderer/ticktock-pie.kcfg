@@ -14,6 +14,40 @@ pull request.
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
   <kcfgfile name="ticktockrc"/>
+  <!-- The pie's effects in the animation speed setting (shell settings
+       list; docs/animation-speed.md). One of off, faster, fast, standard,
+       slow, slower; empty or absent: follows [Animation] AllEffects, which
+       the shell owns. The engine only reads these. -->
+  <group name="Pie">
+    <entry name="OpeningSpeed" key="OpeningSpeed" type="String">
+      <label>Speed of the effect "Pie opening"</label>
+      <default></default>
+    </entry>
+    <entry name="ClosingSpeed" key="ClosingSpeed" type="String">
+      <label>Speed of the effect "Pie closing"</label>
+      <default></default>
+    </entry>
+    <entry name="AimHighlightSpeed" key="AimHighlightSpeed" type="String">
+      <label>Speed of the effect "Aim highlight"</label>
+      <default></default>
+    </entry>
+    <entry name="HubLabelSpeed" key="HubLabelSpeed" type="String">
+      <label>Speed of the effect "Hub label"</label>
+      <default></default>
+    </entry>
+    <entry name="SwapSpeed" key="SwapSpeed" type="String">
+      <label>Speed of the effect "Home and context swap"</label>
+      <default></default>
+    </entry>
+    <entry name="SubmenuSpeed" key="SubmenuSpeed" type="String">
+      <label>Speed of the effect "Child rings and node chains"</label>
+      <default></default>
+    </entry>
+    <entry name="ZoomSpeed" key="ZoomSpeed" type="String">
+      <label>Speed of the effect "Pie zoom"</label>
+      <default></default>
+    </entry>
+  </group>
   <group name="Zoom" parentGroupName="Pie">
     <entry name="Home" key="home" type="Double">
       <label>The home pie (Meta); tick-tock-home-search</label>

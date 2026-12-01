@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "piecontroller.h"
+#include "animationspeed.h"
 #include "activepie.h"
 #include "contextmenuguard.h"
 #include "rememberedzoom.h"
@@ -97,6 +98,7 @@ PieController::~PieController()
 void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey, SummonForm form)
 {
     updateDensity();
+    AnimationSpeed::instance()->reload(); // where no D-Bus carried a change
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
     m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), std::nullopt, form);
     ActivePie::claim(this); // one pie at a time (docs/one-pie.md)
@@ -126,6 +128,7 @@ bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode,
 void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor &anchor, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey)
 {
     updateDensity();
+    AnimationSpeed::instance()->reload(); // where no D-Bus carried a change
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
     m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), anchor);
     ActivePie::claim(this); // one pie at a time (docs/one-pie.md)

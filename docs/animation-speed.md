@@ -1,0 +1,51 @@
+<!-- SPDX-FileCopyrightText: Tick-Tock contributors -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+
+# Animation speed for the pie's effects
+
+The shell settings list ("Animation speed") gives every animated effect its own speed, plus one **All effects** setting. The pie's effects are the engine's (themes#24). The engine reads the setting and hands it to the look. It never writes it: the shell's settings page does.
+
+## Keys
+
+In `~/.config/ticktockrc`:
+
+| Group | Key | Effect (settings list) |
+|---|---|---|
+| `[Animation]` | `AllEffects` | Every effect; owned by the shell |
+| `[Pie]` | `OpeningSpeed` | Pie opening |
+| `[Pie]` | `ClosingSpeed` | Pie closing |
+| `[Pie]` | `AimHighlightSpeed` | Aim highlight |
+| `[Pie]` | `HubLabelSpeed` | Hub label |
+| `[Pie]` | `SwapSpeed` | Home and context swap |
+| `[Pie]` | `SubmenuSpeed` | Child rings and node chains (and the pie's regrow after a control) |
+| `[Pie]` | `ZoomSpeed` | Pie zoom, and the change of form a zoom step can bring |
+
+Each value is one of these steps; the case does not matter:
+
+| Step | Factor |
+|---|---|
+| `off` | 0, instant (also reduced motion) |
+| `faster` | 0.5 |
+| `fast` | 0.75 |
+| `standard` | 1 |
+| `slow` | 1.5 |
+| `slower` | 2 |
+
+**Standard** is today's feel: the half-speed look of 29 November, with the look's durations as they are. A missing `[Pie]` key, or one that is not a step, follows `AllEffects`. A missing `AllEffects`, or one that is not a step, is Standard. The `[Pie]` keys are declared in `src/renderer/ticktock-pie.kcfg` (KConfigXT), and `[Animation]` belongs to the shell. The engine never writes either.
+
+Controls (flip switches, detents, a coasting dial) are tick-tock-controls' effect. Until it names its own key, `PlaceholderLook`'s flip and the busy spinner follow `AllEffects`.
+
+## API
+
+- **`AnimationSpeed`** (QML singleton, `org.ticktock.pieengine`): read-only factors `allEffects`, `opening`, `closing`, `aimHighlight`, `hubLabel`, `swap`, `submenu` and `zoom`, with the signal `changed()`. It follows changes live through KConfigWatcher, and every summon rereads the file too.
+- **`PieView.motionScale`:**
+  - Negative (the default): follow the setting.
+  - 0 or more: that factor for every effect. This is the host's override; tests use 0.
+- **`PieView.effectiveMotionScale`:** the override, or `AllEffects`.
+- **`PieView.speed`:** one factor per effect (the names above), each the override, its own setting, or `AllEffects`.
+- **Looks** (`docs/looks.md`) receive `motionScale` (the effective one) and, if they declare it, `speed`. They multiply each effect's Standard duration by its factor. A theme's look applies these to its `Theme.animation` timings.
+
+## Tests
+
+- `renderer.rememberedzoom` `animationSpeedFollowsTheSetting`: Standard when nothing is set; `AllEffects`; one effect overriding it; case; a value that is not a step; every step's factor. It also checks that the engine wrote nothing.
+- `renderer.pieview` `pieViewFollowsTheSpeedSetting`: the default follows the setting, and an override wins for every effect, including in the placeholder look's durations.

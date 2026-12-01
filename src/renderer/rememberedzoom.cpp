@@ -217,7 +217,9 @@ QStringList RememberedZoom::declaredKeys() const
     QStringList k;
     const auto items = PieSettings::self()->items();
     for (const KConfigSkeletonItem *item : items) {
-        k << item->key();
+        if (dynamic_cast<const KCoreConfigSkeleton::ItemDouble *>(item)) { // the zoom entries
+            k << item->key();
+        }
     }
     return k;
 }
