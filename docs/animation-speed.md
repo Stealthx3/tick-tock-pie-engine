@@ -33,16 +33,16 @@ Each value is one of these steps; the case does not matter:
 
 **Standard** is today's feel: the half-speed look of 29 November, with the look's durations as they are. A missing `[Pie]` key, or one that is not a step, follows `AllEffects`. A missing `AllEffects`, or one that is not a step, is Standard. The `[Pie]` keys are declared in `src/renderer/ticktock-pie.kcfg` (KConfigXT), and `[Animation]` belongs to the shell. The engine never writes either.
 
-Controls (flip switches, detents, a coasting dial) are tick-tock-controls' effect. Until it names its own key, `PlaceholderLook`'s flip and the busy spinner follow `AllEffects`.
+Controls (flip switches, detents, a coasting dial) are tick-tock-controls' effect, with its key `[Controls] ControlsSpeed` (controls#24, themes#27). The pie draws flip slices itself, so the engine reads that key too, read only, as the `controls` factor: `PlaceholderLook`'s flip follows it, or `AllEffects` when it is absent. The busy spinner is no control and follows `AllEffects`.
 
 ## API
 
-- **`AnimationSpeed`** (QML singleton, `org.ticktock.pieengine`): read-only factors `allEffects`, `opening`, `closing`, `aimHighlight`, `hubLabel`, `swap`, `submenu` and `zoom`, with the signal `changed()`. It follows changes live through KConfigWatcher, and every summon rereads the file too.
+- **`AnimationSpeed`** (QML singleton, `org.ticktock.pieengine`): read-only factors `allEffects`, `opening`, `closing`, `aimHighlight`, `hubLabel`, `swap`, `submenu`, `zoom` and `controls`, with the signal `changed()`. It follows changes live through KConfigWatcher, and every summon rereads the file too.
 - **`PieView.motionScale`:**
   - Negative (the default): follow the setting.
   - 0 or more: that factor for every effect. This is the host's override; tests use 0.
 - **`PieView.effectiveMotionScale`:** the override, or `AllEffects`.
-- **`PieView.speed`:** one factor per effect (the names above), each the override, its own setting, or `AllEffects`.
+- **`PieView.speed`:** one factor per effect (the names above, and `controls`), each the override, its own setting, or `AllEffects`.
 - **Looks** (`docs/looks.md`) receive `motionScale` (the effective one) and, if they declare it, `speed`. They multiply each effect's Standard duration by its factor. A theme's look applies these to its `Theme.animation` timings.
 
 ## Tests

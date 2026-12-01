@@ -219,6 +219,16 @@ private Q_SLOTS:
         QCOMPARE(speed->property("opening").toReal(), 0.5);
         QCOMPARE(speed->property("aimHighlight").toReal(), 1.5);
 
+        // Flip switches follow the controls' own key, else AllEffects.
+        QCOMPARE(speed->property("controls").toReal(), 1.5);
+        set(u"Controls"_s, u"ControlsSpeed"_s, u"slower"_s);
+        settle();
+        QCOMPARE(speed->property("controls").toReal(), 2.0);
+        QCOMPARE(speed->property("opening").toReal(), 0.5);
+        set(u"Controls"_s, u"ControlsSpeed"_s, QString());
+        settle();
+        QCOMPARE(speed->property("controls").toReal(), 1.5);
+
         // The steps.
         const QList<std::pair<QString, qreal>> steps = {{u"off"_s, 0}, {u"faster"_s, 0.5}, {u"fast"_s, 0.75}, {u"standard"_s, 1}, {u"slow"_s, 1.5}, {u"slower"_s, 2}};
         for (const auto &[step, factor] : steps) {

@@ -475,6 +475,8 @@ private Q_SLOTS:
         QCOMPARE(speed->property("opening").toReal(), 0.5);
         QCOMPARE(look->property("bloomMs").toInt(), 140);
         QCOMPARE(look->property("fillMs").toInt(), 60);
+        QCOMPARE(look->property("flipMs").toInt(), 180); // flip switches: the controls factor
+        QCOMPARE(speed->property("controls").toReal(), 0.5);
         view->setProperty("motionScale", 0.0);
         QCOMPARE(look->property("morphMs").toInt(), 0);
     }
