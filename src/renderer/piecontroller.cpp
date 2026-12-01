@@ -303,6 +303,9 @@ QVariantMap PieController::metrics() const
             {QStringLiteral("ringWidth"), m.ringWidth},
             {QStringLiteral("nodeRadius"), m.nodeRadius},
             {QStringLiteral("commitDistanceMm"), m.commitDistanceMm},
+            // Kept for hosts written before it became physical: pixels at
+            // the screen's density when the map is read.
+            {QStringLiteral("commitDistance"), m.commitDistancePx()},
             {QStringLiteral("listRowHeight"), m.listRowHeight},
             {QStringLiteral("listWidth"), m.listWidth},
             {QStringLiteral("hollowGap"), m.hollowGap},

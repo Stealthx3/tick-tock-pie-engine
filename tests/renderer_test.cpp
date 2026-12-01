@@ -186,8 +186,9 @@ private Q_SLOTS:
         QCOMPARE(metrics.value(QStringLiteral("radius")).toDouble(), 150.0);
         QCOMPARE(metrics.value(QStringLiteral("hubRadius")).toDouble(), 54.0); // 0.36 of the rim (decided 2026-12-01)
         QCOMPARE(metrics.value(QStringLiteral("maxZoom")).toDouble(), 3.0);
-        QCOMPARE(metrics.size(), 12);
+        QCOMPARE(metrics.size(), 13);
         QCOMPARE(metrics.value(QStringLiteral("commitDistanceMm")).toDouble(), 16.0);
+        QVERIFY(metrics.value(QStringLiteral("commitDistance")).toDouble() > 0); // pixels, for older hosts
         // The density is read from the screen unless the host sets it.
         QVERIFY(pie->property("pixelsPerMillimetre").toDouble() > 0);
         pie->setProperty("pixelsPerMillimetre", 8.0);
