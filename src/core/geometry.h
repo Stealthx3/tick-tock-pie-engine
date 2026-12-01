@@ -53,6 +53,11 @@ struct Metrics {
     /// Logical pixels per millimetre on the pie's screen. The renderer sets it
     /// from the screen (PieController.pixelsPerMillimetre); 96 DPI by default.
     double pixelsPerMm = 96.0 / 25.4;
+    /// DEPRECATED: the commit distance in pixels before it became physical,
+    /// 60 px (the same distance at 96 DPI). The engine no longer reads it;
+    /// kept so code written against it still compiles. Use
+    /// commitDistancePx().
+    double commitDistance = 60;
     double listRowHeight = 32; ///< PLACEHOLDER. Rows of a list (below the third level, rule 2.23).
     double listWidth = 260; ///< PLACEHOLDER.
     double zoomStep = 1.12; ///< One notch (approved 2026-11-30: looks spec, effects.zoomStep).
@@ -65,7 +70,7 @@ struct Metrics {
     std::size_t maxPieDepth = 3; ///< Rule 2.23: below the third level, a list.
 
     /// The commit distance in logical pixels on this screen.
-    double commitDistance() const
+    double commitDistancePx() const
     {
         return commitDistanceMm * pixelsPerMm;
     }
