@@ -37,6 +37,7 @@ Everything on `PieController` that is a property or a notification. It may not c
 | `hubLabel`, `hubDescription`, `hubIcon`, `aimedIndex` | What the hub reads (rule 1.3). |
 | `pointer` | Where the pointer was last seen, in the levels' coordinates, for an aim hand that follows it. |
 | `changed()` | Anything above changed: aim, levels, zoom, mode. |
+| `restored()` | A control or reel in the pie's place closed back to the pie (Back, rule 2.7). Re-bloom the newest level: tick-tock-controls folds its own view at the same time. `PlaceholderLook` regrows it after 200 ms over 280 ms (looks spec, `effects.submenuBloom`, `parentRegrowDelayMs` and `parentRegrowMs`). |
 | `activated(path, actionType, actionArgs)`, `closed(reason)`, `homeRequested(x, y)` | Events a look may answer with motion or sound (a select chime, a close fold). |
 
 ## Rules for looks

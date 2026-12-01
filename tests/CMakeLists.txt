@@ -31,7 +31,8 @@ if(TICKTOCK_BUILD_RENDERER)
         LINK_LIBRARIES Qt6::Quick Qt6::Test)
     target_compile_definitions(tick-tock-pie-engine.renderer.pieview PRIVATE
         QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin"
-        EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json")
+        EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json"
+        EXAMPLE_CONTROLS="${PROJECT_SOURCE_DIR}/docs/examples/controls.json")
     set_tests_properties(tick-tock-pie-engine.renderer.pieview PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_dependencies(tick-tock-pie-engine.renderer.pieview TickTockPieEngineQml)
 

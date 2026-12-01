@@ -27,6 +27,11 @@ Item {
     property real motionScale: 1
 
     readonly property int bloomMs: 280 * motionScale
+    // Back from a control: the pie regrows after the control has begun its
+    // fold (looks spec, effects.submenuBloom: parentRegrowDelayMs 200,
+    // parentRegrowMs 280; approved 2026-11-30).
+    readonly property int regrowDelayMs: 200 * motionScale
+    readonly property int regrowMs: 280 * motionScale
     readonly property int fillMs: 120 * motionScale
     readonly property int drainMs: 180 * motionScale
     readonly property int flipMs: 360 * motionScale
@@ -38,11 +43,11 @@ Item {
 
     // Links between the nodes of a chain.
     Repeater {
-        model: view.controller.mode === PieController.NodeChain ? Math.max(0, view.controller.levels.length - 1) : 0
+        model: view.controller.mode === PieController.NodeChain ? Math.max(0, view.levelsNow.length - 1) : 0
         delegate: Shape {
             required property int index
-            readonly property var from: view.controller.levels[index]
-            readonly property var to: view.controller.levels[index + 1]
+            readonly property var from: view.levelsNow[index] ?? view.noLevel
+            readonly property var to: view.levelsNow[index + 1] ?? view.noLevel
             visible: !from.hidden && !to.hidden && !to.inPlace
             anchors.fill: parent
             ShapePath {
@@ -55,13 +60,35 @@ Item {
         }
     }
 
-    // Count models, so a delegate lives as long as its level and blooms once.
+    // One slot per open level, added and removed at the end only, so a
+    // delegate lives as long as its level and blooms once. (A plain count as
+    // the model would not do: Qt resets an integer model on every change and
+    // rebuilds, and re-blooms, every level whenever a submenu opens or closes.)
+    // The levels the delegates draw: changed together with the slots, and a
+    // delegate on its way out reads noLevel (hidden) rather than undefined.
+    property var levelsNow: []
+    readonly property var noLevel: ({ x: 0, y: 0, form: -1, hidden: true, newest: false, slices: [], radius: 0, innerRadius: 0, hubRadius: 0, nodeRadius: 0, spanStart: 0, span: 0, rowHeight: 0, width: 0 })
+    ListModel { id: levelSlots }
+    function syncLevelSlots() {
+        const levels = view.controller ? view.controller.levels : [];
+        while (levelSlots.count > levels.length)
+            levelSlots.remove(levelSlots.count - 1);
+        view.levelsNow = levels;
+        while (levelSlots.count < levels.length)
+            levelSlots.append({});
+    }
+    Connections {
+        target: view.controller
+        function onChanged() { view.syncLevelSlots() }
+    }
+    Component.onCompleted: syncLevelSlots()
+
     Repeater {
-        model: view.controller.levels.length
+        model: levelSlots
         delegate: Item {
             id: level
             required property int index
-            readonly property var modelData: view.controller.levels[index]
+            readonly property var modelData: view.levelsNow[index] ?? view.noLevel
             readonly property bool isList: modelData.form === PieController.List
             // Drawn by tick-tock-controls, or replaced by a control in its place.
             readonly property bool drawnElsewhere: modelData.hidden || modelData.form === PieController.Reel || modelData.form === PieController.Control
@@ -78,11 +105,32 @@ Item {
                 xScale: 0.55; yScale: 0.55
             }
             opacity: 0
+            objectName: "level" + index
             Component.onCompleted: bloomIn.start()
             ParallelAnimation {
                 id: bloomIn
                 NumberAnimation { target: bloom; properties: "xScale,yScale"; to: 1; duration: view.bloomMs; easing.type: Easing.OutCubic }
                 NumberAnimation { target: level; property: "opacity"; to: 1; duration: view.bloomMs; easing.type: Easing.OutCubic }
+            }
+            // The restored pie re-blooms when a control in its place closes.
+            SequentialAnimation {
+                id: regrow
+                PropertyAction { target: bloom; properties: "xScale,yScale"; value: 0.55 }
+                PropertyAction { target: level; property: "opacity"; value: 0 }
+                PauseAnimation { duration: view.regrowDelayMs }
+                ParallelAnimation {
+                    NumberAnimation { target: bloom; properties: "xScale,yScale"; to: 1; duration: view.regrowMs; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: level; property: "opacity"; to: 1; duration: view.regrowMs; easing.type: Easing.OutCubic }
+                }
+            }
+            Connections {
+                target: view.controller
+                function onRestored() {
+                    if (level.modelData.newest) {
+                        bloomIn.stop();
+                        regrow.restart();
+                    }
+                }
             }
 
             // A parent node of a chain.

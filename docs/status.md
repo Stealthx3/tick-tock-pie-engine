@@ -113,6 +113,16 @@ Found and fixed: a pointer position that was not a number aimed at an undefined 
 - a screen rect, zoom or anchor field that is not finite is sanitized;
 - `PieController.pointer` never carries NaN to a look.
 
+## The restored pie re-blooms after a control (agreed with tick-tock-controls, in review)
+
+Branch `restore-bloom`. When a control or reel in the pie's place closes back to the pie (Back, rule 2.7), `PieController` emits `restored()`, and looks re-bloom the newest level. tick-tock-controls keeps its closing view alive for its own fold meanwhile. `PlaceholderLook` regrows it after 200 ms over 280 ms (looks spec, `effects.submenuBloom`: `parentRegrowDelayMs`, `parentRegrowMs`, approved). `docs/looks.md` lists the signal.
+
+Fixed on the way:
+- `PlaceholderLook` used the level count as its Repeater model. Qt resets an integer model on every change, so every level was rebuilt and re-bloomed whenever a submenu opened or closed. Level slots are now a list model changed only at its end: a level blooms once.
+- `PieView` built its look twice at creation (once for the controller being set, once on completion). It now builds it once.
+
+Test `renderer.pieview` `restoredPieReblooms`: the signal fires on Back but not when a control finishes; the root level's item survives a new level and the restore; it fades to nothing and grows back; the regrow values are the approved ones.
+
 ## Next
 
 - Hosts pass their zoom key at summon (`docs/zoom.md`, "Keys"); the Timepiece adopts `RememberedZoom` for its clock.

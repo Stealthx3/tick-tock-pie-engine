@@ -47,7 +47,13 @@ PieController::PieController(QObject *parent)
 {
     Callbacks cb;
     cb.changed = [this] {
+        const bool controlNow = m_engine.isOpen() && m_engine.controlActive();
+        const bool restoredNow = m_wasControlActive && !controlNow && m_engine.isOpen();
+        m_wasControlActive = controlNow;
         Q_EMIT changed();
+        if (restoredNow) {
+            Q_EMIT restored();
+        }
     };
     cb.activated = [this](const std::vector<std::string> &path, const MenuItem &item) {
         QStringList p;

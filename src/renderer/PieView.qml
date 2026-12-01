@@ -49,9 +49,15 @@ Item {
         _item = item;
     }
 
-    onLookChanged: _reload()
-    onControllerChanged: _reload()
-    Component.onCompleted: _reload()
+    // Built once when the view is complete (the controller and look set at
+    // creation would otherwise each build one), then again on every change.
+    property bool _complete: false
+    onLookChanged: if (_complete) _reload()
+    onControllerChanged: if (_complete) _reload()
+    Component.onCompleted: {
+        _complete = true;
+        _reload();
+    }
 
     Component {
         id: placeholder
