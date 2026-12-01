@@ -150,6 +150,10 @@ public:
     Q_INVOKABLE bool confirmPull(int index);
     /// Controls: a flip slice's bound value changed; `path` as in activated().
     Q_INVOKABLE bool setChecked(const QStringList &path, bool checked);
+    /// A slice's description changed (a live value such as "56%"); `path` as
+    /// in activated(), empty for the root. Shaped like setChecked: the open
+    /// pie's slices and hub show it at once. False when no item has that path.
+    Q_INVOKABLE bool setDescription(const QStringList &path, const QString &description);
 
     bool isOpen() const;
     bool isHome() const;

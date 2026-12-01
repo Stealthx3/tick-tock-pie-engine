@@ -163,3 +163,4 @@ Questions the design documents do not answer; each has a marked placeholder in c
 - **Settings page input** (tick-tock-shell, "Pie size (zoom)"): per-element zoom with reset-one and reset-all, through `RememberedZoom` or `ticktockrc [Pie][Zoom]` with `KConfig::Notify`.
 
 - The menu model is now a shared interface (version 1). Components that build menus: read `docs/menu-model.md`. Proposed changes come here as pull requests, reviewed by tick-tock-shell.
+- **Live descriptions (for The Timepiece's status pie):** `PieController.setDescription(path, text)` (in review, branch `set-description`), shaped like `setChecked`. It works on any item, and an empty path means the root, the hub's line at rest. The open pie's hub and slice maps show the new text at once, so the status pie can show "56%" while it is open.

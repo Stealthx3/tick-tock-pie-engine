@@ -381,6 +381,40 @@ private Q_SLOTS:
         QCOMPARE(pie.zoom(), pie.metrics().minZoom);
     }
 
+    // A slice's description changes while the pie is open (a live value on
+    // the status pie): the hub and the slice show it at once.
+    void setDescriptionUpdatesLive()
+    {
+        PieStateMachine pie;
+        int changes = 0;
+        Callbacks cb;
+        cb.changed = [&] {
+            ++changes;
+        };
+        pie.setCallbacks(cb);
+        pie.summon(testmenus::deep(4, 2), {960, 540}, screen, Mode::NodeChain, false);
+        pie.step(1); // aim slice 0
+        QCOMPARE(pie.hubLabel(), std::string("Item 0"));
+        changes = 0;
+        QVERIFY(pie.setDescription({"0"}, "56%"));
+        QCOMPARE(pie.hubDescription(), std::string("56%"));
+        QCOMPARE(pie.levels().back().item->items[0].description, std::string("56%"));
+        QCOMPARE(changes, 1);
+        QVERIFY(pie.setDescription({"0"}, "56%")); // the same text: no change
+        QCOMPARE(changes, 1);
+        // Nested, and the root (the hub's line at rest).
+        QVERIFY(pie.setDescription({"1", "1.2"}, "Connected"));
+        QCOMPARE(pie.levels().front().item->items[1].items[2].description, std::string("Connected"));
+        QVERIFY(pie.setDescription({}, "4 on"));
+        QCOMPARE(pie.levels().front().item->description, std::string("4 on"));
+        // Unknown paths change nothing.
+        QVERIFY(!pie.setDescription({"nothing"}, "x"));
+        QVERIFY(!pie.setDescription({"0", "nothing"}, "x"));
+        // Works on a closed pie's menu too (the next summon is a fresh copy).
+        pie.dismiss();
+        QVERIFY(pie.setDescription({"0"}, "57%"));
+    }
+
     // A remembered zoom changed elsewhere applies to the open pie: size only,
     // clamped, and nothing while closed.
     void setZoomAppliesLive()

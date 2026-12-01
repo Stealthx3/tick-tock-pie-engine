@@ -121,6 +121,11 @@ public:
     }
     /// The bound value of a flip slice changed elsewhere; `path` as in activated().
     bool setChecked(const std::vector<std::string> &path, bool checked);
+    /// A slice's description changed elsewhere, such as a live value ("56%"
+    /// on the status pie's Volume); `path` as in activated(), empty for the
+    /// root (the hub's line at rest). The open pie shows it at once. False
+    /// when no item has that path.
+    bool setDescription(const std::vector<std::string> &path, const std::string &description);
     /// Flip slices of the newest level that are on (the hub counts them, p. 42).
     std::size_t checkedCount() const;
     bool hasFlipSlices() const;
