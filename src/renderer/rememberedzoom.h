@@ -38,6 +38,9 @@ class RememberedZoom : public QObject
     Q_PROPERTY(qreal defaultZoom READ defaultZoom CONSTANT)
     /// Every key that has a stored zoom, sorted (for the settings page).
     Q_PROPERTY(QStringList keys READ keys NOTIFY changed)
+    /// Every key declared in ticktock-pie.kcfg (PieSettings, KConfigXT), in
+    /// its order: the elements a settings page lists, set or not.
+    Q_PROPERTY(QStringList declaredKeys READ declaredKeys CONSTANT)
     /// Grows on every change of any key, so a QML binding can depend on it:
     /// `RememberedZoom.revision, RememberedZoom.zoomFor("timepiece/clock")`.
     Q_PROPERTY(int revision READ revision NOTIFY changed)
@@ -75,6 +78,7 @@ public:
     qreal step() const;
     qreal defaultZoom() const;
     QStringList keys() const;
+    QStringList declaredKeys() const;
     int revision() const;
 
 Q_SIGNALS:

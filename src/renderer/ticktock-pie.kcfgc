@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: Tick-Tock contributors
+# SPDX-License-Identifier: GPL-2.0-or-later
+File=ticktock-pie.kcfg
+ClassName=PieSettings
+Inherits=KCoreConfigSkeleton
+Singleton=true
+Mutators=true
+DefaultValueGetters=true
+ItemAccessors=true

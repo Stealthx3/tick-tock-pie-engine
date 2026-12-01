@@ -3,6 +3,7 @@
 
 #include "rememberedzoom.h"
 #include "contextmenuguard.h"
+#include "ticktock-pie.h"
 
 #include <QCoreApplication>
 #include <QJSEngine>
@@ -208,6 +209,16 @@ QStringList RememberedZoom::keys() const
 {
     QStringList k = m_stored.keys();
     k.sort();
+    return k;
+}
+QStringList RememberedZoom::declaredKeys() const
+{
+    // PieSettings is the schema: the same file, group and entries.
+    QStringList k;
+    const auto items = PieSettings::self()->items();
+    for (const KConfigSkeletonItem *item : items) {
+        k << item->key();
+    }
     return k;
 }
 int RememberedZoom::revision() const
