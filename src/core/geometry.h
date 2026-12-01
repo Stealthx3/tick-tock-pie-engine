@@ -68,6 +68,12 @@ struct Metrics {
     double homeDotRadius = 12; ///< PLACEHOLDER. The dot in a hollow ring's middle that leads home (rule 2.32).
     std::size_t maxSlices = 8; ///< Rule 2.21: more than eight become a reel.
     std::size_t maxPieDepth = 3; ///< Rule 2.23: below the third level, a list.
+    /// A Back slice in every child pie of a node chain (decided 2026-12-01,
+    /// then removed for now the same day: it moved every item, so a
+    /// category's default was no longer one straight stroke away). Off; the
+    /// code stays for after human testing. Off, a slice pointing back is
+    /// offset instead (offsetFromBack()).
+    bool backSlice = false;
 
     /// The commit distance in logical pixels on this screen.
     double commitDistancePx() const
@@ -180,6 +186,16 @@ PieGeometry layoutLevel(std::size_t count,
 /// away and the others barely move. Only for PieForm::Full; fans, rings
 /// around a hub and lists are left alone.
 void addBackSlice(PieGeometry &g, double backAngle);
+
+/// Offsets a child slice that points back at the previous node (decided
+/// 2026-12-01, 32; the slice is hard to hit there). In a whole pie, the slice
+/// whose direction lies within a quarter of a sector of `backAngle` gives up
+/// its counterclockwise part: it now starts at the back direction, and its
+/// counterclockwise neighbour runs up to it. Every other slice keeps its
+/// direction, so a default in line with the stroke stays one straight stroke
+/// away; with an odd count the back direction already falls between two
+/// slices and nothing moves. Only for PieForm::Full.
+void offsetFromBack(PieGeometry &g, double backAngle);
 
 /// Where a hubless fan's plate goes: on the fan's center line, `gap` past its
 /// rim (rule 4.2). For a hollow ring with a plate, straight below the ring

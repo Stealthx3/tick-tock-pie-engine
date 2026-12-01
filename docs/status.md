@@ -141,6 +141,13 @@ Branch `list-form`. A summon can show the whole menu as a themed list (Shift hel
 - Only `summonJson` and the C++ `summon` take it; the fan and ring calls do not, since a list replaces the placed shape.
 - Tests: `core.statemachine` `listFormSummon` (both modes, four levels, a click) and `listFormEdgesAndLongMenus`; `renderer.pieview` `listFormFromQml`. Lab: 9/9 on Arch (plasma-free plus kconfig, Qt 6.12.1).
 
+## The maintainer's answers of 2026-12-01: merged (#23 to #31)
+
+Every answer for this component is built; `docs/decisions.md` says where.
+- #23 hub 0.36 of the rim (54); #24 the commit distance in millimetres (16 mm, PLACEHOLDER), from the screen's density, with the old pixel field kept for older code; #25 hovering opens submenus in a node chain; #26 the Back slice in every child pie of a node chain.
+- #27 a hollow ring shifts to fit on screen; #28 a change of form is animated; #29 the screen reader convention (`docs/accessibility.md`); #30 "N on" translated (KI18n); #31 `ticktock-pie.kcfg` (KConfigXT) declares the zoom keys.
+- Interpretations, each noted in `docs/decisions.md`: hovering keeps aiming in child rings; fans, child rings and lists get no Back slice; a ring fits at every edge, not only the top.
+
 ## Next
 
 - Hosts pass their zoom key at summon (`docs/zoom.md`, "Keys"); the Timepiece adopts `RememberedZoom` for its clock.
@@ -156,7 +163,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 3. **When a submenu opens** (decided 2026-12-01, `docs/decisions.md`): in a node chain, a stroke or a pointer only hovering opens a submenu when it carries the slice past the rim and the commit distance; a click (or a stroke's release) on a submenu slice opens it at the click. Child rings open on the selection gesture only (interpretation: their rings share one hub, so hovering there aims).
 4. **Edge fan order**: the first slice starts the clockwise sweep of the half circle (rule 1.6 says only that order is kept). **Corner**: a quarter fan into the screen (decision log "Edges" is open; rule 4.2's clock fan is the precedent). **"Too close to the edge"**: closer than the rim's radius.
 5. **More than eight slices**: an A to Z reel in the pie's place, drawn and driven by tick-tock-controls (rule 2.21, menu format version 2); a host without tick-tock-controls still shows a plain list.
-6. **Parent nodes in a chain keep their drawn targets** (case study's guess); a stroke that merely ends over a parent node chooses in the newest pie instead (interpretation, found by the stroke tests). Since 2026-12-01 every child pie in a node chain also has a Back slice in the back direction (decided), and a stroke that ends over the parent node lands on it, so it goes back. Fans, child rings and lists have none (interpretation: the decision names child pies).
+6. **Parent nodes in a chain keep their drawn targets** (case study's guess); a stroke that merely ends over a parent node chooses in the newest pie instead (interpretation, found by the stroke tests). The Back slice (decided 2026-12-01) is off for now, removed by the maintainer the same day; a child slice pointing back at the parent node is offset instead (`offsetFromBack()`, `docs/decisions.md`).
 7. **A deliberate click on the home pie's own hub** at the top level does nothing; inside its submenus it returns to the top (interpretation of rule 1.4).
 8. **Zoom limits** 0.5 to 3.0 (open point "remembered zoom and its limits"; remembering each pie's own zoom is decided (`docs/decisions.md`), the limits are kept and still placeholders). What a grown pie does at a screen edge is open too. "Per device" is read as per machine (the user's config folder).
 9. **Who owns Meta in a full Tick-Tock session.** plasmashell registers Meta for its launcher; the first test's KWin script also registers Meta. In the nested test no plasmashell runs. Settled with the home pie (M3) and the session (tick-tock-shell).
@@ -172,6 +179,6 @@ Questions the design documents do not answer; each has a marked placeholder in c
 
 - The menu model is now a shared interface (version 1). Components that build menus: read `docs/menu-model.md`. Proposed changes come here as pull requests, reviewed by tick-tock-shell.
 - **Live descriptions (for The Timepiece's status pie):** `PieController.setDescription(path, text)` (merged, #18), shaped like `setChecked`. It works on any item, and an empty path means the root, the hub's line at rest. The open pie's hub and slice maps show the new text at once, so the status pie can show "56%" while it is open.
-- **Live dimming (for the Table):** `PieController.setEnabled(path, enabled)` (in review, branch `set-enabled`), shaped like `setChecked`, so an open pie can dim or undim a slice (Resize dims while Lock in place is on). A dimmed slice loses its aim and cannot be aimed, chosen or stepped to. A level already open from it stays open. False for an unknown path or the root.
+- **Live dimming (for the Table):** `PieController.setEnabled(path, enabled)` (merged, #22), shaped like `setChecked`, so an open pie can dim or undim a slice (Resize dims while Lock in place is on). A dimmed slice loses its aim and cannot be aimed, chosen or stepped to. A level already open from it stays open. False for an unknown path or the root.
 - **Motion for a change of form (for tick-tock-themes and the looks spec):** decided 2026-12-01 that the change between full pie, edge fan and corner fan is animated. The looks spec has no entry for it; `PlaceholderLook` borrows `effects.zoomStep` (240 ms, ease-out) and swings each slice the short way round (`docs/looks.md`). A themes entry (for example `effects.formChange`) is proposed to the looks spec through the integration session.
 - **Busy items (for The Timepiece's Wi-Fi list, decision 46):** `busy: true` on a menu item (format version 2, additive; branch `busy-items`, in review). A spinner instead of the icon, dimmed and not choosable; a placeholder such as "Searching…" needs no action (`docs/menu-model.md`, `docs/looks.md`).

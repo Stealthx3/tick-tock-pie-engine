@@ -267,6 +267,29 @@ void addBackSlice(PieGeometry &g, double backAngle)
     g.back.to = g.back.center + width / 2;
 }
 
+void offsetFromBack(PieGeometry &g, double backAngle)
+{
+    const std::size_t n = g.slices.size();
+    if (g.form != PieForm::Full || g.hollow || n < 2 || !std::isfinite(backAngle)) {
+        return;
+    }
+    const double width = 360.0 / double(n);
+    for (std::size_t k = 0; k < n; ++k) {
+        SliceGeometry &s = g.slices[k];
+        const double off = std::remainder(backAngle - s.center, 360.0);
+        if (std::fabs(off) >= width / 4) {
+            continue;
+        }
+        // It now starts at the back direction; its neighbour takes the rest.
+        const double newFrom = s.center + off;
+        SliceGeometry &before = g.slices[(k + n - 1) % n];
+        before.to += newFrom - s.from;
+        s.from = newFrom;
+        s.center = norm((s.from + s.to) / 2);
+        return;
+    }
+}
+
 Point platePosition(const PieGeometry &g, double gap)
 {
     return pointAt(g.center, norm(g.spanStart + g.span / 2), g.radius + gap);
