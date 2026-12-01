@@ -383,6 +383,52 @@ private Q_SLOTS:
 
     // A slice's description changes while the pie is open (a live value on
     // the status pie): the hub and the slice show it at once.
+    void setEnabledDimsLive()
+    {
+        PieStateMachine pie;
+        Recorder rec;
+        int changes = 0;
+        Callbacks cb = rec.callbacks();
+        cb.changed = [&] {
+            ++changes;
+        };
+        pie.setCallbacks(cb);
+        pie.summon(testmenus::deep(4, 2), {960, 540}, screen, Mode::NodeChain, false);
+        pie.step(1);
+        pie.step(1); // aim slice 1
+        QCOMPARE(pie.aimed().value_or(99), 1u);
+        changes = 0;
+        QVERIFY(pie.setEnabled({"1"}, false));
+        QCOMPARE(changes, 1);
+        QVERIFY(!pie.aimed()); // it lost its aim
+        QVERIFY(!pie.levels().back().geometry.slices[1].enabled);
+        QVERIFY(pie.setEnabled({"1"}, false)); // no change
+        QCOMPARE(changes, 1);
+        // Pointing at it, stepping past it and its shortcut do nothing to it.
+        const PieGeometry g = pie.levels().back().geometry;
+        const Point onIt = pointAt(g.center, g.slices[1].center, (g.hubRadius + g.radius) / 2);
+        pie.pointerMoved(onIt);
+        QVERIFY(!pie.aimed());
+        pie.pointerPressed(onIt);
+        pie.pointerReleased(onIt);
+        QCOMPARE(pie.levels().size(), 1u);
+        pie.step(1); // from no aim: slice 0
+        pie.step(1); // skips 1
+        QCOMPARE(pie.aimed().value_or(99), 2u);
+        // Undimmed: aimable and choosable again.
+        QVERIFY(pie.setEnabled({"1"}, true));
+        QVERIFY(pie.levels().back().geometry.slices[1].enabled);
+        pie.pointerMoved(onIt);
+        QCOMPARE(pie.aimed().value_or(99), 1u);
+        // Nested items; unknown paths and the root change nothing.
+        QVERIFY(pie.setEnabled({"0", "0.3"}, false));
+        QVERIFY(!pie.levels().front().item->items[0].items[3].enabled);
+        QVERIFY(!pie.setEnabled({}, false));
+        QVERIFY(!pie.setEnabled({"nothing"}, false));
+        QVERIFY(!pie.setEnabled({"0", "nothing"}, false));
+        QVERIFY(rec.activated.empty());
+    }
+
     void setDescriptionUpdatesLive()
     {
         PieStateMachine pie;

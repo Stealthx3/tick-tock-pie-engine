@@ -417,6 +417,15 @@ bool PieController::setDescription(const QStringList &path, const QString &descr
     return m_engine.setDescription(p, description.toStdString());
 }
 
+bool PieController::setEnabled(const QStringList &path, bool enabled)
+{
+    std::vector<std::string> p;
+    for (const QString &s : path) {
+        p.push_back(s.toStdString());
+    }
+    return m_engine.setEnabled(p, enabled);
+}
+
 QVariantList PieController::levels() const
 {
     QVariantList out;

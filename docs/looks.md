@@ -28,7 +28,7 @@ PieView {
 
 ## What a look may read
 
-Everything on `PieController` that is a property or a notification. It may not call `summon*` (including `summonFanJson` and `summonAnchored`), `pointer*`, `step`, `select`, `back`, `goHome`, `quickSelect`, `zoomBy`, `dismiss`, `setChecked` or `setDescription`, and it may not set `rememberZoom` or `zoomKey`, or call `RememberedZoom`'s setters or resets. It may read `RememberedZoom` (docs/zoom.md).
+Everything on `PieController` that is a property or a notification. It may not call `summon*` (including `summonFanJson` and `summonAnchored`), `pointer*`, `step`, `select`, `back`, `goHome`, `quickSelect`, `zoomBy`, `dismiss`, `setChecked`, `setDescription` or `setEnabled`, and it may not set `rememberZoom` or `zoomKey`, or call `RememberedZoom`'s setters or resets. It may read `RememberedZoom` (docs/zoom.md).
 
 | Read | What it is |
 |---|---|
