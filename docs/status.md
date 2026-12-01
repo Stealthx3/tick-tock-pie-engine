@@ -151,7 +151,7 @@ Branch `list-form`. A summon can show the whole menu as a themed list (Shift hel
 
 Questions the design documents do not answer; each has a marked placeholder in code (`PLACEHOLDER` or `GUESS` comments).
 
-1. **Sizes** (`Metrics` in `geometry.h`): hub radius 48, rim 150, ring width 102, parent node 16, list rows 32 by 260 logical pixels. No document sets them.
+1. **Sizes** (`Metrics` in `geometry.h`): rim 150 and hub 0.36 of the rim, 54 (both decided 2026-12-01, `docs/decisions.md`); ring width 102, parent node 16, list rows 32 by 260 logical pixels are still placeholders.
 2. **Node chain commit distance**: rim + 60 px (the motion studies' guess). The case study recommends millimetres scaled by zoom and re-reading the whole stroke on release; both proposals are not decided, and neither is built.
 3. **When a stroke opens a submenu**: only while a button or finger is held (a stroke); a pie opened by Meta and only hovered never opens submenus by crossing (interpretation of rule 1.9 and Kando's marking mode). Choosing a submenu slice by click opens it at the click.
 4. **Edge fan order**: the first slice starts the clockwise sweep of the half circle (rule 1.6 says only that order is kept). **Corner**: a quarter fan into the screen (decision log "Edges" is open; rule 4.2's clock fan is the precedent). **"Too close to the edge"**: closer than the rim's radius.

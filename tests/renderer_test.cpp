@@ -184,7 +184,7 @@ private Q_SLOTS:
         // Timepiece checks before it summons (fit or flip).
         const QVariantMap metrics = pie->property("metrics").toMap();
         QCOMPARE(metrics.value(QStringLiteral("radius")).toDouble(), 150.0);
-        QCOMPARE(metrics.value(QStringLiteral("hubRadius")).toDouble(), 48.0);
+        QCOMPARE(metrics.value(QStringLiteral("hubRadius")).toDouble(), 54.0); // 0.36 of the rim (decided 2026-12-01)
         QCOMPARE(metrics.value(QStringLiteral("maxZoom")).toDouble(), 3.0);
         QCOMPARE(metrics.size(), 12);
         QCOMPARE(level.value(QStringLiteral("radius")).toDouble(), metrics.value(QStringLiteral("radius")).toDouble() * pie->property("zoom").toDouble());
