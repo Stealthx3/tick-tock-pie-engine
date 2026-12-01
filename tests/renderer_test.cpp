@@ -16,24 +16,6 @@
 
 #include <cmath>
 
-namespace
-{
-// The first item in the visual tree under `item` that `match` accepts (a
-// look's items are visual children, not QObject children).
-QQuickItem *findItem(QQuickItem *item, const std::function<bool(QQuickItem *)> &match)
-{
-    if (match(item)) {
-        return item;
-    }
-    for (QQuickItem *child : item->childItems()) {
-        if (QQuickItem *found = findItem(child, match)) {
-            return found;
-        }
-    }
-    return nullptr;
-}
-} // namespace
-
 class RendererTest : public QObject
 {
     Q_OBJECT
@@ -199,8 +181,20 @@ private Q_SLOTS:
         QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 0); // Full: 160 px from the bottom
         auto *window = qobject_cast<QQuickWindow *>(root.data());
         QVERIFY(QTest::qWaitForWindowExposed(window));
+        // The look's items are visual children, not QObject children.
+        std::function<QQuickItem *(QQuickItem *)> findSlice0 = [&](QQuickItem *item) -> QQuickItem * {
+            if (item->objectName() == QLatin1String("slice0")) {
+                return item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                if (QQuickItem *found = findSlice0(child)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
         QQuickItem *slice = nullptr;
-        QTRY_VERIFY((slice = findItem(window->contentItem(), [](QQuickItem *i) { return i->objectName() == QLatin1String("slice0"); })));
+        QTRY_VERIFY((slice = findSlice0(window->contentItem())));
         const qreal before = slice->property("shownCenter").toReal();
 
         QMetaObject::invokeMethod(pie, "zoomBy", Q_ARG(int, 1)); // 168 px: past the bottom edge
