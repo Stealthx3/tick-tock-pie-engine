@@ -506,6 +506,11 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
         } else {
             next.openedAt = pointAt(parent.center, parent.slices[slice].center, parent.radius + m_metrics.commitDistance * m_zoom);
         }
+    } else if (parent.form == PieForm::List) {
+        // Child rings reach no further than the third level; below it a list
+        // opens beside its row, as in a node chain, not on its parent's
+        // corner where it would cover the parent whole.
+        next.openedAt = {parent.center.x + parent.width, parent.center.y + parent.rowHeight * double(slice)};
     } else {
         next.openedAt = parent.center;
     }
