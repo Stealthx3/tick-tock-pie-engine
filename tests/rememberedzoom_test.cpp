@@ -238,6 +238,37 @@ private Q_SLOTS:
         QVERIFY(!file.group(u"Animation"_s).hasKey("AllEffects"));
     }
 
+    // Two quick writes from another process to different groups, each with
+    // KConfig::Notify, with no summon to reread: both arrive through
+    // KConfigWatcher (a flake seen in tick-tock-controls; context pies saw the
+    // second write missed about one run in three).
+    void quickWritesToTwoGroupsBothArrive()
+    {
+        if (!QDBusConnection::sessionBus().isConnected()) {
+            QSKIP("no session bus: run under dbus-run-session");
+        }
+        QObject *speed = m_root->property("speed").value<QObject *>();
+        const auto write = [](const QString &group, const QString &key, const QString &value) {
+            KConfig other(configName, KConfig::SimpleConfig);
+            if (value.isEmpty()) {
+                other.group(group).deleteEntry(key, KConfig::Notify);
+            } else {
+                other.group(group).writeEntry(key, value, KConfig::Notify);
+            }
+            other.sync();
+        };
+        for (int round = 0; round < 20; ++round) {
+            const bool odd = round % 2;
+            write(u"Animation"_s, u"AllEffects"_s, odd ? u"slow"_s : u"fast"_s);
+            write(u"Pie"_s, u"ZoomSpeed"_s, odd ? u"off"_s : u"slower"_s);
+            QTRY_COMPARE_WITH_TIMEOUT(speed->property("allEffects").toReal(), odd ? 1.5 : 0.75, 3000);
+            QTRY_COMPARE_WITH_TIMEOUT(speed->property("zoom").toReal(), odd ? 0.0 : 2.0, 3000);
+        }
+        write(u"Animation"_s, u"AllEffects"_s, QString());
+        write(u"Pie"_s, u"ZoomSpeed"_s, QString());
+        QTRY_COMPARE(speed->property("zoom").toReal(), 1.0);
+    }
+
     void nothingStored()
     {
         QCOMPARE(zoomFor(u"home"_s), 1.0);
