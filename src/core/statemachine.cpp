@@ -633,6 +633,25 @@ bool PieStateMachine::setChecked(const std::vector<std::string> &path, bool chec
     return true;
 }
 
+bool PieStateMachine::setDescription(const std::vector<std::string> &path, const std::string &description)
+{
+    MenuItem *item = &m_menu.root;
+    for (const std::string &id : path) {
+        auto it = std::find_if(item->items.begin(), item->items.end(), [&](const MenuItem &c) {
+            return c.id == id;
+        });
+        if (it == item->items.end()) {
+            return false;
+        }
+        item = &*it;
+    }
+    if (item->description != description) {
+        item->description = description;
+        notify();
+    }
+    return true;
+}
+
 std::size_t PieStateMachine::checkedCount() const
 {
     if (m_levels.empty()) {

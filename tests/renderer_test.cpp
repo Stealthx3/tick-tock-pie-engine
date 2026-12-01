@@ -67,6 +67,16 @@ private Q_SLOTS:
             QVERIFY(window->grabWindow().save(QString::fromLocal8Bit(out)));
         }
 
+        // A live description (setDescription, shaped like setChecked): the
+        // hub and the slice map show it at once.
+        bool described = false;
+        QVERIFY(QMetaObject::invokeMethod(pie, "setDescription", Q_RETURN_ARG(bool, described),
+                                          Q_ARG(QStringList, QStringList{QStringLiteral("window:41aa")}), Q_ARG(QString, QStringLiteral("2 tabs"))));
+        QVERIFY(described);
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("2 tabs"));
+        const QVariantMap slice1 = pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList().value(1).toMap();
+        QCOMPARE(slice1.value(QStringLiteral("description")).toString(), QStringLiteral("2 tabs"));
+
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
         QMetaObject::invokeMethod(pie, "pointerPressed", Q_ARG(qreal, 640 + 300), Q_ARG(qreal, 400 + 170));
         QMetaObject::invokeMethod(pie, "pointerReleased", Q_ARG(qreal, 640 + 300), Q_ARG(qreal, 400 + 170));

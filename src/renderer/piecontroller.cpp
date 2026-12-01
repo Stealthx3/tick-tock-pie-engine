@@ -371,6 +371,15 @@ bool PieController::setChecked(const QStringList &path, bool checked)
     return m_engine.setChecked(p, checked);
 }
 
+bool PieController::setDescription(const QStringList &path, const QString &description)
+{
+    std::vector<std::string> p;
+    for (const QString &s : path) {
+        p.push_back(s.toStdString());
+    }
+    return m_engine.setDescription(p, description.toStdString());
+}
+
 QVariantList PieController::levels() const
 {
     QVariantList out;
