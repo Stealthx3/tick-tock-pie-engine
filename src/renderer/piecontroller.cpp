@@ -5,9 +5,8 @@
 #include "contextmenuguard.h"
 #include "rememberedzoom.h"
 
-#include <menuformat.h>
-
 #include <KLocalizedString>
+#include <menuformat.h>
 
 using namespace ticktock::pieengine;
 
