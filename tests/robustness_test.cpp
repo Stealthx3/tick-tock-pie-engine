@@ -226,9 +226,11 @@ private Q_SLOTS:
             }
             QCOMPARE(activated, 0);
             QVERIFY(pie.isOpen());
-            // Far away but real: aims by angle, as any point to the screen edge.
+            // Far away but real: aims by angle, as any point to the screen
+            // edge; on a submenu slice in a node chain, hovering that far
+            // opens it (decided 2026-12-01).
             pie.pointerMoved({960, 1e12});
-            QVERIFY(pie.aimed().has_value());
+            QVERIFY(pie.aimed().has_value() || pie.levels().size() > 1);
             QVERIFY2(consistent(pie, &why), qPrintable(why));
         }
     }
