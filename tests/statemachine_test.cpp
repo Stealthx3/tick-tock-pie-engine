@@ -375,6 +375,53 @@ private Q_SLOTS:
         QVERIFY(stray.isOpen());
     }
 
+    // A summon by a held press (the maintainer, 2026-12-01): the summoning
+    // button is the held activate. (a) Released over a slice, it chooses.
+    // (b) Released over the hub without ever aiming at a slice, the pie stays
+    // open and switches to activate-to-select: only a click or Enter chooses.
+    void heldSummonReleaseCases()
+    {
+        const Point c{960, 540};
+        {
+            Recorder rec;
+            PieStateMachine pie({}, rec.callbacks());
+            pie.summon(testmenus::flat(8), c, screen, Mode::NodeChain, false, true);
+            const PieGeometry g = pie.levels().front().geometry;
+            const Point on = pointAt(c, g.slices[3].center, g.radius + 300); // far out still counts (rule 1.12)
+            pie.pointerMoved(on);
+            QVERIFY(rec.activated.empty());
+            pie.pointerReleased(on);
+            QCOMPARE(rec.activated.size(), 1u);
+            QCOMPARE(joined(rec.activated.front()), std::string("3"));
+        }
+        {
+            Recorder rec;
+            PieStateMachine pie({}, rec.callbacks());
+            pie.summon(testmenus::flat(8), c, screen, Mode::NodeChain, false, true);
+            pie.pointerMoved({c.x + 5, c.y - 5}); // within the hub
+            pie.pointerReleased({c.x + 5, c.y - 5});
+            QVERIFY(pie.isOpen());
+            QVERIFY(!pie.held());
+            QVERIFY(rec.activated.empty());
+            QVERIFY(rec.closed.empty());
+            QCOMPARE(rec.homeRequests, 0);
+            // Activate-to-select now: moving anywhere chooses nothing, a stray
+            // release chooses nothing, a click does.
+            const PieGeometry g = pie.levels().front().geometry;
+            for (double r : {g.radius - 10, g.radius + 500, 3000.0}) {
+                pie.pointerMoved(pointAt(c, g.slices[5].center, r));
+            }
+            pie.pointerReleased(pointAt(c, g.slices[5].center, g.radius - 10));
+            QVERIFY(rec.activated.empty());
+            QVERIFY(pie.isOpen());
+            const Point on = pointAt(c, g.slices[5].center, g.radius - 10);
+            pie.pointerPressed(on);
+            pie.pointerReleased(on);
+            QCOMPARE(rec.activated.size(), 1u);
+            QCOMPARE(joined(rec.activated.front()), std::string("5"));
+        }
+    }
+
     // The rule's own test: the pointer goes all over the screen and past it,
     // past every rim and commit distance, with no activate input. Nothing is
     // selected, run, flipped, opened or closed; a held summon chooses only on
