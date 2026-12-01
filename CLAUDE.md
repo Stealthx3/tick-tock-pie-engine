@@ -34,7 +34,7 @@ Set at milestone M0 by the integration session (`tick-tock-shell`, plan sections
 - `src/renderer`: the QML module `org.ticktock.pieengine` on Qt Quick: `PieController` (the engine for QML; takes intents, exposes the laid-out levels) and `PieView.qml` (a PLACEHOLDER look; the default look belongs to tick-tock-themes). It links the core.
 - No host layer yet: this component needs none at M0.
 
-Requirements: CMake 3.24, ECM and KDE Frameworks 6.13 (KConfig, in the renderer), Qt 6.8 (Core, Qml, Quick, Test; Qt Quick Shapes at run time).
+Requirements: CMake 3.24, ECM and KDE Frameworks 6.13 (KConfig and KI18n, in the renderer), Qt 6.8 (Core, Qml, Quick, Test; Qt Quick Shapes at run time).
 
 Tests: `tick-tock-pie-engine.core.*` (format, geometry, state machine tables: the README's done-when checks) and `tick-tock-pie-engine.renderer.pieview` (offscreen; `TICKTOCK_RENDERER_SNAPSHOT=<file.png>` saves what it drew).
 

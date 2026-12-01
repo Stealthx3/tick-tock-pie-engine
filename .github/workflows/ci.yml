@@ -21,7 +21,7 @@ jobs:
     container: archlinux:latest
     steps:
       - name: Install toolchain, Qt, ECM and KConfig only
-        run: pacman -Syu --noconfirm --needed base-devel git cmake ninja extra-cmake-modules qt6-base qt6-declarative kconfig
+        run: pacman -Syu --noconfirm --needed base-devel git cmake ninja extra-cmake-modules qt6-base qt6-declarative kconfig ki18n
       - name: Check that no Plasma package is installed
         run: |
           for p in kwin plasma-workspace libplasma plasma-desktop layer-shell-qt; do

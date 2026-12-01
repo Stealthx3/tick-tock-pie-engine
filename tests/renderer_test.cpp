@@ -390,6 +390,36 @@ private Q_SLOTS:
         }
     }
 
+    // Decision 10 (2026-12-01): a pie of switches counts what is on at the
+    // hub, "N on", kept and translated (KI18n; English with no catalog).
+    void hubCountsWhatIsOn()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                function summon(json) { return controller.summonJson(json, 640, 400, PieController.NodeChain, false, false) }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        const QString json = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "q", "label": "Quick settings", "items": [
+            {"id": "wifi", "label": "Wi-Fi", "control": {"type": "flip"}, "checked": true},
+            {"id": "bt", "label": "Bluetooth", "control": {"type": "flip"}, "checked": true},
+            {"id": "dnd", "label": "Do not disturb", "control": {"type": "flip"}}]}})");
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json)));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("2 on"));
+        bool set = false;
+        QMetaObject::invokeMethod(pie, "setChecked", Q_RETURN_ARG(bool, set), Q_ARG(QStringList, QStringList{QStringLiteral("bt")}), Q_ARG(bool, false));
+        QVERIFY(set);
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("1 on"));
+    }
+
     // The geometry and look split (docs/looks.md): PieView draws with the look
     // it is given, hands it the controller and the speed, and falls back to
     // PlaceholderLook; the look only reads, and the pointer is readable.
