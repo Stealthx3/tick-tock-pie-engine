@@ -9,6 +9,25 @@
 namespace ticktock::pieengine
 {
 
+namespace
+{
+bool finite(Point p)
+{
+    return std::isfinite(p.x) && std::isfinite(p.y);
+}
+double finiteOr(double v, double fallback)
+{
+    return std::isfinite(v) ? v : fallback;
+}
+/// A screen a host passed with no size or with values that are not numbers
+/// (a screen going away, a compositor bug) becomes an empty rect at its
+/// origin: the pie still lays out, around the summon point.
+Rect sane(const Rect &r)
+{
+    return {finiteOr(r.x, 0), finiteOr(r.y, 0), std::max(0.0, finiteOr(r.width, 0)), std::max(0.0, finiteOr(r.height, 0))};
+}
+} // namespace
+
 PieStateMachine::PieStateMachine(Metrics metrics, Callbacks callbacks)
     : m_metrics(metrics)
     , m_cb(std::move(callbacks))
@@ -23,11 +42,22 @@ void PieStateMachine::setCallbacks(Callbacks callbacks)
 void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mode mode, bool isHome, bool buttonHeld, double zoom, std::optional<Anchor> anchor)
 {
     m_menu = menu;
-    m_screen = screen;
+    // Robustness (tests/robustness_test.cpp): input that is not a number
+    // never reaches the layout. A summon point that is not one opens the pie
+    // in the middle of the screen; a zoom that is not one is 1.
+    m_screen = sane(screen);
+    if (!finite(at)) {
+        at = {m_screen.x + m_screen.width / 2, m_screen.y + m_screen.height / 2};
+    }
+    if (anchor) {
+        anchor->spanStart = finiteOr(anchor->spanStart, 0);
+        anchor->deadRadius = finiteOr(anchor->deadRadius, -1);
+        anchor->target = sane(anchor->target);
+    }
     m_anchor = anchor;
     m_mode = mode;
     m_isHome = isHome;
-    m_zoom = std::clamp(zoom, m_metrics.minZoom, m_metrics.maxZoom);
+    m_zoom = std::clamp(finiteOr(zoom, 1.0), m_metrics.minZoom, m_metrics.maxZoom);
     m_levels.clear();
     Level root;
     root.item = &m_menu.root;
@@ -150,7 +180,9 @@ void PieStateMachine::aim(std::optional<std::size_t> slice)
 
 void PieStateMachine::pointerMoved(Point p)
 {
-    if (!m_open || controlActive()) {
+    // A position that is not a number says nothing about where the pointer
+    // is: ignore it (it would aim at an undefined slice).
+    if (!m_open || controlActive() || !finite(p)) {
         return;
     }
     const Target t = targetAt(p);
@@ -172,7 +204,7 @@ void PieStateMachine::pointerMoved(Point p)
 
 void PieStateMachine::pointerPressed(Point p)
 {
-    if (!m_open || controlActive()) {
+    if (!m_open || controlActive() || !finite(p)) {
         return;
     }
     m_pressed = true;
@@ -194,6 +226,12 @@ void PieStateMachine::pointerReleased(Point p)
     m_pressed = false;
     if (wasPressed) {
         notify(); // held() changed
+    }
+    if (!finite(p)) {
+        // The press ends (no stuck button), but nothing is chosen where the
+        // pointer cannot be known.
+        m_summonPress = false;
+        return;
     }
     Target t = targetAt(p);
     if (t.kind == Target::Kind::ParentNode) {

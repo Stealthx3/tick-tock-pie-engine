@@ -306,6 +306,11 @@ QPointF PieController::pointer() const
 }
 void PieController::notePointer(qreal x, qreal y)
 {
+    // A position that is not a number never reaches a look's aim hand (the
+    // engine ignores it too).
+    if (!qIsFinite(x) || !qIsFinite(y)) {
+        return;
+    }
     const QPointF p(x - m_screen.x(), y - m_screen.y());
     if (p != m_pointer) {
         m_pointer = p;

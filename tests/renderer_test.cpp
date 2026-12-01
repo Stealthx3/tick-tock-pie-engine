@@ -247,6 +247,10 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 740 + 300), Q_ARG(qreal, 450 + 170));
         QCOMPARE(custom->property("pointer").toPointF(), QPointF(940, 570));
         QCOMPARE(pie->property("aimedIndex").toInt(), 1);
+        // A position that is not a number moves neither the aim nor the hand.
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, qQNaN()), Q_ARG(qreal, 450));
+        QCOMPARE(custom->property("pointer").toPointF(), QPointF(940, 570));
+        QCOMPARE(pie->property("aimedIndex").toInt(), 1);
 
         // Clearing the look brings the placeholder back.
         view->setProperty("look", QVariant::fromValue<QQmlComponent *>(nullptr));
