@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "piecontroller.h"
+#include "activepie.h"
 #include "contextmenuguard.h"
 #include "rememberedzoom.h"
 
@@ -75,6 +76,7 @@ PieController::PieController(QObject *parent)
         Q_EMIT activated(p, q(item.action.type), args);
     };
     cb.closed = [this](ticktock::pieengine::CloseReason r) {
+        ActivePie::release(this);
         Q_EMIT closed(r == ticktock::pieengine::CloseReason::Chosen ? Chosen : r == ticktock::pieengine::CloseReason::Cancelled ? Cancelled : Dismissed);
     };
     cb.toggled = [this](const std::vector<std::string> &path, const MenuItem &item, bool checked) {
@@ -87,11 +89,17 @@ PieController::PieController(QObject *parent)
     m_engine.setCallbacks(std::move(cb));
 }
 
+PieController::~PieController()
+{
+    ActivePie::release(this);
+}
+
 void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey, SummonForm form)
 {
     updateDensity();
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
     m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), std::nullopt, form);
+    ActivePie::claim(this); // one pie at a time (docs/one-pie.md)
     notePointer(at.x(), at.y());
 }
 
@@ -120,6 +128,7 @@ void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor 
     updateDensity();
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
     m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), anchor);
+    ActivePie::claim(this); // one pie at a time (docs/one-pie.md)
 }
 
 bool PieController::summonFanJson(const QString &json,

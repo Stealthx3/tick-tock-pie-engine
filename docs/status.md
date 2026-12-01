@@ -148,6 +148,10 @@ Every answer for this component is built; `docs/decisions.md` says where.
 - #27 a hollow ring shifts to fit on screen; #28 a change of form is animated; #29 the screen reader convention (`docs/accessibility.md`); #30 "N on" translated (KI18n); #31 `ticktock-pie.kcfg` (KConfigXT) declares the zoom keys.
 - Interpretations, each noted in `docs/decisions.md`: hovering keeps aiming in child rings; fans, child rings and lists get no Back slice; a ring fits at every edge, not only the top.
 
+## One pie at a time (the maintainer's Dell test, 2026-12-01; in review)
+
+Branch `one-pie-at-a-time`. The newest pie wins across the session; any other closes at once with `Dismissed`, choosing nothing, and its control or reel closes with it. Across processes: the session bus name `org.ticktock.ActivePie`, asked for with replacement allowed and released on close. Within a process: the newest controller wins. Contract and tests: `docs/one-pie.md`. The renderer now links Qt D-Bus.
+
 ## Next
 
 - Hosts pass their zoom key at summon (`docs/zoom.md`, "Keys"); the Timepiece adopts `RememberedZoom` for its clock.
