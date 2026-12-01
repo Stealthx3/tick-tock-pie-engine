@@ -316,7 +316,15 @@ void PieStateMachine::zoomBy(int notches)
     if (!m_open || notches == 0) {
         return;
     }
-    const double z = std::clamp(m_zoom * std::pow(m_metrics.zoomStep, notches), m_metrics.minZoom, m_metrics.maxZoom);
+    setZoom(m_zoom * std::pow(m_metrics.zoomStep, notches));
+}
+
+void PieStateMachine::setZoom(double zoom)
+{
+    if (!m_open || !std::isfinite(zoom)) {
+        return;
+    }
+    const double z = std::clamp(zoom, m_metrics.minZoom, m_metrics.maxZoom);
     if (z == m_zoom) {
         return;
     }

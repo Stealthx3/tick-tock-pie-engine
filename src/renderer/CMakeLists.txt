@@ -7,7 +7,8 @@ ecm_add_qml_module(TickTockPieEngineQml URI "org.ticktock.pieengine" VERSION 0.1
 target_sources(TickTockPieEngineQml PRIVATE
     moduleinfo.cpp moduleinfo.h
     piecontroller.cpp piecontroller.h
+    rememberedzoom.cpp rememberedzoom.h
 )
 ecm_target_qml_sources(TickTockPieEngineQml SOURCES PieView.qml PlaceholderLook.qml)
-target_link_libraries(TickTockPieEngineQml PRIVATE Qt6::Qml Qt6::Quick TickTock::PieEngineCore)
+target_link_libraries(TickTockPieEngineQml PRIVATE Qt6::Qml Qt6::Quick TickTock::PieEngineCore KF6::ConfigCore)
 ecm_finalize_qml_module(TickTockPieEngineQml DESTINATION ${KDE_INSTALL_QMLDIR})

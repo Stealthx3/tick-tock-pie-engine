@@ -1,0 +1,297 @@
+// SPDX-FileCopyrightText: Tick-Tock contributors
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The remembered zoom, an accessibility setting (maintainer, 2026-12-01;
+// docs/decisions.md, docs/zoom.md): each pie and The Timepiece remember their
+// own zoom per device, under a key, in ticktockrc [Pie][Zoom]. It is written
+// at once, never reset silently, settable and resettable per key, and live in
+// every process. Driven through the built QML module, as hosts use it.
+
+#include <QDBusConnection>
+#include <QFile>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTest>
+
+#include <KConfig>
+#include <KConfigGroup>
+
+using namespace Qt::StringLiterals;
+
+namespace
+{
+const QString configName = u"ticktockrc"_s;
+QString configFile()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u'/' + configName;
+}
+/// What the file holds for `key`, read fresh as another process would.
+QString stored(const QString &key)
+{
+    KConfig config(configName, KConfig::SimpleConfig);
+    return config.group(u"Pie"_s).group(u"Zoom"_s).readEntry(key, u"<none>"_s);
+}
+void writeOther(const QString &key, const QString &value)
+{
+    KConfig other(configName, KConfig::SimpleConfig);
+    other.group(u"Pie"_s).group(u"Zoom"_s).writeEntry(key, value, KConfig::Notify);
+    other.sync();
+}
+bool near(double a, double b)
+{
+    return std::abs(a - b) < 1e-9;
+}
+} // namespace
+
+class RememberedZoomTest : public QObject
+{
+    Q_OBJECT
+
+private Q_SLOTS:
+    void initTestCase()
+    {
+        // Never the maintainer's own ticktockrc.
+        QStandardPaths::setTestModeEnabled(true);
+        QFile::remove(configFile());
+
+        QFile f(QStringLiteral(EXAMPLE_MENU));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        m_menu = QString::fromUtf8(f.readAll());
+
+        m_engine.addImportPath(QStringLiteral(QML_IMPORT_DIR));
+        QQmlComponent component(&m_engine);
+        // Two pies of one host, as the home pie and a Timepiece fan.
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController a: PieController { screen: Qt.rect(0, 0, 1280, 800) }
+                property PieController b: PieController { screen: Qt.rect(0, 0, 1280, 800) }
+                property QtObject store: RememberedZoom
+                // A binding a settings page or The Timepiece's clock would use.
+                property real clock: RememberedZoom.revision, RememberedZoom.zoomFor("timepiece/clock")
+                function pie(json, key) {
+                    return a.summonJson(json, 640, 400, PieController.NodeChain, false, false, key)
+                }
+                function pieNoKey(json) {
+                    return a.summonJson(json, 640, 400, PieController.NodeChain, false)
+                }
+                function fan(json, key) {
+                    return b.summonFanJson(json, 640, 800, PieController.EdgeFan, 270, true, 40,
+                                           PieController.NodeChain, false, false, key)
+                }
+                function ring(json, key) {
+                    return a.summonRingJson(json, 600, 360, 80, 80, false, PieController.ChildRing, false, false, key)
+                }
+            }
+        )", QUrl(u"file:///rememberedzoom_test.qml"_s));
+        m_root.reset(component.create());
+        QVERIFY2(m_root, qPrintable(component.errorString()));
+        m_a = m_root->property("a").value<QObject *>();
+        m_b = m_root->property("b").value<QObject *>();
+        m_store = m_root->property("store").value<QObject *>();
+        QVERIFY(m_a && m_b && m_store);
+    }
+
+    void init()
+    {
+        QMetaObject::invokeMethod(m_a, "dismiss");
+        QMetaObject::invokeMethod(m_b, "dismiss");
+        m_a->setProperty("rememberZoom", true);
+        m_a->setProperty("zoomKey", QString());
+        QMetaObject::invokeMethod(m_store, "resetAll");
+    }
+
+    void nothingStored()
+    {
+        QCOMPARE(zoomFor(u"home"_s), 1.0);
+        QCOMPARE(m_store->property("defaultZoom").toReal(), 1.0);
+        QCOMPARE(m_store->property("minimum").toReal(), 0.5);
+        QCOMPARE(m_store->property("maximum").toReal(), 3.0);
+        QCOMPARE(m_store->property("step").toReal(), 1.12);
+        QVERIFY(m_store->property("keys").toStringList().isEmpty());
+        QVERIFY(m_a->property("rememberZoom").toBool());
+    }
+
+    // Each pie keeps its own zoom, written to the file at once.
+    void eachPieRemembersItsOwn()
+    {
+        QVERIFY(call("pie", u"home"_s));
+        QCOMPARE(m_a->property("activeZoomKey").toString(), u"home"_s);
+        QMetaObject::invokeMethod(m_a, "zoomBy", Q_ARG(int, 2));
+        const double grown = 1.12 * 1.12;
+        QVERIFY(near(zoom(m_a), grown));
+        QVERIFY(near(zoomFor(u"home"_s), grown));
+        QVERIFY(near(stored(u"home"_s).toDouble(), grown)); // at once, no delay
+        QMetaObject::invokeMethod(m_a, "dismiss");
+
+        // A Timepiece fan has its own key: still at the default.
+        QVERIFY(call("fan", u"timepiece/home"_s));
+        QCOMPARE(zoom(m_b), 1.0);
+        QMetaObject::invokeMethod(m_b, "zoomBy", Q_ARG(int, -1));
+        QVERIFY(near(zoomFor(u"timepiece/home"_s), 1 / 1.12));
+        QVERIFY(near(zoomFor(u"home"_s), grown));
+        const QVariantMap level = m_b->property("levels").toList().first().toMap();
+        QVERIFY(near(level.value(u"radius"_s).toReal(), 150 / 1.12));
+
+        // Home again, at its own size.
+        QVERIFY(call("pie", u"home"_s));
+        QVERIFY(near(zoom(m_a), grown));
+        QCOMPARE(m_store->property("keys").toStringList(), (QStringList{u"home"_s, u"timepiece/home"_s}));
+    }
+
+    // The key: a summon's own wins, then the controller's zoomKey, then the
+    // menu root's id.
+    void keyFallbacks()
+    {
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, u"windows"_s), Q_ARG(qreal, 1.5));
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, u"window"_s), Q_ARG(qreal, 2.0));
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, u"table"_s), Q_ARG(qreal, 0.75));
+
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(m_root.data(), "pieNoKey", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, m_menu)));
+        QVERIFY(ok.toBool());
+        QCOMPARE(m_a->property("activeZoomKey").toString(), u"windows"_s); // the root's id
+        QCOMPARE(zoom(m_a), 1.5);
+
+        m_a->setProperty("zoomKey", u"window"_s);
+        QVERIFY(QMetaObject::invokeMethod(m_root.data(), "pieNoKey", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, m_menu)));
+        QCOMPARE(m_a->property("activeZoomKey").toString(), u"window"_s);
+        QCOMPARE(zoom(m_a), 2.0);
+
+        QVERIFY(call("ring", u"table"_s));
+        QCOMPARE(m_a->property("activeZoomKey").toString(), u"table"_s);
+        QCOMPARE(zoom(m_a), 0.75);
+        QMetaObject::invokeMethod(m_a, "dismiss");
+        QCOMPARE(m_a->property("activeZoomKey").toString(), QString());
+    }
+
+    // The settings page: set, reset one, reset all, each written at once; an
+    // open pie follows live.
+    void settingsPageAndLiveChanges()
+    {
+        QVERIFY(call("pie", u"home"_s));
+        QSignalSpy changed(m_store, SIGNAL(zoomChanged(QString)));
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, u"home"_s), Q_ARG(qreal, 2.5));
+        QCOMPARE(zoom(m_a), 2.5); // live, the pie is open
+        QCOMPARE(stored(u"home"_s).toDouble(), 2.5);
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(changed.at(0).at(0).toString(), u"home"_s);
+
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, u"status"_s), Q_ARG(qreal, 1.25));
+        QMetaObject::invokeMethod(m_store, "reset", Q_ARG(QString, u"home"_s));
+        QCOMPARE(zoom(m_a), 1.0);
+        QCOMPARE(stored(u"home"_s), u"<none>"_s);
+        QCOMPARE(stored(u"status"_s).toDouble(), 1.25);
+        QVERIFY(!isSet(u"home"_s));
+        QVERIFY(isSet(u"status"_s));
+
+        QMetaObject::invokeMethod(m_store, "resetAll");
+        QCOMPARE(stored(u"status"_s), u"<none>"_s);
+        QVERIFY(m_store->property("keys").toStringList().isEmpty());
+        QCOMPARE(zoomFor(u"status"_s), 1.0);
+    }
+
+    // Values set by hand are never rewritten: out of range is clamped on use
+    // only, and a value that is not a number reads as the default but stays.
+    void neverResetSilently()
+    {
+        writeOther(u"status"_s, u"7"_s);
+        writeOther(u"notification"_s, u"large"_s);
+        QMetaObject::invokeMethod(m_store, "reload");
+        QCOMPARE(zoomFor(u"status"_s), 3.0);
+        QCOMPARE(zoomFor(u"notification"_s), 1.0);
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, u"home"_s), Q_ARG(qreal, 1.5));
+        QCOMPARE(stored(u"status"_s), u"7"_s);
+        QCOMPARE(stored(u"notification"_s), u"large"_s);
+        // Opening that pie and not zooming leaves it alone too.
+        QVERIFY(call("pie", u"status"_s));
+        QCOMPARE(zoom(m_a), 3.0);
+        QMetaObject::invokeMethod(m_a, "dismiss");
+        QCOMPARE(stored(u"status"_s), u"7"_s);
+        // Reset is the user's: it removes even the unreadable one.
+        QMetaObject::invokeMethod(m_store, "reset", Q_ARG(QString, u"notification"_s));
+        QCOMPARE(stored(u"notification"_s), u"<none>"_s);
+    }
+
+    void clampedAndGuarded()
+    {
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, u"home"_s), Q_ARG(qreal, 10));
+        QCOMPARE(zoomFor(u"home"_s), 3.0);
+        QMetaObject::invokeMethod(m_store, "zoomBy", Q_ARG(QString, u"home"_s), Q_ARG(int, -100));
+        QCOMPARE(zoomFor(u"home"_s), 0.5);
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, u"home"_s), Q_ARG(qreal, qQNaN()));
+        QCOMPARE(zoomFor(u"home"_s), 0.5);
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, QString()), Q_ARG(qreal, 2.0));
+        QCOMPARE(m_store->property("keys").toStringList(), QStringList{u"home"_s});
+    }
+
+    // rememberZoom off: nothing read, nothing written.
+    void rememberZoomOff()
+    {
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, u"home"_s), Q_ARG(qreal, 2.0));
+        QSignalSpy spy(m_a, SIGNAL(rememberZoomChanged()));
+        m_a->setProperty("rememberZoom", false);
+        QCOMPARE(spy.size(), 1);
+        QVERIFY(call("pie", u"home"_s));
+        QCOMPARE(zoom(m_a), 1.0);
+        QMetaObject::invokeMethod(m_a, "zoomBy", Q_ARG(int, 3));
+        QCOMPARE(zoomFor(u"home"_s), 2.0);
+        // A summon over the open pie (home and context swapping) keeps its size.
+        QVERIFY(call("pie", u"home"_s));
+        QVERIFY(near(zoom(m_a), 1.12 * 1.12 * 1.12));
+    }
+
+    // Another process (here: its own KConfig, as another host or the settings
+    // page writes it) changes a zoom; it arrives through KConfigWatcher and an
+    // open pie with that key follows live.
+    void changeFromAnotherProcess()
+    {
+        if (!QDBusConnection::sessionBus().isConnected()) {
+            QSKIP("KConfigWatcher needs a D-Bus session bus (ctest runs this under dbus-run-session where it exists)");
+        }
+        QVERIFY(call("fan", u"timepiece/status"_s));
+        writeOther(u"timepiece/status"_s, u"1.75"_s);
+        writeOther(u"timepiece/clock"_s, u"1.4"_s);
+        QTRY_COMPARE(zoom(m_b), 1.75);
+        QTRY_COMPARE(m_root->property("clock").toReal(), 1.4);
+    }
+
+private:
+    static double zoom(QObject *o)
+    {
+        return o->property("zoom").toReal();
+    }
+    double zoomFor(const QString &key)
+    {
+        qreal z = -1;
+        QMetaObject::invokeMethod(m_store, "zoomFor", Q_RETURN_ARG(qreal, z), Q_ARG(QString, key));
+        return z;
+    }
+    bool isSet(const QString &key)
+    {
+        bool set = false;
+        QMetaObject::invokeMethod(m_store, "isSet", Q_RETURN_ARG(bool, set), Q_ARG(QString, key));
+        return set;
+    }
+    bool call(const char *fn, const QString &key)
+    {
+        QVariant ok;
+        if (!QMetaObject::invokeMethod(m_root.data(), fn, Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, m_menu), Q_ARG(QVariant, key))) {
+            return false;
+        }
+        return ok.toBool();
+    }
+
+    QQmlEngine m_engine;
+    QScopedPointer<QObject> m_root;
+    QObject *m_a = nullptr;
+    QObject *m_b = nullptr;
+    QObject *m_store = nullptr;
+    QString m_menu;
+};
+
+QTEST_MAIN(RememberedZoomTest)
+#include "rememberedzoom_test.moc"
