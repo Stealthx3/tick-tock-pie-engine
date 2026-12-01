@@ -11,6 +11,7 @@ The maintainer, after the Dell test of 2026-12-01: "Only one pie should be able 
 - **A pie that is closed this way chooses nothing.** It emits `closed(Dismissed)`; no `activated` and no `toggled`.
 - **A control or reel open in its place closes with it** (rule 2.7). `controlActive` goes false, and tick-tock-controls folds its view on `closed`, as for any other close.
 - **The same pie summoned again** stays open: it is the newest already.
+- **In one process, the old pie closes first.** Its `closed(Dismissed)` comes before the new pie opens, so a host that shows its pies on one surface never has the old pie's close hide the new one. Across processes the close follows the bus and arrives later, in the other process.
 - The hub's swap to the home pie (rules 1.4 and 1.5) needs nothing extra. The home pie opening closes the pie it was asked from.
 
 ## How
