@@ -34,6 +34,18 @@ PieStateMachine::PieStateMachine(Metrics metrics, Callbacks callbacks)
 {
 }
 
+void PieStateMachine::setPixelsPerMillimetre(double pixelsPerMm)
+{
+    if (!std::isfinite(pixelsPerMm) || pixelsPerMm <= 0 || pixelsPerMm == m_metrics.pixelsPerMm) {
+        return;
+    }
+    m_metrics.pixelsPerMm = pixelsPerMm;
+    if (m_open) {
+        relayout(); // Levels placed past a rim move with the commit distance.
+        notify();
+    }
+}
+
 void PieStateMachine::setCallbacks(Callbacks callbacks)
 {
     m_cb = std::move(callbacks);
@@ -174,7 +186,7 @@ void PieStateMachine::relayout()
             // in the direction it was chosen (PLACEHOLDER).
             const PieGeometry &parent = m_levels[i - 1].geometry;
             const double angle = parent.slices.empty() ? 0 : parent.slices[m_levels[i].chosenFromParent].center;
-            at = pointAt(parent.center, angle, parent.radius + m_metrics.commitDistance * m_zoom);
+            at = pointAt(parent.center, angle, parent.radius + m_metrics.commitDistance());
         }
         m_levels[i].geometry = layoutFor(i, at);
     }
@@ -236,7 +248,7 @@ void PieStateMachine::pointerMoved(Point p)
     if (m_mode == Mode::NodeChain && m_pressed && m_aimed) {
         const PieGeometry &g = m_levels.back().geometry;
         const MenuItem &item = m_levels.back().item->items[*m_aimed];
-        if (g.form != PieForm::List && item.isSubmenu() && !opensInPlace(item, m_levels.size()) && distance(g.center, p) >= g.radius + m_metrics.commitDistance * m_zoom) {
+        if (g.form != PieForm::List && item.isSubmenu() && !opensInPlace(item, m_levels.size()) && distance(g.center, p) >= g.radius + m_metrics.commitDistance()) {
             openSubmenu(*m_aimed, p);
         }
     }
@@ -504,7 +516,7 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
         } else if (parent.form == PieForm::List) {
             next.openedAt = {parent.center.x + parent.width, parent.center.y + parent.rowHeight * double(slice)};
         } else {
-            next.openedAt = pointAt(parent.center, parent.slices[slice].center, parent.radius + m_metrics.commitDistance * m_zoom);
+            next.openedAt = pointAt(parent.center, parent.slices[slice].center, parent.radius + m_metrics.commitDistance());
         }
     } else if (parent.form == PieForm::List) {
         // Child rings reach no further than the third level; below it a list

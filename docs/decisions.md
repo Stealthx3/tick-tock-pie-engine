@@ -10,7 +10,7 @@ Decisions for this component taken by the maintainer (relayed by the integration
 The maintainer's answers for this component (numbers as in the integration session's morning list). Each is built in its own pull request; "Built as" says where.
 
 - **5. Hub size:** the hub is 0.36 of the rim, 54 at rim 150; the rim stays 150. *Built as:* `Metrics::hubRadius` (`geometry.h`).
-- **6. Node-chain commit distance:** a physical distance in millimetres, from the screen's DPI, instead of 60 px × zoom. *Built as:* pending.
+- **6. Node-chain commit distance:** a physical distance in millimetres, from the screen's DPI, instead of 60 px × zoom. *Built as:* `Metrics::commitDistanceMm`, 16 mm (a placeholder value: 60 px at 96 DPI), the same at every zoom; `PieController.pixelsPerMillimetre` from the pie's screen.
 - **7, 8, 11. Corner quarter fans, edge fans for zoomed pies (zoom 0.5 to 3.0), controls and reels staying on screen:** all three kept, and the transitions between full pie, edge fan and corner fan are animated. *Built as:* pending.
 - **9. Hover and submenus:** hovering opens submenus. The selection gesture (left click, or release in single-stroke mode) opens a submenu as a new pie: as nodes where the node form is selected for the form factor, in place where child rings are selected. *Built as:* pending.
 - **10. "N on" hub wording:** kept, and translated. *Built as:* pending.

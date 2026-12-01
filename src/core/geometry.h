@@ -45,7 +45,14 @@ struct Metrics {
     double hubRadius = 0.36 * 150; ///< 0.36 of the rim, 54 (decided 2026-12-01). The hub is the only dead zone (rule 1.12).
     double ringWidth = 102; ///< PLACEHOLDER. Depth of each further child ring.
     double nodeRadius = 16; ///< PLACEHOLDER. A parent node in a chain (artbook p. 19).
-    double commitDistance = 60; ///< GUESS (motion studies): past the rim, a stroke opens the submenu.
+    /// Past the rim, a stroke opens the submenu (node chain, rule 1.9). A
+    /// physical distance, in millimetres, the same at every zoom (decided
+    /// 2026-12-01). PLACEHOLDER value: 16 mm is the motion studies' 60 px on a
+    /// 96 DPI screen, so behaviour there stays as before.
+    double commitDistanceMm = 16;
+    /// Logical pixels per millimetre on the pie's screen. The renderer sets it
+    /// from the screen (PieController.pixelsPerMillimetre); 96 DPI by default.
+    double pixelsPerMm = 96.0 / 25.4;
     double listRowHeight = 32; ///< PLACEHOLDER. Rows of a list (below the third level, rule 2.23).
     double listWidth = 260; ///< PLACEHOLDER.
     double zoomStep = 1.12; ///< One notch (approved 2026-11-30: looks spec, effects.zoomStep).
@@ -56,6 +63,12 @@ struct Metrics {
     double homeDotRadius = 12; ///< PLACEHOLDER. The dot in a hollow ring's middle that leads home (rule 2.32).
     std::size_t maxSlices = 8; ///< Rule 2.21: more than eight become a reel.
     std::size_t maxPieDepth = 3; ///< Rule 2.23: below the third level, a list.
+
+    /// The commit distance in logical pixels on this screen.
+    double commitDistance() const
+    {
+        return commitDistanceMm * pixelsPerMm;
+    }
 };
 
 enum class PieForm {

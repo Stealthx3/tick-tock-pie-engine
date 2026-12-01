@@ -187,6 +187,14 @@ private Q_SLOTS:
         QCOMPARE(metrics.value(QStringLiteral("hubRadius")).toDouble(), 54.0); // 0.36 of the rim (decided 2026-12-01)
         QCOMPARE(metrics.value(QStringLiteral("maxZoom")).toDouble(), 3.0);
         QCOMPARE(metrics.size(), 12);
+        QCOMPARE(metrics.value(QStringLiteral("commitDistanceMm")).toDouble(), 16.0);
+        // The density is read from the screen unless the host sets it.
+        QVERIFY(pie->property("pixelsPerMillimetre").toDouble() > 0);
+        pie->setProperty("pixelsPerMillimetre", 8.0);
+        QCOMPARE(pie->property("pixelsPerMillimetre").toDouble(), 8.0);
+        pie->setProperty("pixelsPerMillimetre", 0.0); // back to the screen's
+        QVERIFY(pie->property("pixelsPerMillimetre").toDouble() > 0);
+        QVERIFY(pie->property("pixelsPerMillimetre").toDouble() != 8.0);
         QCOMPARE(level.value(QStringLiteral("radius")).toDouble(), metrics.value(QStringLiteral("radius")).toDouble() * pie->property("zoom").toDouble());
 
         // Aim straight up: the middle slice of three.
