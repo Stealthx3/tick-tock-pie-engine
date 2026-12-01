@@ -44,10 +44,11 @@ find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core)
 add_subdirectory(src/core)
 
 # Renderer layer: a QML module on Qt 6 and KDE Frameworks (KConfig keeps the
-# remembered zoom, src/renderer/rememberedzoom.h).
+# remembered zoom, src/renderer/rememberedzoom.h; KI18n translates the few
+# words the engine itself shows, such as the hub's "N on").
 if(TICKTOCK_BUILD_RENDERER)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core Qml Quick)
-    find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config)
+    find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config I18n)
     add_subdirectory(src/renderer)
 endif()
 

@@ -7,6 +7,8 @@
 
 #include <menuformat.h>
 
+#include <KLocalizedString>
+
 using namespace ticktock::pieengine;
 
 namespace
@@ -310,10 +312,11 @@ QString PieController::hubLabel() const
 }
 QString PieController::hubDescription() const
 {
-    // The hub of a pie of flip slices counts what is on (artbook p. 42).
-    // PLACEHOLDER wording, English only until translations exist.
+    // The hub of a pie of flip slices counts what is on (artbook p. 42). The
+    // wording "N on" is kept and translated (decided 2026-12-01).
     if (!m_engine.aimedItem() && m_engine.hasFlipSlices() && !m_engine.controlActive()) {
-        return QStringLiteral("%1 on").arg(m_engine.checkedCount());
+        const int on = int(m_engine.checkedCount());
+        return i18ncp("@info the hub's line in a pie of switches: how many of them are on", "%1 on", "%1 on", on);
     }
     return q(m_engine.hubDescription());
 }

@@ -11,5 +11,7 @@ target_sources(TickTockPieEngineQml PRIVATE
     rememberedzoom.cpp rememberedzoom.h
 )
 ecm_target_qml_sources(TickTockPieEngineQml SOURCES PieView.qml PlaceholderLook.qml)
-target_link_libraries(TickTockPieEngineQml PRIVATE Qt6::Qml Qt6::Quick TickTock::PieEngineCore KF6::ConfigCore)
+target_link_libraries(TickTockPieEngineQml PRIVATE Qt6::Qml Qt6::Quick TickTock::PieEngineCore KF6::ConfigCore KF6::I18n)
+# Its strings are in this domain (Messages.sh extracts them).
+target_compile_definitions(TickTockPieEngineQml PRIVATE TRANSLATION_DOMAIN="tick-tock-pie-engine")
 ecm_finalize_qml_module(TickTockPieEngineQml DESTINATION ${KDE_INSTALL_QMLDIR})
