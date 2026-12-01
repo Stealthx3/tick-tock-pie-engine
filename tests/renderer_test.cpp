@@ -78,6 +78,15 @@ private Q_SLOTS:
         const QVariantMap slice1 = pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList().value(1).toMap();
         QCOMPARE(slice1.value(QStringLiteral("description")).toString(), QStringLiteral("2 tabs"));
 
+        // Live dimming (setEnabled, for the Table): the slice map shows it at once.
+        bool dimmed = false;
+        QVERIFY(QMetaObject::invokeMethod(pie, "setEnabled", Q_RETURN_ARG(bool, dimmed),
+                                          Q_ARG(QStringList, QStringList{QStringLiteral("window:41aa")}), Q_ARG(bool, false)));
+        QVERIFY(dimmed);
+        QVERIFY(!pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList().value(1).toMap().value(QStringLiteral("enabled")).toBool());
+        QMetaObject::invokeMethod(pie, "setEnabled", Q_RETURN_ARG(bool, dimmed), Q_ARG(QStringList, QStringList{QStringLiteral("window:41aa")}), Q_ARG(bool, true));
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640 + 300), Q_ARG(qreal, 400 + 170));
+
         QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
         QMetaObject::invokeMethod(pie, "pointerPressed", Q_ARG(qreal, 640 + 300), Q_ARG(qreal, 400 + 170));
         QMetaObject::invokeMethod(pie, "pointerReleased", Q_ARG(qreal, 640 + 300), Q_ARG(qreal, 400 + 170));

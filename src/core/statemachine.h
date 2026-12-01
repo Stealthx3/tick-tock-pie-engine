@@ -141,6 +141,12 @@ public:
     /// root (the hub's line at rest). The open pie shows it at once. False
     /// when no item has that path.
     bool setDescription(const std::vector<std::string> &path, const std::string &description);
+    /// A slice was dimmed or undimmed elsewhere (the Table's Resize dims while
+    /// Lock in place is on); `path` as in activated(). The open pie redraws at
+    /// once: a dimmed slice loses its aim, takes no aim and cannot be chosen,
+    /// stepping skips it. A level already open from it stays open. False for
+    /// an unknown path or the root (it is no slice).
+    bool setEnabled(const std::vector<std::string> &path, bool enabled);
     /// Flip slices of the newest level that are on (the hub counts them, p. 42).
     std::size_t checkedCount() const;
     bool hasFlipSlices() const;
@@ -213,6 +219,8 @@ private:
     void close(CloseReason reason);
     void relayout();
     PieGeometry layoutFor(std::size_t levelIndex, Point at) const;
+    /// The item at `path` (ids from the root down), or nullptr.
+    MenuItem *itemAt(const std::vector<std::string> &path);
     PieGeometry layoutListFormLevel(std::size_t levelIndex, Point at, const std::vector<bool> &enabled) const;
     void notify();
     std::vector<std::string> pathTo(std::size_t slice) const;

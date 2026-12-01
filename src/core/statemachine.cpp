@@ -657,7 +657,7 @@ void PieStateMachine::done()
     }
 }
 
-bool PieStateMachine::setChecked(const std::vector<std::string> &path, bool checked)
+MenuItem *PieStateMachine::itemAt(const std::vector<std::string> &path)
 {
     MenuItem *item = &m_menu.root;
     for (const std::string &id : path) {
@@ -665,9 +665,37 @@ bool PieStateMachine::setChecked(const std::vector<std::string> &path, bool chec
             return c.id == id;
         });
         if (it == item->items.end()) {
-            return false;
+            return nullptr;
         }
         item = &*it;
+    }
+    return item;
+}
+
+bool PieStateMachine::setEnabled(const std::vector<std::string> &path, bool enabled)
+{
+    MenuItem *item = path.empty() ? nullptr : itemAt(path);
+    if (!item) {
+        return false;
+    }
+    if (item->enabled != enabled) {
+        item->enabled = enabled;
+        if (m_open) {
+            if (!enabled && m_aimed && &m_levels.back().item->items[*m_aimed] == item) {
+                m_aimed.reset(); // A dimmed slice takes no aim.
+            }
+            relayout(); // The levels' slices carry their enabled state.
+        }
+        notify();
+    }
+    return true;
+}
+
+bool PieStateMachine::setChecked(const std::vector<std::string> &path, bool checked)
+{
+    MenuItem *item = itemAt(path);
+    if (!item) {
+        return false;
     }
     if (!item->isFlip()) {
         return false;
@@ -681,15 +709,9 @@ bool PieStateMachine::setChecked(const std::vector<std::string> &path, bool chec
 
 bool PieStateMachine::setDescription(const std::vector<std::string> &path, const std::string &description)
 {
-    MenuItem *item = &m_menu.root;
-    for (const std::string &id : path) {
-        auto it = std::find_if(item->items.begin(), item->items.end(), [&](const MenuItem &c) {
-            return c.id == id;
-        });
-        if (it == item->items.end()) {
-            return false;
-        }
-        item = &*it;
+    MenuItem *item = itemAt(path);
+    if (!item) {
+        return false;
     }
     if (item->description != description) {
         item->description = description;

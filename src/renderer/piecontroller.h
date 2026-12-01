@@ -176,6 +176,10 @@ public:
     /// in activated(), empty for the root. Shaped like setChecked: the open
     /// pie's slices and hub show it at once. False when no item has that path.
     Q_INVOKABLE bool setDescription(const QStringList &path, const QString &description);
+    /// Dims (false) or undims (true) a slice of the open pie live, such as the
+    /// Table's Resize while Lock in place is on; shaped like setChecked. False
+    /// for an unknown path or an empty one (the root is no slice).
+    Q_INVOKABLE bool setEnabled(const QStringList &path, bool enabled);
 
     bool isOpen() const;
     bool listForm() const;
