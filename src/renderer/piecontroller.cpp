@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "piecontroller.h"
+#include "contextmenuguard.h"
 #include "rememberedzoom.h"
 
 #include <menuformat.h>
@@ -45,6 +46,7 @@ ticktock::pieengine::Mode toCore(PieController::Mode m)
 PieController::PieController(QObject *parent)
     : QObject(parent)
 {
+    ContextMenuGuard::install(); // already done when the plugin loaded; cheap
     Callbacks cb;
     cb.changed = [this] {
         Q_EMIT changed();

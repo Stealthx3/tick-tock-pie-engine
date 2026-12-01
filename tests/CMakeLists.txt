@@ -35,6 +35,15 @@ if(TICKTOCK_BUILD_RENDERER)
     set_tests_properties(tick-tock-pie-engine.renderer.pieview PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_dependencies(tick-tock-pie-engine.renderer.pieview TickTockPieEngineQml)
 
+    # The context-menu guard (src/renderer/contextmenuguard.h): importing the
+    # module guards every Qt Quick window against Qt 6.11/6.12's crash on a
+    # context-menu event at (0, 0). `--unguarded` shows the crash (not run).
+    add_executable(pieengine_contextmenuguard_test contextmenuguard_test.cpp)
+    target_link_libraries(pieengine_contextmenuguard_test PRIVATE Qt6::Quick Qt6::Qml Qt6::Test)
+    target_compile_definitions(pieengine_contextmenuguard_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin")
+    add_dependencies(pieengine_contextmenuguard_test TickTockPieEngineQml)
+    add_test(NAME tick-tock-pie-engine.renderer.context-menu-guard COMMAND pieengine_contextmenuguard_test)
+
     # The remembered zoom (src/renderer/rememberedzoom.h), through the built
     # QML module. It runs under its own D-Bus session where dbus-run-session
     # exists, so the cross-process KConfigWatcher path is tested too.

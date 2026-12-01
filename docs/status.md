@@ -113,6 +113,15 @@ Found and fixed: a pointer position that was not a number aimed at an undefined 
 - a screen rect, zoom or anchor field that is not finite is sanitized;
 - `PieController.pointer` never carries NaN to a look.
 
+## Context-menu guard for every Qt Quick window (in review)
+
+Qt 6.11 and 6.12 crash on a context-menu event with a null position (a right-press on the screen's top-left pixel) in a Qt Quick window with no active focus item: Qt treats it as a keyboard menu and maps the null focus item (`QQuickDeliveryAgentPrivate::contextMenuTargets`). It took plasmashell down on the Dell (tick-tock-table#25); Qt's dev branch has the fix.
+
+- `ContextMenuGuard` (`src/renderer/contextmenuguard.h`) is one application-wide event filter. Importing `org.ticktock.pieengine` installs it, so every host gets it with no opt-in. It swallows only `QEvent::ContextMenu` sent to a `QQuickWindow` with a null position and no active focus item. Every other event passes untouched. Tick-Tock's pies open from the press (tick-tock-input), never from context-menu events.
+- It is installed by `Q_COREAPP_STARTUP_FUNCTION` when the plugin loads; `PieController` and `RememberedZoom` call the same idempotent install too. The QML type loader may load the plugin on its own thread, so the install moves itself to the application's thread.
+- Test `renderer.context-menu-guard`: installed by the import alone; the crashing event is swallowed on windows made before and after the import; other positions, windows with a focus item and windows that are not Qt Quick pass through. `--unguarded` dies with SIGSEGV on Arch's Qt 6.12.1. Ubuntu's Qt 6.10.2 is not affected, and the guard is harmless there.
+- Once it is merged, the Table removes its own copy. Remove this guard once the supported Qt range has the fix.
+
 ## Next
 
 - Hosts pass their zoom key at summon (`docs/zoom.md`, "Keys"); the Timepiece adopts `RememberedZoom` for its clock.
