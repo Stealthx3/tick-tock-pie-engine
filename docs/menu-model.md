@@ -21,6 +21,7 @@ The model holds no geometry and no look: where slices point on screen, edge fans
 | `action` | object | leaves only | What the host runs: `type` (string) and `args` (object of strings). The engine never runs actions. Types are defined by the component that builds the menu, for example `window.activate` with `args.window`. A submenu cannot have an action. |
 | `control` | object | no (version 2) | The slice is a control (rules 2.7 to 2.16): see "Controls" below. |
 | `checked` | boolean | no (version 2), default `false` | Flip slices only: the switch is on (rules 2.12, 2.20, 2.26). |
+| `busy` | boolean | no (version 2), default `false` | Still loading, such as a scan not in yet (the Timepiece's Wi-Fi list, decision 46). The item keeps its slot, shows a spinner instead of its icon, is dimmed, takes no aim and cannot be chosen. It needs no action: a placeholder such as "Searching…" is a busy item. |
 | `items` | array of items | no | Present and not empty: the item is a submenu. |
 
 ### Controls
@@ -114,3 +115,4 @@ Components can also build `Menu` values directly in code; `validate()` checks th
 | 2 | 2026-11-29 | Controls are slices: `control` (type, binding, args) and `checked` on items; control slices and long levels open in the pie's place; flip slices are switches. Proposed by tick-tock-controls (milestone M3). Additive: version 1 documents read unchanged, and a version 1 reader refuses version 2 rather than showing a dial as a plain slice. |
 | 2 | 2026-11-30 | No format change. Pull slices can be aimed where a control host draws them, and run only through `confirmPull` after the pull past the rim (rule 2.14); before, they were always dimmed. |
 | 2 | 2026-11-30 | No format change. Any menu can be summoned in the List form (rule 2.41; "The List form" above). |
+| 2 | 2026-12-01 | Additive: `busy` on items (a spinner, dimmed, not choosable), for lists still loading (decision 46). Version 1 documents read unchanged; a version 1 reader warns about `busy` and skips it. |

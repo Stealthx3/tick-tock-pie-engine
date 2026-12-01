@@ -46,6 +46,37 @@ Item {
     // for it; this borrows effects.zoomStep (240 ms, ease-out), since a zoom
     // step is what changes the form.
     readonly property int morphMs: 240 * motionScale
+    // A busy slice (still loading, decision 46) turns a spinner in place of
+    // its icon. PLACEHOLDER: one turn a second; a theme sets its own motion,
+    // and the speed follows [Animation] AllEffects through motionScale (0:
+    // a still spinner).
+    readonly property int spinMs: 1000 * motionScale
+
+    component Spinner: Item {
+        id: spinner
+        property color color: palette.buttonText
+        Shape {
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeColor: spinner.color
+                strokeWidth: Math.max(1.5, spinner.width / 8)
+                fillColor: "transparent"
+                capStyle: ShapePath.RoundCap
+                PathAngleArc {
+                    centerX: spinner.width / 2; centerY: spinner.height / 2
+                    radiusX: spinner.width / 2 - 2; radiusY: spinner.height / 2 - 2
+                    startAngle: 0; sweepAngle: 270
+                }
+            }
+        }
+        NumberAnimation on rotation {
+            from: 0; to: 360
+            duration: Math.max(1, view.spinMs)
+            loops: Animation.Infinite
+            running: spinner.visible && view.spinMs > 0
+        }
+    }
 
     SystemPalette { id: palette; colorGroup: SystemPalette.Active }
 
@@ -306,6 +337,16 @@ Item {
                         color: (slice.modelData.flip ? slice.shownChecked : slice.modelData.aimed) ? palette.highlightedText : palette.buttonText
                         font.pixelSize: Math.max(10, 13 * view.controller.zoom)
                     }
+                    // Still loading: a spinner where the icon would be, above the label.
+                    Spinner {
+                        objectName: "spinner"
+                        visible: slice.modelData.busy === true
+                        readonly property real r: (slice.lv.innerRadius + slice.lv.radius) / 2
+                        width: Math.max(12, 18 * view.controller.zoom)
+                        height: width
+                        x: slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2
+                        y: slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2 - Math.max(12, 16 * view.controller.zoom)
+                    }
                 }
             }
 
@@ -341,6 +382,16 @@ Item {
                             elide: Text.ElideRight
                             text: parent.modelData.label + (parent.modelData.submenu ? " ›" : "")
                             color: parent.modelData.aimed ? palette.highlightedText : palette.text
+                        }
+                        Spinner {
+                            objectName: "spinner"
+                            visible: parent.modelData.busy === true
+                            color: palette.text
+                            anchors.right: parent.right
+                            anchors.rightMargin: 8
+                            anchors.verticalCenter: parent.verticalCenter
+                            height: parent.height * 0.5
+                            width: height
                         }
                     }
                 }

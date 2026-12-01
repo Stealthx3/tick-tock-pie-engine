@@ -420,6 +420,51 @@ private Q_SLOTS:
         QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("1 on"));
     }
 
+    // Decision 46 (Timepiece): a busy item is dimmed in the slice map and the
+    // look turns a spinner for it.
+    void busySliceShowsASpinner()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonJson(json, 640, 400, PieController.NodeChain, false, false) }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 1 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "wifi", "label": "Wi-Fi", "items": [
+            {"id": "scan", "label": "Searching…", "busy": true}]}})"))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        const QVariantMap slice = pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList().value(0).toMap();
+        QVERIFY(slice.value(QStringLiteral("busy")).toBool());
+        QVERIFY(!slice.value(QStringLiteral("enabled")).toBool());
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        std::function<QQuickItem *(QQuickItem *)> spinner = [&](QQuickItem *item) -> QQuickItem * {
+            if (item->objectName() == QLatin1String("spinner") && item->isVisible()) {
+                return item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                if (QQuickItem *found = spinner(child)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        QQuickItem *s = nullptr;
+        QTRY_VERIFY((s = spinner(window->contentItem())));
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        const qreal first = s->rotation();
+        QTRY_VERIFY(s->rotation() != first); // it turns
+    }
+
     // The geometry and look split (docs/looks.md): PieView draws with the look
     // it is given, hands it the controller and the speed, and falls back to
     // PlaceholderLook; the look only reads, and the pointer is readable.

@@ -25,7 +25,7 @@ const QSet<QString> itemKeys = {QStringLiteral("id"),
                                 QStringLiteral("action"),
                                 QStringLiteral("items")};
 // Added in version 2: controls are slices (docs/menu-model.md, "Changes").
-const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked")};
+const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked"), QStringLiteral("busy")};
 
 std::string str(const QString &s)
 {
@@ -87,6 +87,14 @@ bool readItem(const QJsonObject &o, const std::string &path, int version, MenuIt
                 ok = false;
             } else {
                 item.checked = v.toBool();
+            }
+        }
+        if (const QJsonValue v = o.value(QStringLiteral("busy")); !v.isUndefined()) {
+            if (!v.isBool()) {
+                r.errors.push_back(path + ": \"busy\" must be true or false");
+                ok = false;
+            } else {
+                item.busy = v.toBool();
             }
         }
         if (const QJsonValue v = o.value(QStringLiteral("control")); !v.isUndefined()) {
@@ -184,6 +192,9 @@ QJsonObject writeItem(const MenuItem &item)
     }
     if (item.checked) {
         o[QStringLiteral("checked")] = true;
+    }
+    if (item.busy) {
+        o[QStringLiteral("busy")] = true;
     }
     if (!item.items.empty()) {
         QJsonArray items;

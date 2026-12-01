@@ -411,6 +411,52 @@ private Q_SLOTS:
         QVERIFY(!pie.isOpen());
     }
 
+    // Decision 46 (Timepiece): an item still loading is `busy` (format
+    // version 2, additive): it keeps its slot, takes no aim and cannot be
+    // chosen; looks show a spinner in place of its icon.
+    void busyItems()
+    {
+        const MenuReadResult r = readMenu(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"wifi","label":"Wi-Fi","items":[
+            {"id":"scan","label":"Searching…","busy":true},
+            {"id":"home","label":"Home network","action":{"type":"net.join"}}]}})");
+        QVERIFY2(r.menu.has_value(), r.errors.empty() ? "" : r.errors.front().c_str());
+        QVERIFY(r.warnings.empty());
+        QVERIFY(r.menu->root.items[0].busy);
+        QVERIFY(!r.menu->root.items[1].busy);
+        // Round trip.
+        const MenuReadResult again = readMenu(writeMenu(*r.menu));
+        QVERIFY(again.menu.has_value());
+        QCOMPARE(*again.menu, *r.menu);
+        // Not a boolean: refused. Version 1 never knew it: warned and skipped.
+        QVERIFY(!readMenu(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"r","label":"R","items":[{"id":"a","label":"A","busy":"yes"}]}})").menu);
+        const MenuReadResult v1 = readMenu(R"({"format":"org.ticktock.menu","version":1,"menu":{"id":"r","label":"R","items":[{"id":"a","label":"A","busy":true}]}})");
+        QVERIFY(v1.menu.has_value());
+        QVERIFY(!v1.menu->root.items[0].busy);
+        QCOMPARE(v1.warnings.size(), std::size_t(1));
+
+        // In the pie: dimmed, no aim by pointer or step, never chosen.
+        int activated = 0;
+        Callbacks cb;
+        cb.activated = [&](const std::vector<std::string> &, const MenuItem &) {
+            ++activated;
+        };
+        PieStateMachine pie({}, cb);
+        pie.summon(*r.menu, {960, 540}, {0, 0, 1920, 1080}, Mode::NodeChain, false);
+        const PieGeometry &g = pie.levels().front().geometry;
+        QVERIFY(!g.slices[0].enabled);
+        const Point onBusy = pointAt(g.center, g.slices[0].center, g.radius - 10);
+        pie.pointerMoved(onBusy);
+        QVERIFY(!pie.aimed());
+        pie.pointerPressed(onBusy);
+        pie.pointerReleased(onBusy);
+        QCOMPARE(activated, 0);
+        QVERIFY(pie.isOpen());
+        pie.step(1);
+        QCOMPARE(pie.aimed().value_or(99), 1u);
+        pie.step(1);
+        QCOMPARE(pie.aimed().value_or(99), 1u); // the busy slice is skipped
+    }
+
     void heldFollowsThePress()
     {
         PieStateMachine pie;

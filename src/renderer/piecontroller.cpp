@@ -524,6 +524,7 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("binding"), q(item.control.binding)},
                                   {QStringLiteral("flip"), item.isFlip()},
                                   {QStringLiteral("checked"), item.checked},
+                                  {QStringLiteral("busy"), item.busy},
                                   {QStringLiteral("aimed"), newest && m_engine.aimed() == s.index},
                                   {QStringLiteral("chosen"), !newest && levels[i + 1].chosenFromParent == s.index}};
         }
@@ -547,6 +548,7 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("binding"), QString()},
                                   {QStringLiteral("flip"), false},
                                   {QStringLiteral("checked"), false},
+                                  {QStringLiteral("busy"), false},
                                   {QStringLiteral("aimed"), newest && m_engine.backAimed()},
                                   {QStringLiteral("chosen"), false}};
         }

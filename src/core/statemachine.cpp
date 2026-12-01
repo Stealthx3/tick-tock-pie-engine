@@ -626,6 +626,9 @@ bool PieStateMachine::opensInPlace(const MenuItem &item, std::size_t depth) cons
 
 bool PieStateMachine::choosable(const MenuItem &item) const
 {
+    if (item.busy) {
+        return false; // Still loading: shown dimmed, with a spinner.
+    }
     switch (item.control.type) {
     case ControlType::Pull:
         // Aimable where a control host can pull it (choose() never runs it);
