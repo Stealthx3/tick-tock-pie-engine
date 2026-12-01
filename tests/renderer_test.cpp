@@ -5,6 +5,7 @@
 // the controller turns intents into activated() with the item's action.
 
 #include <QFile>
+#include <functional>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -190,6 +191,86 @@ private Q_SLOTS:
     // The geometry and look split (docs/looks.md): PieView draws with the look
     // it is given, hands it the controller and the speed, and falls back to
     // PlaceholderLook; the look only reads, and the pointer is readable.
+    // Back from a control in the pie's place (rule 2.7): the controller says
+    // restored(), and PlaceholderLook re-blooms the pie (after 200 ms, over
+    // 280 ms) while tick-tock-controls folds its own view. A control that
+    // finishes closes the pie: no restore.
+    void restoredPieReblooms()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonJson(json, 640, 400, PieController.ChildRing, false, false, "test") }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); controlsAvailable: true; rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 1 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_restore.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QFile f(QStringLiteral(EXAMPLE_CONTROLS));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(f.readAll()))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        QVERIFY(window);
+        // Repeater delegates are not QObject children: walk the item tree.
+        std::function<QQuickItem *(QQuickItem *, const std::function<bool(QQuickItem *)> &)> find =
+            [&](QQuickItem *item, const std::function<bool(QQuickItem *)> &match) -> QQuickItem * {
+            if (match(item)) {
+                return item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                if (QQuickItem *found = find(child, match)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        QQuickItem *level = find(window->contentItem(), [](QQuickItem *i) {
+            return i->objectName() == QLatin1String("level0");
+        });
+        QQuickItem *look = find(window->contentItem(), [](QQuickItem *i) {
+            return i->property("regrowMs").isValid();
+        });
+        QVERIFY(look);
+        // The approved regrow (looks spec, effects.submenuBloom).
+        QCOMPARE(look->property("regrowDelayMs").toInt(), 200);
+        QCOMPARE(look->property("regrowMs").toInt(), 280);
+        QVERIFY(level);
+        QTRY_COMPARE(level->opacity(), 1.0); // the first bloom
+
+        QSignalSpy restored(pie, SIGNAL(restored()));
+        QMetaObject::invokeMethod(pie, "chooseItem", Q_ARG(int, 0)); // Volume: a dial in the pie's place
+        QVERIFY(pie->property("controlActive").toBool());
+        QCOMPARE(restored.size(), 0);
+        // A new level leaves the earlier ones' items alone (no rebuild, no
+        // second bloom of the parent).
+        QVERIFY(find(window->contentItem(), [](QQuickItem *i) { return i->objectName() == QLatin1String("level0"); }) == level);
+        QCOMPARE(level->opacity(), 1.0);
+        QMetaObject::invokeMethod(pie, "back");
+        QVERIFY(!pie->property("controlActive").toBool());
+        QVERIFY(pie->property("open").toBool());
+        QCOMPARE(restored.size(), 1);
+        // The same level item (delegates live as long as their level) starts
+        // again from nothing, then grows back.
+        QVERIFY(find(window->contentItem(), [](QQuickItem *i) { return i->objectName() == QLatin1String("level0"); }) == level);
+        QTRY_VERIFY(level->opacity() < 0.01);
+        QTRY_COMPARE(level->opacity(), 1.0);
+
+        // A control that finishes closes the pie: nothing is restored.
+        QMetaObject::invokeMethod(pie, "chooseItem", Q_ARG(int, 0));
+        QVERIFY(pie->property("controlActive").toBool());
+        QMetaObject::invokeMethod(pie, "done");
+        QVERIFY(!pie->property("open").toBool());
+        QCOMPARE(restored.size(), 1);
+    }
+
     void pieViewHostsTheLookItIsGiven()
     {
         QQmlComponent component(&m_engine);

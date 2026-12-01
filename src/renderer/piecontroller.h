@@ -193,6 +193,11 @@ Q_SIGNALS:
     /// A deliberate click on the hub of a pie that is not the home pie.
     void homeRequested(qreal x, qreal y);
     /// A flip slice flipped: its id path, new state, binding and action.
+    /// A control or reel in the pie's place closed back to the pie (Back,
+    /// rule 2.7): controlActive went false and the pie is open again, aimed
+    /// at the slice. Looks re-bloom the restored level (docs/looks.md);
+    /// tick-tock-controls folds its own view meanwhile.
+    void restored();
     void toggled(const QStringList &path, bool checked, const QString &binding, const QString &actionType, const QVariantMap &actionArgs);
 
 private:
@@ -200,6 +205,7 @@ private:
     QRectF m_screen{0, 0, 1920, 1080};
     QString m_lastError;
     QPointF m_pointer;
+    bool m_wasControlActive = false;
     bool m_rememberZoom = true;
     QString m_zoomKey;
     QString m_activeZoomKey;
