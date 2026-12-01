@@ -66,6 +66,10 @@ struct MenuItem {
     Action action;
     Control control; ///< Format version 2: the slice is a control (rule 2.7).
     bool checked = false; ///< Flip slices only: the switch is on (rule 2.12).
+    /// Format version 2: still loading (a scan not in yet, decision 46). The
+    /// slice keeps its slot, shows a spinner instead of its icon, is dimmed
+    /// and takes no aim; it cannot be chosen.
+    bool busy = false;
     std::vector<MenuItem> items;
 
     bool isSubmenu() const
