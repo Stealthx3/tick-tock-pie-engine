@@ -24,7 +24,28 @@
 
 namespace
 {
-// Counts the context-menu events that reach the scene.
+// Counts the context-menu events that reach the window. The guard is an
+// application-wide event filter, so it runs before the window's own event():
+// what is counted here is what the guard let through. Counting at an item
+// would depend on Qt Quick delivering the event to items, which it does only
+// since Qt 6.9 (6.8 drops it in the window).
+class CountingWindow : public QQuickWindow
+{
+public:
+    int seen = 0;
+
+protected:
+    bool event(QEvent *event) override
+    {
+        if (event->type() == QEvent::ContextMenu) {
+            ++seen;
+        }
+        return QQuickWindow::event(event);
+    }
+};
+
+// An item that takes the context-menu events Qt Quick delivers to it (Qt 6.9
+// and later), as a scene would. The crash happens on the way to it.
 class Catcher : public QQuickItem
 {
 public:
@@ -98,39 +119,40 @@ private Q_SLOTS:
     void nullPositionWithNoFocusItemIsSwallowed()
     {
         send(&m_window, QContextMenuEvent::Mouse, {0, 0});
-        QCOMPARE(m_catcher.seen, 0);
+        QCOMPARE(m_window.seen, 0);
         send(&m_window, QContextMenuEvent::Keyboard, {});
+        QCOMPARE(m_window.seen, 0);
         QCOMPARE(m_catcher.seen, 0);
     }
 
-    // Any other position reaches the scene as before.
+    // Any other position reaches the window (and, since Qt 6.9, the scene) as before.
     void otherPositionsPassThrough()
     {
-        const int before = m_catcher.seen;
+        const int before = m_window.seen;
         send(&m_window, QContextMenuEvent::Mouse, {20, 20});
         send(&m_window, QContextMenuEvent::Mouse, {0, 1});
-        QCOMPARE(m_catcher.seen, before + 2);
+        QCOMPARE(m_window.seen, before + 2);
     }
 
     // Every Qt Quick window of the process is guarded, including one created
     // after the import (a pie window, an overlay).
     void everyQuickWindowIsGuarded()
     {
-        QQuickWindow later;
+        CountingWindow later;
         later.resize(100, 100);
         Catcher c;
         c.setParentItem(later.contentItem());
         c.setSize(QSizeF(100, 100));
         send(&later, QContextMenuEvent::Mouse, {0, 0});
-        QCOMPARE(c.seen, 0);
+        QCOMPARE(later.seen, 0);
         send(&later, QContextMenuEvent::Mouse, {10, 10});
-        QCOMPARE(c.seen, 1);
+        QCOMPARE(later.seen, 1);
     }
 
     // With an active focus item Qt maps it safely: the event goes through.
     void withAFocusItemItPassesThrough()
     {
-        QQuickWindow focused;
+        CountingWindow focused;
         focused.resize(100, 100);
         Catcher c;
         c.setParentItem(focused.contentItem());
@@ -142,7 +164,7 @@ private Q_SLOTS:
             QSKIP("this platform does not activate windows; the focus case is not testable here");
         }
         send(&focused, QContextMenuEvent::Keyboard, {});
-        QCOMPARE(c.seen, 1);
+        QCOMPARE(focused.seen, 1);
     }
 
     // Windows that are not Qt Quick, and other objects, are left alone.
@@ -156,7 +178,7 @@ private Q_SLOTS:
 private:
     QQmlEngine m_engine;
     QScopedPointer<QObject> m_root;
-    QQuickWindow m_window;
+    CountingWindow m_window;
     Catcher m_catcher;
 };
 
