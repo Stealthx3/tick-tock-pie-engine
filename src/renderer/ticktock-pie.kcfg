@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-FileCopyrightText: Tick-Tock contributors
+SPDX-License-Identifier: GPL-2.0-or-later
+
+The pie engine's settings (decided 2026-12-01: KConfigXT in every
+repository, each writing its own group of ~/.config/ticktockrc). The
+remembered zoom, an accessibility setting, one entry per documented key
+(docs/zoom.md, "Keys"). RememberedZoom reads and writes the same entries
+and also keeps keys not declared here yet; a new key is added here by
+pull request.
+-->
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name="ticktockrc"/>
+  <group name="Zoom" parentGroupName="Pie">
+    <entry name="Home" key="home" type="Double">
+      <label>The home pie (Meta); tick-tock-home-search</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="Table" key="table" type="Double">
+      <label>The Table's pie (the desktop); tick-tock-table</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="Widget" key="widget" type="Double">
+      <label>A widget's pie on the Table; tick-tock-table</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="File" key="file" type="Double">
+      <label>The context pie on a file; tick-tock-context-pies</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="Folder" key="folder" type="Double">
+      <label>The context pie on a folder; tick-tock-context-pies</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="Image" key="image" type="Double">
+      <label>The context pie on an image; tick-tock-context-pies</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="Context" key="context" type="Double">
+      <label>The dynamic context pie (any other context); tick-tock-context-pies</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="Window" key="window" type="Double">
+      <label>The window pie, from the overview or a title bar; tick-tock-windows, tick-tock-context-pies</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="Notification" key="notification" type="Double">
+      <label>The notification pie; tick-tock-notifications</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="History" key="history" type="Double">
+      <label>The notification history pie, the recall button's fan; tick-tock-notifications</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="Status" key="status" type="Double">
+      <label>The status pie; tick-tock-timepiece</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="TimepieceClock" key="timepiece/clock" type="Double">
+      <label>The Timepiece's own size (not a pie); tick-tock-timepiece</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="TimepieceHome" key="timepiece/home" type="Double">
+      <label>The home fan opened from The Timepiece; tick-tock-timepiece</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="TimepieceStatus" key="timepiece/status" type="Double">
+      <label>The status fan opened from The Timepiece; tick-tock-timepiece</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="TimepieceTray" key="timepiece/tray" type="Double">
+      <label>The Tray fan opened from The Timepiece; tick-tock-timepiece</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="TimepieceApp" key="timepiece/app" type="Double">
+      <label>An app's fan opened from The Timepiece; tick-tock-timepiece</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+  </group>
+</kcfg>

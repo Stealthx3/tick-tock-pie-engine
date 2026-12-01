@@ -53,7 +53,9 @@ if(TICKTOCK_BUILD_RENDERER)
     target_link_libraries(pieengine_rememberedzoom_test PRIVATE KF6::ConfigCore Qt6::Qml Qt6::DBus Qt6::Test)
     target_compile_definitions(pieengine_rememberedzoom_test PRIVATE
         QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin"
-        EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json")
+        EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json"
+        KCFG_FILE="${PROJECT_SOURCE_DIR}/src/renderer/ticktock-pie.kcfg"
+        ZOOM_DOC="${PROJECT_SOURCE_DIR}/docs/zoom.md")
     add_dependencies(pieengine_rememberedzoom_test TickTockPieEngineQml)
     find_program(DBUS_RUN_SESSION dbus-run-session)
     if(DBUS_RUN_SESSION)

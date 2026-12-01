@@ -10,6 +10,10 @@ target_sources(TickTockPieEngineQml PRIVATE
     piecontroller.cpp piecontroller.h
     rememberedzoom.cpp rememberedzoom.h
 )
+# The engine's settings, generated from ticktock-pie.kcfg (KConfigXT,
+# decided 2026-12-01): PieSettings, on ticktockrc [Pie][Zoom].
+kconfig_add_kcfg_files(TickTockPieEngineQml ticktock-pie.kcfgc)
+install(FILES ticktock-pie.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR})
 ecm_target_qml_sources(TickTockPieEngineQml SOURCES PieView.qml PlaceholderLook.qml)
 target_link_libraries(TickTockPieEngineQml PRIVATE Qt6::Qml Qt6::Quick TickTock::PieEngineCore KF6::ConfigCore KF6::I18n)
 # Its strings are in this domain (Messages.sh extracts them).

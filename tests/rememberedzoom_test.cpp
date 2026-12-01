@@ -14,6 +14,8 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
+#include <QRegularExpression>
+#include <QXmlStreamReader>
 
 #include <KConfig>
 #include <KConfigGroup>
@@ -102,6 +104,73 @@ private Q_SLOTS:
         m_a->setProperty("rememberZoom", true);
         m_a->setProperty("zoomKey", QString());
         QMetaObject::invokeMethod(m_store, "resetAll");
+    }
+
+    // Decision 18 (2026-12-01): the keys are declared in ticktock-pie.kcfg
+    // (KConfigXT, PieSettings) on the same file and group, with the same
+    // limits; docs/zoom.md lists exactly those keys.
+    void keysAreDeclaredInTheKcfg()
+    {
+        const QStringList declared = m_store->property("declaredKeys").toStringList();
+        QCOMPARE(declared.size(), 16);
+        QVERIFY(declared.contains(u"home"_s));
+        QVERIFY(declared.contains(u"timepiece/clock"_s));
+
+        QFile kcfg(QStringLiteral(KCFG_FILE));
+        QVERIFY(kcfg.open(QIODevice::ReadOnly));
+        QXmlStreamReader xml(&kcfg);
+        QStringList keys;
+        QString group, parent, element;
+        while (!xml.atEnd()) {
+            xml.readNext();
+            if (xml.isStartElement()) {
+                element = xml.name().toString();
+                if (element == u"kcfgfile"_s) {
+                    QCOMPARE(xml.attributes().value(u"name"_s).toString(), configName);
+                } else if (element == u"group"_s) {
+                    group = xml.attributes().value(u"name"_s).toString();
+                    parent = xml.attributes().value(u"parentGroupName"_s).toString();
+                } else if (element == u"entry"_s) {
+                    keys << xml.attributes().value(u"key"_s).toString();
+                    QCOMPARE(xml.attributes().value(u"type"_s).toString(), u"Double"_s);
+                }
+            } else if (xml.isCharacters() && !xml.isWhitespace()) {
+                const double v = xml.text().toDouble();
+                if (element == u"default"_s) {
+                    QCOMPARE(v, m_store->property("defaultZoom").toReal());
+                } else if (element == u"min"_s) {
+                    QCOMPARE(v, m_store->property("minimum").toReal());
+                } else if (element == u"max"_s) {
+                    QCOMPARE(v, m_store->property("maximum").toReal());
+                }
+            }
+        }
+        QVERIFY(!xml.hasError());
+        QCOMPARE(group, u"Zoom"_s);
+        QCOMPARE(parent, u"Pie"_s);
+        QCOMPARE(keys, declared);
+
+        // docs/zoom.md's key table names the same keys.
+        QFile doc(QStringLiteral(ZOOM_DOC));
+        QVERIFY(doc.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(doc.readAll());
+        const qsizetype from = text.indexOf(u"| Key | Element | Host |"_s);
+        QVERIFY(from >= 0);
+        QStringList documented;
+        for (const QString &line : text.mid(from).split(u'\n').mid(2)) {
+            if (!line.startsWith(u'|')) {
+                break;
+            }
+            const QString cell = line.section(u'|', 1, 1);
+            static const QRegularExpression code(u"`([^`]+)`"_s);
+            for (auto it = code.globalMatch(cell); it.hasNext();) {
+                documented << it.next().captured(1);
+            }
+        }
+        documented.sort();
+        QStringList sorted = declared;
+        sorted.sort();
+        QCOMPARE(documented, sorted);
     }
 
     void nothingStored()

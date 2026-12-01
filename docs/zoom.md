@@ -33,6 +33,8 @@ timepiece/clock=1.4
 timepiece/home=1.12
 ```
 
+The entries are declared in `src/renderer/ticktock-pie.kcfg` (KConfigXT, decided 2026-12-01: every repository declares its own group of `ticktockrc`). One `Double` entry per key in the table below, with default 1 and limits 0.5 and 3.0. The generated class is `PieSettings`, a `KCoreConfigSkeleton`; the `.kcfg` is installed to the KDE kcfg folder. `RememberedZoom` reads and writes the same entries, and also keeps keys not declared yet. Nothing moved, so no data migration was needed. A new key is added to the table and to the `.kcfg` in one pull request; a test checks that both list the same keys with the same limits.
+
 ### Keys
 
 A key names one pie, or The Timepiece itself. It must stay the same between versions and between openings. Hosts pass it at summon (see "API"). Keys in use and reserved:
@@ -68,6 +70,7 @@ A new element picks a short lowercase key, with `component/element` when one com
 | `reset(key)`, `resetAll()` | Back to the default: removes the entry, or every entry. |
 | `reload()` | Rereads the file (summons do this themselves). |
 | `keys` (`list<string>`) | Every key with a stored zoom, sorted. |
+| `declaredKeys` (`list<string>`) | Every key declared in `ticktock-pie.kcfg`, in its order: the elements a settings page lists, set or not. |
 | `minimum`, `maximum`, `step`, `defaultZoom` | 0.5, 3.0, 1.12 and 1. |
 | `revision` (`int`) | Grows on every change. Bind with `RememberedZoom.revision, RememberedZoom.zoomFor("timepiece/clock")` so the binding updates. |
 | `zoomChanged(key)`, `changed()` | One key changed, here or in another process (resets included), or anything changed. |
@@ -89,7 +92,7 @@ The core (`TickTock::PieEngineCore`) stays free of KDE Frameworks. It takes the 
 
 This is an input for the shell's settings ("Pie size (zoom)", shell settings list). The page can do all of the following through `RememberedZoom`, or with KConfig directly on `ticktockrc [Pie][Zoom]` with `KConfig::Notify`:
 
-- list each element: the key table above, plus `keys` for anything else stored;
+- list each element: `declaredKeys` (the `.kcfg`'s keys, the table above), plus `keys` for anything else stored;
 - show each element's zoom (`zoomFor`), and whether it differs from the theme's size (`isSet`);
 - set one element (`setZoomFor`, within `minimum` to `maximum`, in steps of `step` if it uses a detent dial, rule 2.11);
 - reset one element (`reset`) and reset all (`resetAll`).
