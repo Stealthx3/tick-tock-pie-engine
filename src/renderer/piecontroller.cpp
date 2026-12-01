@@ -100,8 +100,10 @@ void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome,
     updateDensity();
     AnimationSpeed::instance()->reload(); // where no D-Bus carried a change
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
+    // One pie at a time (docs/one-pie.md): another pie of this process
+    // closes before this one opens, so its closed() never follows our open.
+    ActivePie::claim(this);
     m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), std::nullopt, form);
-    ActivePie::claim(this); // one pie at a time (docs/one-pie.md)
     notePointer(at.x(), at.y());
 }
 
@@ -130,8 +132,10 @@ void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor 
     updateDensity();
     AnimationSpeed::instance()->reload(); // where no D-Bus carried a change
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
+    // One pie at a time (docs/one-pie.md): another pie of this process
+    // closes before this one opens, so its closed() never follows our open.
+    ActivePie::claim(this);
     m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), anchor);
-    ActivePie::claim(this); // one pie at a time (docs/one-pie.md)
 }
 
 bool PieController::summonFanJson(const QString &json,

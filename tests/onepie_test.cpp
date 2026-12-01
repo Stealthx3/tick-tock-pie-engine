@@ -55,6 +55,28 @@ QString owner()
 }
 } // namespace
 
+// Notes whether another pie was already open when a pie closed.
+class OrderProbe : public QObject
+{
+    Q_OBJECT
+public:
+    explicit OrderProbe(QObject *other)
+        : m_other(other)
+    {
+    }
+    bool noted = false;
+    bool otherWasOpen = false;
+public Q_SLOTS:
+    void note()
+    {
+        noted = true;
+        otherWasOpen = m_other->property("open").toBool();
+    }
+
+private:
+    QObject *m_other;
+};
+
 class OnePieTest : public QObject
 {
     Q_OBJECT
@@ -86,7 +108,14 @@ private Q_SLOTS:
         QSignalSpy activatedA(m_a, SIGNAL(activated(QStringList, QString, QVariantMap)));
         QVERIFY(open(m_a, menu()));
         QVERIFY(m_a->property("open").toBool());
+        // A closes before B opens: a host sharing one surface between its
+        // pies never has the old pie's close hide the new one.
+        OrderProbe probe(m_b);
+        const auto order = connect(m_a, SIGNAL(closed(CloseReason)), &probe, SLOT(note()));
         QVERIFY(open(m_b, menu()));
+        disconnect(order);
+        QVERIFY(probe.noted);
+        QVERIFY(!probe.otherWasOpen);
         QVERIFY(m_b->property("open").toBool());
         QVERIFY(!m_a->property("open").toBool());
         QCOMPARE(closedA.size(), 1);
