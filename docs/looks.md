@@ -28,12 +28,12 @@ PieView {
 
 ## What a look may read
 
-Everything on `PieController` that is a property or a notification. It may not call `summon*` (including `summonFanJson` and `summonAnchored`), `pointer*`, `step`, `select`, `back`, `goHome`, `quickSelect`, `zoomBy` or `dismiss`.
+Everything on `PieController` that is a property or a notification. It may not call `summon*` (including `summonFanJson` and `summonAnchored`), `pointer*`, `step`, `select`, `back`, `goHome`, `quickSelect`, `zoomBy` or `dismiss`, and it may not set `rememberZoom` or `RememberedZoom.zoom`. It may read `RememberedZoom` (docs/zoom.md).
 
 | Read | What it is |
 |---|---|
 | `levels` | One map per open level, oldest first: `x`, `y` (the hub, or a list's top-left corner), `form` (`Full`, `EdgeFan`, `CornerFan`, `List`, and with menu format version 2 `Reel` and `Control`), `spanStart`, `span`, `hubRadius`, `hubless`, `hollow`, `homeDotRadius`, `innerRadius`, `radius`, `rowHeight`, `width`, `newest`, `nodeRadius`, `label`, and `slices`: one map per slice with `index`, `from`, `to`, `center` (degrees clockwise from 12 o'clock), `enabled`, `label`, `icon`, `shortcut`, `submenu`, `aimed`, `chosen`, and with menu format version 2 `id`, `description`, `control`, `binding`, `flip`, `checked`. Version 2 levels also carry `inPlace`, `hidden`, `path`, `control`, `description`, `icon` and `aimedIndex`. All sizes are in logical pixels with zoom applied. |
-| `open`, `home`, `mode`, `zoom` | State of the pie. |
+| `open`, `home`, `mode`, `zoom` | State of the pie. `zoom` starts at the device's remembered zoom (`RememberedZoom`, docs/zoom.md), so a look sees the size the user last chose, in any pie. |
 | `hubLabel`, `hubDescription`, `hubIcon`, `aimedIndex` | What the hub reads (rule 1.3). |
 | `pointer` | Where the pointer was last seen, in the levels' coordinates, for an aim hand that follows it. |
 | `changed()` | Anything above changed: aim, levels, zoom, mode. |

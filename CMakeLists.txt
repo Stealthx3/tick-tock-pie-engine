@@ -43,9 +43,11 @@ ecm_setup_version(PROJECT
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core)
 add_subdirectory(src/core)
 
-# Renderer layer: a QML module on Qt 6 (KDE Frameworks join as they are needed).
+# Renderer layer: a QML module on Qt 6 and KDE Frameworks (KConfig keeps the
+# remembered zoom, src/renderer/rememberedzoom.h).
 if(TICKTOCK_BUILD_RENDERER)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core Qml Quick)
+    find_package(KF6 ${KF_MIN_VERSION} REQUIRED COMPONENTS Config)
     add_subdirectory(src/renderer)
 endif()
 

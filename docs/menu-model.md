@@ -8,7 +8,7 @@ Format version: **2** (milestone M3: controls are slices). Version 1 documents a
 
 A menu is a tree of items. The root names what the pie was summoned on: the hub shows its label at rest (rule 1.3). The root's items are the first level of slices, **clockwise from the top**: item 0 points to 12 o'clock and the rest follow clockwise, evenly spaced. An item with items of its own is a submenu; one without is a leaf, and choosing a leaf reports it to the host with its action.
 
-The model holds no geometry and no look: where slices point on screen, edge fans and zoom are the layout engine's job (`geometry.h`), and the look is the theme's (rules 1.17 to 1.19).
+The model holds no geometry and no look: where slices point on screen, edge fans and zoom are the layout engine's job (`geometry.h`; the zoom a pie opens at is remembered per device, not per menu: `docs/zoom.md`), and the look is the theme's (rules 1.17 to 1.19).
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|

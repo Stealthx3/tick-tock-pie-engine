@@ -32,4 +32,23 @@ if(TICKTOCK_BUILD_RENDERER)
         EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json")
     set_tests_properties(tick-tock-pie-engine.renderer.pieview PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     add_dependencies(tick-tock-pie-engine.renderer.pieview TickTockPieEngineQml)
+
+    # The remembered zoom (src/renderer/rememberedzoom.h), through the built
+    # QML module. It runs under its own D-Bus session where dbus-run-session
+    # exists, so the cross-process KConfigWatcher path is tested too.
+    find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS DBus)
+    add_executable(pieengine_rememberedzoom_test rememberedzoom_test.cpp)
+    target_link_libraries(pieengine_rememberedzoom_test PRIVATE KF6::ConfigCore Qt6::Qml Qt6::DBus Qt6::Test)
+    target_compile_definitions(pieengine_rememberedzoom_test PRIVATE
+        QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin"
+        EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json")
+    add_dependencies(pieengine_rememberedzoom_test TickTockPieEngineQml)
+    find_program(DBUS_RUN_SESSION dbus-run-session)
+    if(DBUS_RUN_SESSION)
+        add_test(NAME tick-tock-pie-engine.renderer.rememberedzoom
+            COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:pieengine_rememberedzoom_test>)
+    else()
+        add_test(NAME tick-tock-pie-engine.renderer.rememberedzoom COMMAND pieengine_rememberedzoom_test)
+    endif()
+    set_tests_properties(tick-tock-pie-engine.renderer.rememberedzoom PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

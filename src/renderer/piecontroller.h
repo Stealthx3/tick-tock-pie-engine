@@ -24,6 +24,11 @@ class PieController : public QObject
     Q_PROPERTY(bool home READ isHome NOTIFY changed)
     Q_PROPERTY(Mode mode READ mode WRITE setMode NOTIFY changed)
     Q_PROPERTY(qreal zoom READ zoom NOTIFY changed)
+    /// On (the default): summons start at the device's remembered zoom and
+    /// zoomBy() saves the new size there for every pie and The Timepiece
+    /// (RememberedZoom; decision "Remember everywhere", 2026-12-01). Off: a
+    /// summon starts at 1 and nothing is remembered (tests, previews).
+    Q_PROPERTY(bool rememberZoom READ rememberZoom WRITE setRememberZoom NOTIFY rememberZoomChanged)
     Q_PROPERTY(QString hubLabel READ hubLabel NOTIFY changed)
     Q_PROPERTY(QString hubDescription READ hubDescription NOTIFY changed)
     Q_PROPERTY(QString hubIcon READ hubIcon NOTIFY changed)
@@ -56,12 +61,16 @@ public:
 
     explicit PieController(QObject *parent = nullptr);
 
+    // Every summon call takes a last, optional `zoom`: the size the pie opens
+    // at. 0 or less (the default) means the remembered zoom (RememberedZoom),
+    // or 1 when rememberZoom is off. Zoom changes only size (rule 1.15).
+
     /// For hosts in C++.
-    void summon(const ticktock::pieengine::Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld = false);
+    void summon(const ticktock::pieengine::Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld = false, qreal zoom = 0);
 
     /// For QML: a menu document (docs/menu-model.md). Returns false and sets
     /// lastError when the document is refused.
-    Q_INVOKABLE bool summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld = false);
+    Q_INVOKABLE bool summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld = false, qreal zoom = 0);
 
     /// For hosts in C++: a fan placed by the host (ticktock::pieengine::Anchor).
     void summonAnchored(const ticktock::pieengine::Menu &menu,
@@ -69,7 +78,8 @@ public:
                         const ticktock::pieengine::Anchor &anchor,
                         Mode mode,
                         bool isHome,
-                        bool buttonHeld = false);
+                        bool buttonHeld = false,
+                        qreal zoom = 0);
 
     /// For QML: a menu document opened as a fan with its apex at (x, y), in
     /// `form` (EdgeFan or CornerFan) starting at `spanStart` degrees clockwise
@@ -86,7 +96,8 @@ public:
                                    qreal deadRadius,
                                    Mode mode,
                                    bool isHome,
-                                   bool buttonHeld = false);
+                                   bool buttonHeld = false,
+                                   qreal zoom = 0);
 
     /// For QML: a menu document opened as a hollow ring (rule 2.32) around
     /// content that must stay in view, the rectangle (x, y, width, height):
@@ -102,7 +113,8 @@ public:
                                     bool plate,
                                     Mode mode,
                                     bool isHome,
-                                    bool buttonHeld = false);
+                                    bool buttonHeld = false,
+                                    qreal zoom = 0);
 
     Q_INVOKABLE void pointerMoved(qreal x, qreal y);
     Q_INVOKABLE void pointerPressed(qreal x, qreal y);
@@ -130,6 +142,8 @@ public:
     Mode mode() const;
     void setMode(Mode mode);
     qreal zoom() const;
+    bool rememberZoom() const;
+    void setRememberZoom(bool remember);
     QString hubLabel() const;
     QString hubDescription() const;
     QString hubIcon() const;
@@ -153,6 +167,7 @@ Q_SIGNALS:
     void changed();
     void errorChanged();
     void pointerChanged();
+    void rememberZoomChanged();
     /// A leaf was chosen: its id path and its action.
     void activated(const QStringList &path, const QString &actionType, const QVariantMap &actionArgs);
     void closed(CloseReason reason);
@@ -166,5 +181,7 @@ private:
     QRectF m_screen{0, 0, 1920, 1080};
     QString m_lastError;
     QPointF m_pointer;
+    bool m_rememberZoom = true;
+    qreal startZoom(qreal requested) const;
     void notePointer(qreal x, qreal y);
 };

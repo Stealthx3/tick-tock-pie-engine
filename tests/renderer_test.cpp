@@ -10,6 +10,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTest>
 
 class RendererTest : public QObject
@@ -19,6 +20,8 @@ class RendererTest : public QObject
 private Q_SLOTS:
     void initTestCase()
     {
+        // Pies remember their zoom in ticktockrc: never the maintainer's own.
+        QStandardPaths::setTestModeEnabled(true);
         m_engine.addImportPath(QStringLiteral(QML_IMPORT_DIR));
     }
 
