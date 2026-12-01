@@ -35,8 +35,9 @@ enum class Mode {
 };
 
 /// Sizes and thresholds, all at zoom 1. PLACEHOLDER values: the sizes are not
-/// set by the design documents yet; commitDistance and zoomStep are the motion
-/// studies' guesses (desktop "chain": rim + 60 px; "zoom": 12% per notch).
+/// set by the design documents yet; commitDistance is the motion studies'
+/// guess (desktop "chain": rim + 60 px). zoomStep is approved (looks spec,
+/// edition 5.13: effects.zoomStep, factor 1.12).
 /// See docs/status.md, Open points.
 struct Metrics {
     double hubRadius = 48; ///< PLACEHOLDER. The hub is the only dead zone (rule 1.12).
@@ -46,7 +47,7 @@ struct Metrics {
     double commitDistance = 60; ///< GUESS (motion studies): past the rim, a stroke opens the submenu.
     double listRowHeight = 32; ///< PLACEHOLDER. Rows of a list (below the third level, rule 2.23).
     double listWidth = 260; ///< PLACEHOLDER.
-    double zoomStep = 1.12; ///< GUESS (motion studies): one wheel notch.
+    double zoomStep = 1.12; ///< One notch (approved 2026-11-30: looks spec, effects.zoomStep).
     double minZoom = 0.5; ///< PLACEHOLDER (open point: remembered zoom and its limits).
     double maxZoom = 3.0; ///< PLACEHOLDER.
     double hollowRimDepth = 0.25; ///< Rule 2.32: a hollow ring's slices sit on a rim about a quarter of the radius deep (fraction of radius).

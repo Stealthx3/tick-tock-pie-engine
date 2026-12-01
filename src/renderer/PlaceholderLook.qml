@@ -275,11 +275,13 @@ Item {
     // A hubless fan (opened from The Timepiece): the host's widget takes the
     // hub's place, so the aimed name and its metadata sit on a small plate just
     // past the fan's apex, outside the rim on the fan's center line (rule 4.2).
-    // PLACEHOLDER look and gap (motion studies: "plate look: guess").
+    // The gap is the approved one (looks spec, edition 5.13, "apex plate":
+    // 14 px outside the rim at 1080p); the plate's look is the theme's, and
+    // this plain one is the placeholder.
     Rectangle {
         id: plate
         readonly property var lv: view.controller.levels.length > 0 ? view.controller.levels[view.controller.levels.length - 1] : null
-        readonly property real gap: 12 * view.controller.zoom
+        readonly property real gap: 14 * view.controller.zoom
         readonly property real dir: lv ? view.rad(lv.spanStart + lv.span / 2) : 0
         readonly property real cx: lv ? lv.x + (lv.radius + gap + height / 2) * Math.cos(dir) : 0
         readonly property real cy: lv ? lv.y + (lv.radius + gap + height / 2) * Math.sin(dir) : 0
