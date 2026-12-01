@@ -36,6 +36,12 @@ Item {
     readonly property int drainMs: 180 * motionScale
     readonly property int flipMs: 360 * motionScale
     readonly property int outlineMs: 120 * motionScale
+    // A change of form while open (full pie, edge fan, corner fan; a zoom
+    // step at an edge, decided 2026-12-01) swings every slice to its new
+    // place the short way round. PLACEHOLDER: the looks spec has no entry
+    // for it; this borrows effects.zoomStep (240 ms, ease-out), since a zoom
+    // step is what changes the form.
+    readonly property int morphMs: 240 * motionScale
 
     SystemPalette { id: palette; colorGroup: SystemPalette.Active }
 
@@ -151,11 +157,44 @@ Item {
                 model: level.isList || level.asNode ? 0 : level.modelData.slices.length
                 delegate: Item {
                     id: slice
+                    objectName: "slice" + index
                     required property int index
                     readonly property var modelData: level.modelData.slices[index]
                     readonly property var lv: level.modelData
                     anchors.fill: parent
                     opacity: modelData.enabled ? 1 : 0.35 // dimmed in place (rule 2.30)
+
+                    // Where the slice is drawn: its direction and width, which
+                    // follow the engine's through the morph (morphMs).
+                    readonly property real targetCenter: modelData.center
+                    readonly property real targetWidth: modelData.to - modelData.from
+                    property real shownCenter
+                    property real shownWidth
+                    readonly property real shownFrom: shownCenter - shownWidth / 2
+                    readonly property real shownTo: shownCenter + shownWidth / 2
+                    Component.onCompleted: { shownCenter = targetCenter; shownWidth = targetWidth }
+                    onTargetCenterChanged: morph()
+                    onTargetWidthChanged: morph()
+                    function morph() {
+                        // The short way round: never more than half a turn.
+                        const turn = ((targetCenter - shownCenter) % 360 + 540) % 360 - 180
+                        if (view.morphMs <= 0) {
+                            shownCenter = targetCenter
+                            shownWidth = targetWidth
+                            return
+                        }
+                        morphing.stop()
+                        centerMorph.from = shownCenter
+                        centerMorph.to = shownCenter + turn
+                        widthMorph.from = shownWidth
+                        widthMorph.to = targetWidth
+                        morphing.start()
+                    }
+                    ParallelAnimation {
+                        id: morphing
+                        NumberAnimation { id: centerMorph; target: slice; property: "shownCenter"; duration: view.morphMs; easing.type: Easing.OutCubic }
+                        NumberAnimation { id: widthMorph; target: slice; property: "shownWidth"; duration: view.morphMs; easing.type: Easing.OutCubic }
+                    }
 
                     // A flip slice shows its state, swapped halfway through the turn.
                     property bool shownChecked: modelData.checked
@@ -171,8 +210,8 @@ Item {
                         id: turn
                         origin.x: slice.lv.x; origin.y: slice.lv.y
                         axis {
-                            x: Math.sin(slice.modelData.center * Math.PI / 180)
-                            y: -Math.cos(slice.modelData.center * Math.PI / 180)
+                            x: Math.sin(slice.shownCenter * Math.PI / 180)
+                            y: -Math.cos(slice.shownCenter * Math.PI / 180)
                             z: 0
                         }
                         angle: 0
@@ -196,34 +235,34 @@ Item {
                             fillColor: slice.modelData.flip ? (slice.shownChecked ? palette.highlight : palette.button)
                                      : slice.modelData.aimed ? palette.highlight : (slice.modelData.chosen ? palette.midlight : palette.button)
                             Behavior on fillColor { enabled: !slice.modelData.flip; ColorAnimation { duration: slice.modelData.aimed ? view.fillMs : view.drainMs } }
-                            startX: slice.lv.x + slice.lv.innerRadius * Math.cos(view.rad(slice.modelData.from))
-                            startY: slice.lv.y + slice.lv.innerRadius * Math.sin(view.rad(slice.modelData.from))
+                            startX: slice.lv.x + slice.lv.innerRadius * Math.cos(view.rad(slice.shownFrom))
+                            startY: slice.lv.y + slice.lv.innerRadius * Math.sin(view.rad(slice.shownFrom))
                             PathLine {
-                                x: slice.lv.x + slice.lv.radius * Math.cos(view.rad(slice.modelData.from))
-                                y: slice.lv.y + slice.lv.radius * Math.sin(view.rad(slice.modelData.from))
+                                x: slice.lv.x + slice.lv.radius * Math.cos(view.rad(slice.shownFrom))
+                                y: slice.lv.y + slice.lv.radius * Math.sin(view.rad(slice.shownFrom))
                             }
                             PathArc {
-                                x: slice.lv.x + slice.lv.radius * Math.cos(view.rad(slice.modelData.to))
-                                y: slice.lv.y + slice.lv.radius * Math.sin(view.rad(slice.modelData.to))
+                                x: slice.lv.x + slice.lv.radius * Math.cos(view.rad(slice.shownTo))
+                                y: slice.lv.y + slice.lv.radius * Math.sin(view.rad(slice.shownTo))
                                 radiusX: slice.lv.radius; radiusY: slice.lv.radius
-                                useLargeArc: slice.modelData.to - slice.modelData.from > 180
+                                useLargeArc: slice.shownTo - slice.shownFrom > 180
                             }
                             PathLine {
-                                x: slice.lv.x + slice.lv.innerRadius * Math.cos(view.rad(slice.modelData.to))
-                                y: slice.lv.y + slice.lv.innerRadius * Math.sin(view.rad(slice.modelData.to))
+                                x: slice.lv.x + slice.lv.innerRadius * Math.cos(view.rad(slice.shownTo))
+                                y: slice.lv.y + slice.lv.innerRadius * Math.sin(view.rad(slice.shownTo))
                             }
                             PathArc {
                                 x: wedge.startX; y: wedge.startY
                                 radiusX: slice.lv.innerRadius; radiusY: slice.lv.innerRadius
                                 direction: PathArc.Counterclockwise
-                                useLargeArc: slice.modelData.to - slice.modelData.from > 180
+                                useLargeArc: slice.shownTo - slice.shownFrom > 180
                             }
                         }
                     }
                     Text {
                         readonly property real r: (slice.lv.innerRadius + slice.lv.radius) / 2
-                        x: slice.lv.x + r * Math.cos(view.rad(slice.modelData.center)) - width / 2
-                        y: slice.lv.y + r * Math.sin(view.rad(slice.modelData.center)) - height / 2
+                        x: slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2
+                        y: slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2
                         width: Math.max(40, (slice.lv.radius - slice.lv.innerRadius) * 1.1)
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap

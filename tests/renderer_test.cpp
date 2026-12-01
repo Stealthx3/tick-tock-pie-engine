@@ -14,6 +14,8 @@
 #include <QStandardPaths>
 #include <QTest>
 
+#include <cmath>
+
 class RendererTest : public QObject
 {
     Q_OBJECT
@@ -148,6 +150,61 @@ private Q_SLOTS:
         QVERIFY(ok.toBool());
         QVERIFY(!pie->property("listForm").toBool());
         QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 0);
+    }
+
+    // Decisions 7, 8 and 11 (2026-12-01): a change of form while open (here a
+    // zoom step that turns a pie into an edge fan) is animated: each slice
+    // swings to its new place instead of jumping. Selection never waits.
+    void changeOfFormIsAnimated()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                property alias view: pieView
+                function summon(json) { return pie.summonJson(json, 640, 640, PieController.NodeChain, false, false) }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { id: pieView; anchors.fill: parent; controller: pie; motionScale: 1 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QFile f(QStringLiteral(EXAMPLE_MENU));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(f.readAll()))));
+        QVERIFY(ok.toBool());
+        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 0); // Full: 160 px from the bottom
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        // The look's items are visual children, not QObject children.
+        std::function<QQuickItem *(QQuickItem *)> findSlice0 = [&](QQuickItem *item) -> QQuickItem * {
+            if (item->objectName() == QLatin1String("slice0")) {
+                return item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                if (QQuickItem *found = findSlice0(child)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        QQuickItem *slice = nullptr;
+        QTRY_VERIFY((slice = findSlice0(window->contentItem())));
+        const qreal before = slice->property("shownCenter").toReal();
+
+        QMetaObject::invokeMethod(pie, "zoomBy", Q_ARG(int, 1)); // 168 px: past the bottom edge
+        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 1); // EdgeFan
+        const qreal target = slice->property("targetCenter").toReal();
+        QVERIFY(std::fabs(std::remainder(target - before, 360.0)) > 1); // it has somewhere to go
+        // Not there at once (the delegate survived the change and animates)...
+        QVERIFY(std::fabs(std::remainder(slice->property("shownCenter").toReal() - target, 360.0)) > 1);
+        // ...and there in the end, the short way round.
+        QTRY_VERIFY(std::fabs(std::remainder(slice->property("shownCenter").toReal() - target, 360.0)) < 1e-3);
     }
 
     // A hubless fan from The Timepiece (rule 4.2): no hub is drawn, and the
