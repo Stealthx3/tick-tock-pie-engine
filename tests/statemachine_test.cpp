@@ -379,6 +379,9 @@ private Q_SLOTS:
     // button is the held activate. (a) Released over a slice, it chooses.
     // (b) Released over the hub without ever aiming at a slice, the pie stays
     // open and switches to activate-to-select: only a click or Enter chooses.
+    // (c) Aimed at a slice, dragged back to the hub and released, it cancels:
+    // the pie closes, choosing nothing (rules 1.4 and 1.12; kept by the
+    // maintainer, 2026-12-01).
     void heldSummonReleaseCases()
     {
         const Point c{960, 540};
@@ -419,6 +422,20 @@ private Q_SLOTS:
             pie.pointerReleased(on);
             QCOMPARE(rec.activated.size(), 1u);
             QCOMPARE(joined(rec.activated.front()), std::string("5"));
+        }
+        {
+            Recorder rec;
+            PieStateMachine pie({}, rec.callbacks());
+            pie.summon(testmenus::flat(8), c, screen, Mode::NodeChain, false, true);
+            const PieGeometry g = pie.levels().front().geometry;
+            pie.pointerMoved(pointAt(c, g.slices[2].center, g.radius - 10));
+            QCOMPARE(pie.aimed().value_or(99), 2u);
+            pie.pointerMoved({c.x + 3, c.y + 3});
+            pie.pointerReleased({c.x + 3, c.y + 3});
+            QVERIFY(!pie.isOpen());
+            QCOMPARE(rec.closed.size(), 1u);
+            QCOMPARE(int(rec.closed.front()), int(CloseReason::Cancelled));
+            QVERIFY(rec.activated.empty());
         }
     }
 
