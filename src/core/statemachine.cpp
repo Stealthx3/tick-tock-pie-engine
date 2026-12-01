@@ -243,9 +243,11 @@ void PieStateMachine::pointerMoved(Point p)
     }
     aim(t.kind == Target::Kind::Slice ? std::optional(t.index) : std::nullopt);
 
-    // Node chain: a stroke that carries a submenu slice past the rim and the
-    // commit distance opens the submenu where the stroke is (rule 1.9).
-    if (m_mode == Mode::NodeChain && m_pressed && m_aimed) {
+    // Node chain: a stroke, or a pointer only hovering (decided 2026-12-01),
+    // that carries a submenu slice past the rim and the commit distance opens
+    // the submenu where the pointer is (rule 1.9). Child rings open on the
+    // selection gesture only: their rings share one hub, so hovering aims.
+    if (m_mode == Mode::NodeChain && m_aimed) {
         const PieGeometry &g = m_levels.back().geometry;
         const MenuItem &item = m_levels.back().item->items[*m_aimed];
         if (g.form != PieForm::List && item.isSubmenu() && !opensInPlace(item, m_levels.size()) && distance(g.center, p) >= g.radius + m_metrics.commitDistancePx()) {

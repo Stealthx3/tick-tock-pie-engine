@@ -318,6 +318,44 @@ private Q_SLOTS:
         }
     }
 
+    // Hovering opens submenus (decided 2026-12-01): with no button held, a
+    // pointer carried past the rim and the commit distance on a submenu slice
+    // opens it there, as a stroke does. Child rings open only on selection.
+    void hoverOpensSubmenus()
+    {
+        Recorder rec;
+        PieStateMachine pie({}, rec.callbacks());
+        const Point c{960, 540};
+        pie.summon(testmenus::deep(8, 2), c, screen, Mode::NodeChain, false, false); // a key summon
+        const PieGeometry g = pie.levels().front().geometry;
+        const double a = g.slices[2].center;
+        pie.pointerMoved(pointAt(c, a, g.radius - 10));
+        QCOMPARE(pie.levels().size(), 1u); // on the slice: aimed only
+        QCOMPARE(pie.aimed().value_or(99), 2u);
+        const Point past = pointAt(c, a, g.radius + pie.metrics().commitDistancePx() + 5);
+        pie.pointerMoved(past);
+        QCOMPARE(pie.levels().size(), 2u);
+        QCOMPARE(pie.levels().back().chosenFromParent, 2u);
+        QCOMPARE(pie.levels().back().geometry.center.x, past.x);
+        QCOMPARE(pie.levels().back().geometry.center.y, past.y);
+        QVERIFY(!pie.held());
+        // Its slices are clicked as usual.
+        const PieGeometry &sub = pie.levels().back().geometry;
+        const Point leaf = pointAt(sub.center, sub.slices[0].center, sub.radius - 10);
+        pie.pointerMoved(leaf);
+        QCOMPARE(pie.levels().size(), 2u); // moving to a slice inside the rim opens nothing
+        pie.pointerPressed(leaf);
+        pie.pointerReleased(leaf);
+        QCOMPARE(rec.activated.size(), 1u);
+        QCOMPARE(joined(rec.activated.front()), std::string("2/2.0"));
+
+        PieStateMachine rings;
+        rings.summon(testmenus::deep(8, 3), c, screen, Mode::ChildRing, false, false);
+        const PieGeometry &rg = rings.levels().front().geometry;
+        rings.pointerMoved(pointAt(c, rg.slices[2].center, rg.radius + rings.metrics().commitDistancePx() + 5));
+        QCOMPARE(rings.levels().size(), 1u);
+    }
+
     void parentNodeClickReturnsToThatLevel()
     {
         PieStateMachine pie;
