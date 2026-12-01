@@ -109,6 +109,19 @@ private Q_SLOTS:
         const PieGeometry z = layoutLevel(8, {}, {0, 0}, screen, 0.5, 0, 0, m, nullptr, &a);
         QVERIFY(z.innerRadius >= std::hypot(100.0, 100.0));
 
+        // At the top edge (decided 2026-12-01) the ring shifts down until it
+        // fits, no longer centred on the icon; the same at every edge.
+        Anchor top = a;
+        top.hubless = false;
+        top.target = {900, 4, 64, 48};
+        const PieGeometry t = layoutLevel(8, {}, {0, 0}, screen, 1.0, 0, 0, m, nullptr, &top);
+        QCOMPARE(t.center.x, 932.0);
+        QCOMPARE(t.center.y, screen.y + t.radius);
+        top.target = {1900, 1060, 16, 16}; // the bottom-right corner
+        const PieGeometry br = layoutLevel(8, {}, {0, 0}, screen, 2.0, 0, 0, m, nullptr, &top);
+        QCOMPARE(br.center.x, screen.x + screen.width - br.radius);
+        QCOMPARE(br.center.y, screen.y + screen.height - br.radius);
+
         // A child ring around it starts at its rim.
         const PieGeometry child = layoutLevel(3, {}, {0, 0}, screen, 1.0, 1, 1, m, &w);
         QCOMPARE(child.innerRadius, w.radius);

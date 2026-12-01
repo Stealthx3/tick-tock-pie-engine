@@ -20,7 +20,7 @@ The maintainer's answers for this component (numbers as in the integration sessi
 - **18. Settings storage:** hybrid. KConfigXT-generated classes in every repository, each writing its own group in one `~/.config/ticktockrc`. `[Pie][Zoom]` moves to a `.kcfg`. *Built as:* pending.
 - **31, 32. Back direction:** a child slice that points back at its parent is rotated away from the back direction, and every child pie adds a Back slice, in the back direction, to the previous node. *Built as:* pending.
 - **34. File pie near an edge:** the edge fan wins (rule 1.6); categories keep their order, not their fixed angles. *Built as:* pending.
-- **36. Ring at the top edge:** a ring (or zoomed pie) that would run off the top shifts to fit on screen, even though it no longer centres on the item. *Built as:* pending.
+- **36. Ring at the top edge:** a ring (or zoomed pie) that would run off the top shifts to fit on screen, even though it no longer centres on the item. *Built as:* `layoutLevel()`: a hollow ring is clamped whole onto the screen, at every edge alike (interpretation: the question named the top). Regular pies at an edge become edge or corner fans instead (decisions 7, 8 and 34).
 
 ## 2026-12-01: Each pie remembers its own zoom, as an accessibility setting
 
