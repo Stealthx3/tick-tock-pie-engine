@@ -43,8 +43,8 @@ Item {
     readonly property int regrowMs: 280 * factor("submenu")
     readonly property int fillMs: 120 * factor("aimHighlight")
     readonly property int drainMs: 180 * factor("aimHighlight")
-    readonly property int flipMs: 360 * motionScale
-    readonly property int outlineMs: 120 * motionScale
+    readonly property int flipMs: 360 * factor("controls")
+    readonly property int outlineMs: 120 * factor("aimHighlight")
     // A change of form while open (full pie, edge fan, corner fan; a zoom
     // step at an edge, decided 2026-12-01) swings every slice to its new
     // place the short way round. PLACEHOLDER: the looks spec has no entry

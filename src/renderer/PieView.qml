@@ -23,7 +23,8 @@ Item {
     /// The factor for every effect now: the override, or AllEffects.
     readonly property real effectiveMotionScale: motionScale >= 0 ? motionScale : AnimationSpeed.allEffects
     /// One factor per pie effect (shell settings list): `opening`, `closing`,
-    /// `aimHighlight`, `hubLabel`, `swap`, `submenu`, `zoom`. Each is the
+    /// `aimHighlight`, `hubLabel`, `swap`, `submenu`, `zoom`, and `controls` (flip switches,
+    /// [Controls] ControlsSpeed). Each is the
     /// override, or the setting for that effect, or AllEffects.
     readonly property QtObject speed: QtObject {
         readonly property bool overridden: view.motionScale >= 0
@@ -34,6 +35,7 @@ Item {
         readonly property real swap: overridden ? view.motionScale : AnimationSpeed.swap
         readonly property real submenu: overridden ? view.motionScale : AnimationSpeed.submenu
         readonly property real zoom: overridden ? view.motionScale : AnimationSpeed.zoom
+        readonly property real controls: overridden ? view.motionScale : AnimationSpeed.controls
     }
     /// The look to draw with: a Component whose root item declares
     /// `required property PieController controller` and, optionally,

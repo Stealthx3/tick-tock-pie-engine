@@ -95,6 +95,9 @@ void AnimationSpeed::reload()
         different = different || f != m_effects[i];
         m_effects[i] = f;
     }
+    const std::optional<qreal> controls = factorOf(m_config->group(QStringLiteral("Controls")).readEntry("ControlsSpeed", QString()));
+    different = different || controls != m_controls;
+    m_controls = controls;
     if (different) {
         Q_EMIT changed();
     }
@@ -135,4 +138,8 @@ qreal AnimationSpeed::submenu() const
 qreal AnimationSpeed::zoom() const
 {
     return effect(6);
+}
+qreal AnimationSpeed::controls() const
+{
+    return m_controls.value_or(m_all);
 }

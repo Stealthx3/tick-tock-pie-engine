@@ -10,6 +10,7 @@
 // ~/.config/ticktockrc:
 //   [Animation] AllEffects=<step>      every effect; owned by the shell
 //   [Pie] OpeningSpeed=<step>          one pie effect; absent follows AllEffects
+//   [Controls] ControlsSpeed=<step>    flip switches; owned by tick-tock-controls
 //
 // Changes made elsewhere apply live (KConfigWatcher); summons also reread the
 // file. PieView hands the factors to the look (docs/looks.md); a host that
@@ -49,6 +50,10 @@ class AnimationSpeed : public QObject
     Q_PROPERTY(qreal swap READ swap NOTIFY changed)
     Q_PROPERTY(qreal submenu READ submenu NOTIFY changed)
     Q_PROPERTY(qreal zoom READ zoom NOTIFY changed)
+    /// The "Controls" effect (flip switches flipping, ...): [Controls]
+    /// ControlsSpeed, which tick-tock-controls owns, or AllEffects. The pie
+    /// draws flip slices itself, so it follows the same key.
+    Q_PROPERTY(qreal controls READ controls NOTIFY changed)
 
 public:
     static AnimationSpeed *instance();
@@ -70,6 +75,7 @@ public:
     qreal swap() const;
     qreal submenu() const;
     qreal zoom() const;
+    qreal controls() const;
 
 Q_SIGNALS:
     void changed();
@@ -84,4 +90,5 @@ private:
     qreal m_all = 1;
     /// Per pie effect, in pieKeys() order; empty: follows AllEffects.
     std::optional<qreal> m_effects[7];
+    std::optional<qreal> m_controls; ///< [Controls] ControlsSpeed; empty: AllEffects.
 };

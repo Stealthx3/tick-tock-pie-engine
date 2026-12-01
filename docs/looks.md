@@ -25,7 +25,7 @@ PieView {
 |---|---|---|
 | `controller` | `required property PieController` | at creation |
 | `motionScale` | `property real` (optional) | bound to `PieView.effectiveMotionScale`: the animation speed for every effect, 1 is Standard (today's feel), 0 is Off (no animation), larger is slower. It follows the user's setting unless the host overrides it (`docs/animation-speed.md`). |
-| `speed` | `property QtObject` (optional) | `PieView.speed`: one factor per pie effect (`opening`, `closing`, `aimHighlight`, `hubLabel`, `swap`, `submenu`, `zoom`); multiply each effect's Standard duration by its own. |
+| `speed` | `property QtObject` (optional) | `PieView.speed`: one factor per pie effect (`opening`, `closing`, `aimHighlight`, `hubLabel`, `swap`, `submenu`, `zoom`), and `controls` for flip switches (`[Controls] ControlsSpeed`); multiply each effect's Standard duration by its own. |
 
 ## What a look may read
 
