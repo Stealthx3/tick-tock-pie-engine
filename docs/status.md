@@ -98,6 +98,21 @@ Branch `remembered-zoom`, PR #10. Maintainer decision (`docs/decisions.md`): eve
 - Tests: `renderer.rememberedzoom` (10 checks, including the cross-process path under `dbus-run-session`) and `core.statemachine` (`setZoom`). Lab: 7/7 tests pass on Arch (plasma-free plus kconfig, Qt 6.12.1) and on Ubuntu 26.04 (Plasma 6.6.7). `renderer.pieview` now runs in QStandardPaths test mode.
 - Other components' tests that build a `PieController` read the real `ticktockrc` unless they enable QStandardPaths test mode or set `rememberZoom: false`.
 
+## Robustness (overnight, in review)
+
+Branch `core-robustness`. New test `tick-tock-pie-engine.core.robustness`, also run under ASan and UBSan in the lab. It covers:
+- malformed, truncated, invalid UTF-8, 500-deep and 5000-wide menu documents;
+- empty or all-dimmed menus built in C++;
+- summons on screens of no size or of values that are not numbers;
+- points that are NaN, infinite or 10^12 px away;
+- 300 seeded runs of 200 random intents over six menus, checking that the state stays consistent after each one.
+
+Found and fixed: a pointer position that was not a number aimed at an undefined slice and made the layout not finite. Now:
+- moves and presses that are not finite are ignored; a release that is not finite ends the press without choosing;
+- a summon point that is not finite opens the pie at the screen's center;
+- a screen rect, zoom or anchor field that is not finite is sanitized;
+- `PieController.pointer` never carries NaN to a look.
+
 ## Next
 
 - Merge the M1 pull requests here and in tick-tock-input; tick-tock-shell moves the pins.
