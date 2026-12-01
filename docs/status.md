@@ -105,7 +105,7 @@ Branch `restore-bloom`. When a control or reel in the pie's place closes back to
 Fixed on the way:
 - `PlaceholderLook` used the level count as its Repeater model. Qt resets an integer model on every change, so every level was rebuilt and re-bloomed whenever a submenu opened or closed. Level slots are now a list model changed only at its end: a level blooms once.
 - `PieView` built its look twice at creation (once for the controller being set, once on completion). It now builds it once.
-- Child rings (branch `list-submenu-placement`, in review): a submenu chosen from a list below the third level opened at the list's own corner and covered it whole. It now opens beside its row, as in a node chain (test `childRingListSubmenuBesideItsRow`).
+- Child rings (merged, #20): a submenu chosen from a list below the third level opened at the list's own corner and covered it whole. It now opens beside its row, as in a node chain (test `childRingListSubmenuBesideItsRow`).
 
 Test `renderer.pieview` `restoredPieReblooms`: the signal fires on Back but not when a control finishes; the root level's item survives a new level and the restore; it fades to nothing and grows back; the regrow values are the approved ones.
 
@@ -133,7 +133,7 @@ Qt 6.11 and 6.12 crash on a context-menu event with a null position (a right-pre
 - Test `renderer.context-menu-guard`: installed by the import alone; the crashing event is swallowed on windows made before and after the import; other positions, windows with a focus item and windows that are not Qt Quick pass through. `--unguarded` dies with SIGSEGV on Arch's Qt 6.12.1. Ubuntu's Qt 6.10.2 is not affected, and the guard is harmless there.
 - Once it is merged, the Table removes its own copy. Remove this guard once the supported Qt range has the fix.
 
-## The List form (rule 2.41; asked for by tick-tock-context-pies, in review)
+## The List form (rule 2.41; asked for by tick-tock-context-pies): merged (#19)
 
 Branch `list-form`. A summon can show the whole menu as a themed list (Shift held on a right-click, per app, or system-wide for screen-reader users): `summonJson(..., zoomKey, "list")`, `SummonForm::List` in C++, `PieController.listForm` for looks. Contract in `docs/menu-model.md`, "The List form".
 - Every level a list; more than eight items stay a list; controls still open in place.
