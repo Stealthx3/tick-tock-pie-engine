@@ -30,7 +30,9 @@ class PieController : public QObject
     /// The engine's sizes at zoom 1, in logical pixels, for hosts that must
     /// know how big a pie will be before they summon it (The Timepiece's
     /// fit-or-flip check: a fan's radius is `metrics.radius * zoom`). Keys:
-    /// hubRadius, radius, ringWidth, nodeRadius, commitDistance,
+    /// hubRadius, radius, ringWidth, nodeRadius, commitDistanceMm (millimetres;
+    /// see pixelsPerMillimetre), commitDistance (the same in pixels at the
+    /// density when read; kept for older hosts),
     /// listRowHeight, listWidth, hollowGap, homeDotRadius, zoomStep, minZoom,
     /// maxZoom (geometry.h, Metrics). Read only: hosts never change them.
     Q_PROPERTY(QVariantMap metrics READ metrics CONSTANT)
@@ -54,6 +56,13 @@ class PieController : public QObject
     Q_PROPERTY(QVariantList levels READ levels NOTIFY changed)
     /// The screen the pie is on, in the coordinates the intents use.
     Q_PROPERTY(QRectF screen READ screen WRITE setScreen NOTIFY changed)
+    /// Logical pixels per millimetre on the pie's screen, for physical
+    /// distances (the node chain's commit distance, decided 2026-12-01).
+    /// By default it is read from the QScreen matching `screen` (its logical
+    /// width over its physical width), or 96 DPI when the screen does not
+    /// report a physical size. A host that knows better sets it; setting 0
+    /// (or resetting) goes back to reading it from the screen.
+    Q_PROPERTY(qreal pixelsPerMillimetre READ pixelsPerMillimetre WRITE setPixelsPerMillimetre RESET resetPixelsPerMillimetre NOTIFY changed)
     Q_PROPERTY(QString lastError READ lastError NOTIFY errorChanged)
     /// Where the pointer was last seen, in the same coordinates as the levels'
     /// x and y (the screen's origin subtracted), for looks that draw an aim hand
@@ -199,6 +208,9 @@ public:
     int aimedIndex() const;
     QVariantList levels() const;
     QRectF screen() const;
+    qreal pixelsPerMillimetre() const;
+    void setPixelsPerMillimetre(qreal pixelsPerMm);
+    void resetPixelsPerMillimetre();
     void setScreen(const QRectF &screen);
     QString lastError() const;
     QPointF pointer() const;
@@ -223,17 +235,21 @@ Q_SIGNALS:
     void closed(CloseReason reason);
     /// A deliberate click on the hub of a pie that is not the home pie.
     void homeRequested(qreal x, qreal y);
-    /// A flip slice flipped: its id path, new state, binding and action.
     /// A control or reel in the pie's place closed back to the pie (Back,
     /// rule 2.7): controlActive went false and the pie is open again, aimed
     /// at the slice. Looks re-bloom the restored level (docs/looks.md);
     /// tick-tock-controls folds its own view meanwhile.
     void restored();
+    /// A flip slice flipped: its id path, new state, binding and action.
     void toggled(const QStringList &path, bool checked, const QString &binding, const QString &actionType, const QVariantMap &actionArgs);
 
 private:
     ticktock::pieengine::PieStateMachine m_engine;
     QRectF m_screen{0, 0, 1920, 1080};
+    /// Set by the host; 0: read from the screen (updateDensity()).
+    qreal m_hostPixelsPerMm = 0;
+    /// Reads the density for m_screen into the engine.
+    void updateDensity();
     QString m_lastError;
     QPointF m_pointer;
     bool m_wasControlActive = false;

@@ -73,6 +73,9 @@ public:
     explicit PieStateMachine(Metrics metrics = {}, Callbacks callbacks = {});
 
     void setCallbacks(Callbacks callbacks);
+    /// The pie's screen density, for physical distances (the commit
+    /// distance); ignored unless positive and finite.
+    void setPixelsPerMillimetre(double pixelsPerMm);
 
     /// Opens `menu` with its hub at `at`. `isHome` marks the home pie (its hub
     /// click does not ask for home again). `buttonHeld` is true when the

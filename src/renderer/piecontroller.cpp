@@ -7,6 +7,11 @@
 
 #include <menuformat.h>
 
+#include <QGuiApplication>
+#include <QScreen>
+
+#include <cmath>
+
 using namespace ticktock::pieengine;
 
 namespace
@@ -83,6 +88,7 @@ PieController::PieController(QObject *parent)
 
 void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey, SummonForm form)
 {
+    updateDensity();
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
     m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), std::nullopt, form);
     notePointer(at.x(), at.y());
@@ -110,6 +116,7 @@ bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode,
 
 void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor &anchor, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey)
 {
+    updateDensity();
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
     m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), anchor);
 }
@@ -295,7 +302,10 @@ QVariantMap PieController::metrics() const
             {QStringLiteral("radius"), m.radius},
             {QStringLiteral("ringWidth"), m.ringWidth},
             {QStringLiteral("nodeRadius"), m.nodeRadius},
-            {QStringLiteral("commitDistance"), m.commitDistance},
+            {QStringLiteral("commitDistanceMm"), m.commitDistanceMm},
+            // Kept for hosts written before it became physical: pixels at
+            // the screen's density when the map is read.
+            {QStringLiteral("commitDistance"), m.commitDistancePx()},
             {QStringLiteral("listRowHeight"), m.listRowHeight},
             {QStringLiteral("listWidth"), m.listWidth},
             {QStringLiteral("hollowGap"), m.hollowGap},
@@ -334,8 +344,54 @@ void PieController::setScreen(const QRectF &screen)
 {
     if (screen != m_screen) {
         m_screen = screen;
+        updateDensity();
         Q_EMIT changed();
     }
+}
+qreal PieController::pixelsPerMillimetre() const
+{
+    return m_engine.metrics().pixelsPerMm;
+}
+void PieController::setPixelsPerMillimetre(qreal pixelsPerMm)
+{
+    m_hostPixelsPerMm = std::isfinite(pixelsPerMm) && pixelsPerMm > 0 ? pixelsPerMm : 0;
+    updateDensity();
+    Q_EMIT changed();
+}
+void PieController::resetPixelsPerMillimetre()
+{
+    setPixelsPerMillimetre(0);
+}
+void PieController::updateDensity()
+{
+    qreal density = m_hostPixelsPerMm;
+    if (density <= 0) {
+        // The QScreen showing `screen`: the one with that geometry, else one
+        // of that size (a host may give the screen in surface coordinates),
+        // else the primary screen.
+        QScreen *found = nullptr;
+        const bool gui = qobject_cast<QGuiApplication *>(QCoreApplication::instance());
+        const auto screens = gui ? QGuiApplication::screens() : QList<QScreen *>();
+        for (QScreen *s : screens) {
+            if (QRectF(s->geometry()) == m_screen) {
+                found = s;
+                break;
+            }
+        }
+        for (QScreen *s : screens) {
+            if (!found && QSizeF(s->geometry().size()) == m_screen.size()) {
+                found = s;
+            }
+        }
+        if (!found && gui) {
+            found = QGuiApplication::primaryScreen();
+        }
+        // Logical pixels over millimetres; 96 DPI where the size is unknown
+        // (virtual and offscreen screens report none).
+        const qreal mm = found ? found->physicalSize().width() : 0;
+        density = found && mm > 0 ? found->geometry().width() / mm : 96.0 / 25.4;
+    }
+    m_engine.setPixelsPerMillimetre(density);
 }
 QPointF PieController::pointer() const
 {

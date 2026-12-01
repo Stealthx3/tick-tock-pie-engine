@@ -247,7 +247,7 @@ private Q_SLOTS:
         pie.setControlsAvailable(true);
         pie.summon(mixed(), centre, screen, Mode::NodeChain, false, true);
         const PieGeometry &g = pie.levels().back().geometry;
-        const double far = g.radius + pie.metrics().commitDistance + 40;
+        const double far = g.radius + pie.metrics().commitDistancePx() + 40;
         pie.pointerMoved(pointAt(g.center, g.slices[3].center, far));
         QCOMPARE(pie.levels().size(), std::size_t(1)); // crossing opens no node
         pie.pointerReleased(pointAt(g.center, g.slices[3].center, far));

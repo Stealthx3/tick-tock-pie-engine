@@ -10,6 +10,8 @@
 
 #include <QTest>
 
+#include <cmath>
+
 using namespace ticktock::pieengine;
 
 namespace
@@ -57,7 +59,7 @@ std::string strokeNodeChain(PieStateMachine &pie, const std::vector<int> &direct
     for (std::size_t leg = 0; leg < directions.size(); ++leg) {
         const PieGeometry &g = pie.levels().back().geometry;
         const double angle = g.slices[std::size_t(directions[leg])].center;
-        const double reach = g.radius + pie.metrics().commitDistance * pie.zoom() + 20;
+        const double reach = g.radius + pie.metrics().commitDistancePx() + 20;
         const Point start = g.center;
         for (int i = 1; i <= 20; ++i) {
             p = pointAt(start, angle, reach * i / 20.0);
@@ -383,6 +385,36 @@ private Q_SLOTS:
 
     // A slice's description changes while the pie is open (a live value on
     // the status pie): the hub and the slice show it at once.
+    // The commit distance is physical (decided 2026-12-01): the same
+    // millimetres on every screen and at every zoom.
+    void commitDistanceIsPhysical()
+    {
+        for (const double pxPerMm : {96.0 / 25.4, 8.0}) {
+            for (const double zoom : {1.0, 2.0}) {
+                PieStateMachine pie;
+                pie.setPixelsPerMillimetre(pxPerMm);
+                pie.summon(testmenus::deep(4, 2), {960, 540}, screen, Mode::NodeChain, false, true, zoom);
+                const PieGeometry g = pie.levels().front().geometry;
+                const double commit = pie.metrics().commitDistanceMm * pxPerMm;
+                QCOMPARE(pie.metrics().commitDistancePx(), commit);
+                // Older code that read the pixel field and scaled it by zoom
+                // still strokes past the distance with its margin.
+                QVERIFY(pie.metrics().commitDistance * pie.metrics().minZoom + 80 > pie.metrics().commitDistanceMm * 96.0 / 25.4);
+                const double a = g.slices[0].center;
+                pie.pointerMoved(pointAt(g.center, a, g.radius + commit - 2));
+                QCOMPARE(pie.levels().size(), 1u); // not yet
+                pie.pointerMoved(pointAt(g.center, a, g.radius + commit + 2));
+                QCOMPARE(pie.levels().size(), 2u); // past it: the submenu opens
+            }
+        }
+        // Not a density: ignored.
+        PieStateMachine pie;
+        const double before = pie.metrics().pixelsPerMm;
+        pie.setPixelsPerMillimetre(0);
+        pie.setPixelsPerMillimetre(std::nan(""));
+        QCOMPARE(pie.metrics().pixelsPerMm, before);
+    }
+
     void setEnabledDimsLive()
     {
         PieStateMachine pie;
