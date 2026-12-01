@@ -500,6 +500,24 @@ private Q_SLOTS:
         }
     }
 
+    // Below the third level, child rings give way to lists; a list's submenu
+    // opens beside its row, never on top of the list it came from.
+    void childRingListSubmenuBesideItsRow()
+    {
+        PieStateMachine pie;
+        pie.summon(testmenus::deep(8, 5), {960, 540}, screen, Mode::ChildRing, false, false);
+        while (pie.levels().size() < 5) {
+            pie.step(1);
+            pie.select();
+        }
+        const PieGeometry &list = pie.levels()[3].geometry;
+        const PieGeometry &sub = pie.levels()[4].geometry;
+        QCOMPARE(list.form, PieForm::List);
+        QCOMPARE(sub.form, PieForm::List);
+        QCOMPARE(sub.center.x, list.center.x + list.width);
+        QCOMPARE(sub.center.y, list.center.y);
+    }
+
     void hollowRingOpening()
     {
         Anchor a;
@@ -535,23 +553,6 @@ private Q_SLOTS:
             QVERIFY(!pie.isOpen());
             QVERIFY(rec.activated.empty());
         }
-    }
-    // Below the third level, child rings give way to lists; a list's submenu
-    // opens beside its row, never on top of the list it came from.
-    void childRingListSubmenuBesideItsRow()
-    {
-        PieStateMachine pie;
-        pie.summon(testmenus::deep(8, 5), {960, 540}, screen, Mode::ChildRing, false, false);
-        while (pie.levels().size() < 5) {
-            pie.step(1);
-            pie.select();
-        }
-        const PieGeometry &list = pie.levels()[3].geometry;
-        const PieGeometry &sub = pie.levels()[4].geometry;
-        QCOMPARE(list.form, PieForm::List);
-        QCOMPARE(sub.form, PieForm::List);
-        QCOMPARE(sub.center.x, list.center.x + list.width);
-        QCOMPARE(sub.center.y, list.center.y);
     }
 };
 

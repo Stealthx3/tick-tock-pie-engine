@@ -105,6 +105,7 @@ Branch `restore-bloom`. When a control or reel in the pie's place closes back to
 Fixed on the way:
 - `PlaceholderLook` used the level count as its Repeater model. Qt resets an integer model on every change, so every level was rebuilt and re-bloomed whenever a submenu opened or closed. Level slots are now a list model changed only at its end: a level blooms once.
 - `PieView` built its look twice at creation (once for the controller being set, once on completion). It now builds it once.
+- Child rings (branch `list-submenu-placement`, in review): a submenu chosen from a list below the third level opened at the list's own corner and covered it whole. It now opens beside its row, as in a node chain (test `childRingListSubmenuBesideItsRow`).
 
 Test `renderer.pieview` `restoredPieReblooms`: the signal fires on Back but not when a control finishes; the root level's item survives a new level and the restore; it fades to nothing and grows back; the regrow values are the approved ones.
 
@@ -122,8 +123,6 @@ Found and fixed: a pointer position that was not a number aimed at an undefined 
 - a summon point that is not finite opens the pie at the screen's center;
 - a screen rect, zoom or anchor field that is not finite is sanitized;
 - `PieController.pointer` never carries NaN to a look.
-
-Also fixed (branch `list-submenu-placement`, in review): in child-ring mode, a submenu chosen from a list below the third level opened at the list's own corner and covered it whole. It now opens beside its row, as in a node chain (test `childRingListSubmenuBesideItsRow`).
 
 ## Context-menu guard for every Qt Quick window (in review)
 
