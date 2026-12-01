@@ -332,7 +332,7 @@ private Q_SLOTS:
         pie.pointerMoved(pointAt(c, a, g.radius - 10));
         QCOMPARE(pie.levels().size(), 1u); // on the slice: aimed only
         QCOMPARE(pie.aimed().value_or(99), 2u);
-        const Point past = pointAt(c, a, g.radius + pie.metrics().commitDistance() + 5);
+        const Point past = pointAt(c, a, g.radius + pie.metrics().commitDistancePx() + 5);
         pie.pointerMoved(past);
         QCOMPARE(pie.levels().size(), 2u);
         QCOMPARE(pie.levels().back().chosenFromParent, 2u);
@@ -352,7 +352,7 @@ private Q_SLOTS:
         PieStateMachine rings;
         rings.summon(testmenus::deep(8, 3), c, screen, Mode::ChildRing, false, false);
         const PieGeometry &rg = rings.levels().front().geometry;
-        rings.pointerMoved(pointAt(c, rg.slices[2].center, rg.radius + rings.metrics().commitDistance() + 5));
+        rings.pointerMoved(pointAt(c, rg.slices[2].center, rg.radius + rings.metrics().commitDistancePx() + 5));
         QCOMPARE(rings.levels().size(), 1u);
     }
 
