@@ -3,60 +3,112 @@
 
 # Zoom and the remembered zoom
 
-Every pie can be grown or shrunk while it is open (rule 1.15). Zoom changes only the size: slices keep their order, directions and actions, and hit targets still run to the screen edge. The layout engine applies it (`geometry.h`, `Metrics`); the state machine holds the open pie's zoom (`PieStateMachine::zoomBy`).
+Every pie can be grown or shrunk while it is open (rule 1.15). Zoom changes only the size: slices keep their order, directions and actions, and hit targets still reach the screen edge. The layout engine applies it (`geometry.h`, `Metrics`), and the state machine holds the open pie's zoom (`PieStateMachine::zoomBy`, `setZoom`).
 
 | | Value | Source |
 |---|---|---|
 | One notch | ×1.12 | motion studies, "Pie zoom" (GUESS) |
-| Smallest, largest | 0.5, 3.0 | PLACEHOLDER (decision log, "Zoom": limits open) |
+| Smallest, largest | 0.5, 3.0 | PLACEHOLDER (decision log, "Zoom": limits still open) |
 
-Notches add up smoothly, and nothing snaps (motion studies). The limits are hard stops: a notch past them does nothing.
+Notches add up smoothly, and nothing snaps (motion studies). The limits are hard stops: a notch past them does nothing. Zoom needs no pointer: Ctrl with plus or minus, the controller triggers and a pinch reach the same `zoomBy` intent through the input layer (rule 1.15, device and input matrix).
 
-## Remembered zoom: one per device
+## The remembered zoom: an accessibility setting
 
-The maintainer decided on 2026-12-01: **"Remember everywhere"**. This answers the decision log's open point "Zoom: whether a pie remembers its zoom per device, per app or not at all". Every pie and The Timepiece share **one** remembered zoom on a device. If a pie is grown anywhere, the next pie opens at that size: the home pie, a context pie, a fan from The Timepiece, a hollow ring.
+Maintainer decision, 2026-12-01 (`docs/decisions.md`): **each pie and The Timepiece remember their own zoom, per device.** It is an accessibility setting, not a cache. The rules that follow from this:
 
-- **Where it is kept:** the user's config folder (`$XDG_CONFIG_HOME`, usually `~/.config`), file `ticktockrc`, group `[Pie]`, key `Zoom` (a number, 1 when absent). The file is meant for shell-wide Tick-Tock settings that every host reads. "Per device" means per machine: the config folder is per user and per machine.
-  ```ini
-  [Pie]
-  Zoom=1.2544
-  ```
-- **Who writes it:** `PieController.zoomBy()` while a pie is open, and anyone who sets `RememberedZoom.zoom` (for example The Timepiece, or the settings app's "Pie size (zoom)", shell settings list). Writes are delayed until 250 ms after the last change, so a burst of wheel notches is one write. They are flushed when the host exits.
-- **Other processes:** every write is made with `KConfig::Notify`, and each host watches the file with `KConfigWatcher`. A change made in one host (the home pie's process) reaches the others (The Timepiece, context pies) without a restart. A pie that is already open keeps its size; the next summon uses the new value. KConfigWatcher needs the session D-Bus. Without it, a host still reads the file at start and on its own changes.
+- **Written at once.** Every change is synced to disk immediately, so nothing is lost on a crash or a logout.
+- **Never reset silently.** A stored value is rewritten only when the user changes it: by zooming, or through the settings page's set or reset. A value outside the limits is clamped when used, but stays in the file as written. A value that is not a number reads as the default and stays too. A version bump or a changed menu never touches it, because the key is the pie, not the menu's contents.
+- **Live everywhere.** A change made in one process (by zooming, or on the settings page) reaches every host through KConfigWatcher. A pie that is open under that key resizes at once, and the next summon starts there. Summons also reread the file, so this holds even without a session D-Bus.
+- **Settable outside the gesture.** There is a per-key API and a documented file, for the shell's settings page (see "For the settings page").
+
+### Where it is kept
+
+The user's config folder (`$XDG_CONFIG_HOME`, usually `~/.config`), file `ticktockrc`, group `[Pie][Zoom]`, one entry per key. A key with no entry is at the default, 1 (the theme's size). "Per device" means per machine: the config folder belongs to one user on one machine.
+
+```ini
+[Pie][Zoom]
+home=1.2544
+window=0.8929
+timepiece/clock=1.4
+timepiece/home=1.12
+```
+
+### Keys
+
+A key names one pie, or The Timepiece itself. It must stay the same between versions and between openings. Hosts pass it at summon (see "API"). Keys in use and reserved:
+
+| Key | Element | Host |
+|---|---|---|
+| `home` | The home pie (Meta) | tick-tock-home-search |
+| `table` | The Table's pie (the desktop) | tick-tock-table |
+| `widget` | A widget's pie on the Table | tick-tock-table |
+| `file`, `folder`, `image` | Context pies on a file, a folder, an image | tick-tock-context-pies |
+| `context` | The dynamic context pie (any other context) | tick-tock-context-pies |
+| `window` | The window pie | tick-tock-windows |
+| `notification` | The notification pie | tick-tock-notifications |
+| `status` | The status pie | tick-tock-timepiece |
+| `timepiece/clock` | The Timepiece's own size (not a pie: read and written with `zoomFor` and `setZoomFor`) | tick-tock-timepiece |
+| `timepiece/home`, `timepiece/status`, `timepiece/tray`, `timepiece/app` | The fans opened from The Timepiece | tick-tock-timepiece |
+
+A new element picks a short lowercase key, with `component/element` when one component owns several. It adds the key here through a pull request, since the key list is part of this shared interface.
+
+**A pie that passes no key** uses the controller's `zoomKey`. When that is empty too, it uses its menu root's `id` (every menu has one: `docs/menu-model.md`). That is stable only when the root id is. A host whose root ids change between openings (for example `file:<path>`) must pass a key, or every opening gets a new entry that starts at the default.
 
 ## API (QML module `org.ticktock.pieengine`)
 
-**`RememberedZoom`**, a singleton. One instance per process, shared by every QML engine and every `PieController`:
+**`RememberedZoom`** is a singleton: one instance per process, shared by every QML engine and every `PieController`.
 
 | Member | |
 |---|---|
-| `zoom` (`real`, read/write) | The remembered zoom, clamped to the limits. Setting it saves it. |
-| `minimum`, `maximum`, `step` (`real`, constant) | 0.5, 3.0, 1.12 |
-| `zoomBy(int notches)` | Grows (positive) or shrinks the remembered zoom without a pie open. |
-| `flush()` | Writes a pending change now. |
-| `zoomChanged()` | Changed here or in another process. |
+| `zoomFor(key)` | The zoom for `key`, clamped; `defaultZoom` when none is stored, and for an empty key. |
+| `setZoomFor(key, zoom)` | Stores `zoom`, clamped, and writes it at once. Ignored for an empty key or a value that is not a number. |
+| `zoomBy(key, notches)` | Grows (positive) or shrinks `key`'s zoom by notches. |
+| `isSet(key)` | Whether `key` has a stored zoom. |
+| `reset(key)`, `resetAll()` | Back to the default: removes the entry, or every entry. |
+| `reload()` | Rereads the file (summons do this themselves). |
+| `keys` (`list<string>`) | Every key with a stored zoom, sorted. |
+| `minimum`, `maximum`, `step`, `defaultZoom` | 0.5, 3.0, 1.12 and 1. |
+| `revision` (`int`) | Grows on every change. Bind with `RememberedZoom.revision, RememberedZoom.zoomFor("timepiece/clock")` so the binding updates. |
+| `zoomChanged(key)`, `changed()` | One key changed, here or in another process (resets included), or anything changed. |
 
 **`PieController`:**
 
-- `rememberZoom` (`bool`, default `true`): summons start at `RememberedZoom.zoom`, and `zoomBy()` saves the new size there. When it is `false`, a summon starts at 1 (or keeps the open pie's size when a summon replaces an open pie), and nothing is saved. Use `false` for previews and tests.
-- Every summon call takes a last, optional `zoom`. A value of 0 or less (the default) means the remembered zoom; any other value opens the pie at that size, clamped to the limits. A pie opened at an explicit size still saves its zoom when `zoomBy()` grows or shrinks it.
-  - `summonJson(json, x, y, mode, isHome, buttonHeld = false, zoom = 0)`
-  - `summonFanJson(json, x, y, form, spanStart, hubless, deadRadius, mode, isHome, buttonHeld = false, zoom = 0)`
-  - `summonRingJson(json, x, y, width, height, plate, mode, isHome, buttonHeld = false, zoom = 0)`
-  - C++: `summon(menu, at, mode, isHome, buttonHeld = false, zoom = 0)` and `summonAnchored(menu, apex, anchor, mode, isHome, buttonHeld = false, zoom = 0)`
+- `zoomKey` (`string`): this controller's pie. A summon call's own key wins over it, and the menu root's id is the last fallback.
+- `activeZoomKey` (`string`, read only): the key the open pie uses (empty when closed).
+- `rememberZoom` (`bool`, default `true`): summons start at the key's zoom, `zoomBy()` saves the new size under it at once, and a change made elsewhere resizes the open pie live. When it is `false`, a summon starts at 1 (or keeps the open pie's size when it replaces an open pie), and nothing is read or saved. Use `false` for previews and tests.
+- Every summon call takes a last, optional `zoomKey`:
+  - `summonJson(json, x, y, mode, isHome, buttonHeld = false, zoomKey = "")`
+  - `summonFanJson(json, x, y, form, spanStart, hubless, deadRadius, mode, isHome, buttonHeld = false, zoomKey = "")`
+  - `summonRingJson(json, x, y, width, height, plate, mode, isHome, buttonHeld = false, zoomKey = "")`
+  - C++: `summon(menu, at, mode, isHome, buttonHeld = false, zoomKey = {})` and `summonAnchored(menu, apex, anchor, mode, isHome, buttonHeld = false, zoomKey = {})`
 
-The Timepiece needs no extra call: its fans open at the remembered zoom. It reads or sets `RememberedZoom.zoom` for its own size, if that should follow.
+The core (`TickTock::PieEngineCore`) stays free of KDE Frameworks. It takes the zoom as a summon argument and as `setZoom`. The renderer keeps the remembered values with KConfig (KF6 Config).
 
-The core (`TickTock::PieEngineCore`) stays free of KDE Frameworks. It takes the zoom as a summon argument. The renderer keeps the remembered value, with KConfig.
+## For the settings page
+
+This is an input for the shell's settings ("Pie size (zoom)", shell settings list). The page can do all of the following through `RememberedZoom`, or with KConfig directly on `ticktockrc [Pie][Zoom]` with `KConfig::Notify`:
+
+- list each element: the key table above, plus `keys` for anything else stored;
+- show each element's zoom (`zoomFor`), and whether it differs from the theme's size (`isSet`);
+- set one element (`setZoomFor`, within `minimum` to `maximum`, in steps of `step` if it uses a detent dial, rule 2.11);
+- reset one element (`reset`) and reset all (`resetAll`).
+
+Open pies and The Timepiece follow the page's changes live.
+
+## Limits and accessibility
+
+The limits stay 0.5 to 3.0, and I propose no change. Sizes are logical pixels, so Plasma's display scale and text scaling multiply on top of the zoom. At 3.0 a full pie's rim is 900 logical pixels across, close to the height of a 1080p screen at 100% scale. Below 0.5 the hub is 24 px, smaller than a comfortable target. What a grown pie does at a screen edge is still open (decision log, "Zoom").
 
 ## Tests
 
-`tick-tock-pie-engine.renderer.rememberedzoom` runs through the built QML module with `QStandardPaths` test mode, so it never touches a real `ticktockrc`. It runs under `dbus-run-session` when that exists, so the cross-process path through KConfigWatcher is tested too. It checks these points:
+`tick-tock-pie-engine.renderer.rememberedzoom` runs through the built QML module in `QStandardPaths` test mode, so it never touches a real `ticktockrc`. It runs under `dbus-run-session` where that exists. It checks:
 
-- zoomBy in one pie is where the next summon of that pie and of another pie starts, and it is saved;
-- a burst of notches is one write;
-- an explicit zoom on `summonFanJson` and `summonRingJson`;
+- each pie keeps its own zoom and writes it at once;
+- the key fallbacks (summon argument, `zoomKey`, root id);
+- set, reset one and reset all, with an open pie following live;
+- values outside the limits or not numbers are never rewritten;
 - clamping;
 - `rememberZoom: false`;
-- the QML singleton is the controllers' instance;
-- a change written by another `KConfig` arrives through the watcher.
+- a change written by another process arrives and resizes an open pie, and a QML binding on `revision` follows it.
+
+`core.statemachine` checks `setZoom`.

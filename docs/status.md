@@ -85,16 +85,18 @@ Branch `back-slot`. In a node chain, a submenu opened by a click inside the pare
 - PLACEHOLDER distance, like the commit distance.
 - **Test:** `core.statemachine` `submenuKeepsTheParentNodeClear`.
 
-## Remembered zoom: one per device (decided 2026-12-01, in review)
+## Remembered zoom: each pie its own, an accessibility setting (decided 2026-12-01, in review)
 
-Branch `remembered-zoom`. The maintainer decided **"Remember everywhere"**: every pie and The Timepiece share one remembered zoom per device (decision log, "Zoom"). Contract: `docs/zoom.md`.
+Branch `remembered-zoom`, PR #10. Maintainer decision (`docs/decisions.md`): every pie and The Timepiece remember their **own** zoom per device. It is an accessibility setting: written at once, never reset silently, live in every process, and settable and resettable per element from the shell's settings. This replaced an earlier "one shared zoom" form the same day, before merge. Contract, key list and settings page input: `docs/zoom.md`.
 
-- Stored in `~/.config/ticktockrc`, group `[Pie]`, key `Zoom` (KConfig, in the renderer; the core stays free of KDE Frameworks). Writes notify; every host watches the file with KConfigWatcher, so a change in one process reaches the others before their next summon.
-- QML singleton `RememberedZoom` (`zoom` read/write, `minimum`, `maximum`, `step`, `zoomBy`, `flush`). It is one instance per process, shared by every engine and controller.
-- `PieController.rememberZoom` (default on): every summon starts at the remembered zoom, and `zoomBy` saves it (one write 250 ms after the last notch). Every summon call (`summonJson`, `summonFanJson`, `summonRingJson`, C++ `summon`, `summonAnchored`) takes a last optional `zoom`; 0 means the remembered zoom.
-- The renderer now needs KF6 Config. This project's CI installs `kconfig`. tick-tock-shell's `ci/install-deps.sh` already brings it (through `krunner` on Arch, `libkf6runner-dev` on Ubuntu), but the lab's `ticktock-dev:arch-plasma-free` image predates that and lacks it. The image needs a rebuild (`provision.sh`), which is the integration session's call. For this lab run, kconfig was added inside a throwaway container.
-- Test `tick-tock-pie-engine.renderer.rememberedzoom` (9 checks, including the cross-process path under `dbus-run-session`). Lab: passed on Arch (plasma-free plus kconfig, Qt 6.12.1) and on Ubuntu 26.04 (Plasma 6.6.7); all 7 tests pass. `renderer.pieview` now runs in QStandardPaths test mode.
-- Other components' tests that build a `PieController` read the real `ticktockrc` unless they enable QStandardPaths test mode or set `rememberZoom: false`. With no file, the zoom is 1 as before.
+- Stored in `~/.config/ticktockrc`, group `[Pie][Zoom]`, one entry per key (`home`, `window`, `timepiece/clock`, ...). It uses KConfig in the renderer; the core stays free of KDE Frameworks and only gains `PieStateMachine::setZoom`. Each change is synced at once with `Notify`. Every host watches the file with KConfigWatcher and rereads it on summon, so an open pie follows a change made elsewhere live.
+- QML singleton `RememberedZoom`: `zoomFor`, `setZoomFor`, `zoomBy`, `isSet`, `reset`, `resetAll`, `reload`, `keys`, `revision`, `minimum`, `maximum`, `step`, `defaultZoom`, `zoomChanged(key)`. One instance per process.
+- `PieController`: `zoomKey`, `activeZoomKey`, and `rememberZoom` (default on). Every summon call takes a last optional `zoomKey`; without one the controller's `zoomKey` is used, then the menu root's `id`.
+- Values out of range are clamped on use but never rewritten. Values that are not numbers read as the default and stay in the file.
+- Limits 0.5 to 3.0 kept; no widening proposed (reasons in `docs/zoom.md`).
+- The renderer now needs KF6 Config, and this project's CI installs `kconfig`. The lab's `ticktock-dev:arch-plasma-free` image predates `krunner` in `ci/install-deps.sh` and lacks kconfig, so the lab runs added it inside a throwaway container; I did not rebuild the image.
+- Tests: `renderer.rememberedzoom` (10 checks, including the cross-process path under `dbus-run-session`) and `core.statemachine` (`setZoom`). Lab: 7/7 tests pass on Arch (plasma-free plus kconfig, Qt 6.12.1) and on Ubuntu 26.04 (Plasma 6.6.7). `renderer.pieview` now runs in QStandardPaths test mode.
+- Other components' tests that build a `PieController` read the real `ticktockrc` unless they enable QStandardPaths test mode or set `rememberZoom: false`.
 
 ## Next
 
@@ -112,13 +114,14 @@ Questions the design documents do not answer; each has a marked placeholder in c
 5. **More than eight slices**: an A to Z reel in the pie's place, drawn and driven by tick-tock-controls (rule 2.21, menu format version 2); a host without tick-tock-controls still shows a plain list.
 6. **Parent nodes in a chain keep their drawn targets** (case study's guess); a stroke that merely ends over a parent node chooses in the newest pie instead (interpretation, found by the stroke tests).
 7. **A deliberate click on the home pie's own hub** at the top level does nothing; inside its submenus it returns to the top (interpretation of rule 1.4).
-8. **Zoom limits** 0.5 to 3.0 (open point "remembered zoom and its limits"; remembering is decided, the limits are not). What a grown pie does at a screen edge is open too. "Per device" is read as per machine (the user's config folder); a per-screen or per-input-device value would need a new decision.
+8. **Zoom limits** 0.5 to 3.0 (open point "remembered zoom and its limits"; remembering each pie's own zoom is decided (`docs/decisions.md`), the limits are kept and still placeholders). What a grown pie does at a screen edge is open too. "Per device" is read as per machine (the user's config folder).
 9. **Who owns Meta in a full Tick-Tock session.** plasmashell registers Meta for its launcher; the first test's KWin script also registers Meta. In the nested test no plasmashell runs. Settled with the home pie (M3) and the session (tick-tock-shell).
 10. **layer-shell-qt** is released with Plasma, so the pie's layer-shell surface lives in host code (tick-tock-input's first-test app for now), as KDE foundations p. 10 requires; where the final pie host lives is open.
 11. **Animations on close and on submenus** (the bloom in reverse, nodes folding) are not drawn yet; the placeholder only blooms and fills. A fast stroke never waits for them.
 
 ## Interface needs
 
-- **Remembered zoom** (`docs/zoom.md`): `ticktockrc [Pie] Zoom` is shared by all hosts. The settings app's "Pie size (zoom)" (shell settings list) should write it through `RememberedZoom` or with KConfig and `Notify`. The Timepiece uses `RememberedZoom` and the summon calls' `zoom` argument.
+- **Remembered zoom keys** (`docs/zoom.md`, "Keys"): hosts pass their key at summon (`zoomKey`). Home `home`; Table `table`, `widget`; context pies `file`, `folder`, `image`, `context`; windows `window`; notifications `notification`; Timepiece `status`, `timepiece/clock`, `timepiece/home`, `timepiece/status`, `timepiece/tray`, `timepiece/app`. New keys come here by pull request.
+- **Settings page input** (tick-tock-shell, "Pie size (zoom)"): per-element zoom with reset-one and reset-all, through `RememberedZoom` or `ticktockrc [Pie][Zoom]` with `KConfig::Notify`.
 
 - The menu model is now a shared interface (version 1). Components that build menus: read `docs/menu-model.md`. Proposed changes come here as pull requests, reviewed by tick-tock-shell.

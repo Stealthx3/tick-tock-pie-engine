@@ -24,11 +24,18 @@ class PieController : public QObject
     Q_PROPERTY(bool home READ isHome NOTIFY changed)
     Q_PROPERTY(Mode mode READ mode WRITE setMode NOTIFY changed)
     Q_PROPERTY(qreal zoom READ zoom NOTIFY changed)
-    /// On (the default): summons start at the device's remembered zoom and
-    /// zoomBy() saves the new size there for every pie and The Timepiece
-    /// (RememberedZoom; decision "Remember everywhere", 2026-12-01). Off: a
-    /// summon starts at 1 and nothing is remembered (tests, previews).
+    /// On (the default): a summon starts at its pie's remembered zoom, zoomBy()
+    /// saves the new size there at once, and a change made elsewhere (another
+    /// process, the settings page) applies to the open pie live
+    /// (RememberedZoom; docs/zoom.md, docs/decisions.md). Off: a summon starts
+    /// at 1 and nothing is read or saved (tests, previews).
     Q_PROPERTY(bool rememberZoom READ rememberZoom WRITE setRememberZoom NOTIFY rememberZoomChanged)
+    /// This controller's pie, for its remembered zoom ("home", "window", ...;
+    /// the key list is in docs/zoom.md). A summon call's own zoomKey wins;
+    /// with neither, the menu root's id is the key.
+    Q_PROPERTY(QString zoomKey READ zoomKey WRITE setZoomKey NOTIFY zoomKeyChanged)
+    /// The key the open pie remembers its zoom under (empty when closed).
+    Q_PROPERTY(QString activeZoomKey READ activeZoomKey NOTIFY changed)
     Q_PROPERTY(QString hubLabel READ hubLabel NOTIFY changed)
     Q_PROPERTY(QString hubDescription READ hubDescription NOTIFY changed)
     Q_PROPERTY(QString hubIcon READ hubIcon NOTIFY changed)
@@ -61,16 +68,16 @@ public:
 
     explicit PieController(QObject *parent = nullptr);
 
-    // Every summon call takes a last, optional `zoom`: the size the pie opens
-    // at. 0 or less (the default) means the remembered zoom (RememberedZoom),
-    // or 1 when rememberZoom is off. Zoom changes only size (rule 1.15).
+    // Every summon call takes a last, optional `zoomKey`: which pie this is,
+    // for its remembered zoom (RememberedZoom, docs/zoom.md). Empty: the
+    // controller's zoomKey, and when that is empty too, the menu root's id.
 
     /// For hosts in C++.
-    void summon(const ticktock::pieengine::Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld = false, qreal zoom = 0);
+    void summon(const ticktock::pieengine::Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld = false, const QString &zoomKey = QString());
 
     /// For QML: a menu document (docs/menu-model.md). Returns false and sets
     /// lastError when the document is refused.
-    Q_INVOKABLE bool summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld = false, qreal zoom = 0);
+    Q_INVOKABLE bool summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld = false, const QString &zoomKey = QString());
 
     /// For hosts in C++: a fan placed by the host (ticktock::pieengine::Anchor).
     void summonAnchored(const ticktock::pieengine::Menu &menu,
@@ -79,7 +86,7 @@ public:
                         Mode mode,
                         bool isHome,
                         bool buttonHeld = false,
-                        qreal zoom = 0);
+                        const QString &zoomKey = QString());
 
     /// For QML: a menu document opened as a fan with its apex at (x, y), in
     /// `form` (EdgeFan or CornerFan) starting at `spanStart` degrees clockwise
@@ -97,7 +104,7 @@ public:
                                    Mode mode,
                                    bool isHome,
                                    bool buttonHeld = false,
-                                   qreal zoom = 0);
+                                   const QString &zoomKey = QString());
 
     /// For QML: a menu document opened as a hollow ring (rule 2.32) around
     /// content that must stay in view, the rectangle (x, y, width, height):
@@ -114,7 +121,7 @@ public:
                                     Mode mode,
                                     bool isHome,
                                     bool buttonHeld = false,
-                                    qreal zoom = 0);
+                                    const QString &zoomKey = QString());
 
     Q_INVOKABLE void pointerMoved(qreal x, qreal y);
     Q_INVOKABLE void pointerPressed(qreal x, qreal y);
@@ -144,6 +151,9 @@ public:
     qreal zoom() const;
     bool rememberZoom() const;
     void setRememberZoom(bool remember);
+    QString zoomKey() const;
+    void setZoomKey(const QString &key);
+    QString activeZoomKey() const;
     QString hubLabel() const;
     QString hubDescription() const;
     QString hubIcon() const;
@@ -168,6 +178,7 @@ Q_SIGNALS:
     void errorChanged();
     void pointerChanged();
     void rememberZoomChanged();
+    void zoomKeyChanged();
     /// A leaf was chosen: its id path and its action.
     void activated(const QStringList &path, const QString &actionType, const QVariantMap &actionArgs);
     void closed(CloseReason reason);
@@ -182,6 +193,10 @@ private:
     QString m_lastError;
     QPointF m_pointer;
     bool m_rememberZoom = true;
-    qreal startZoom(qreal requested) const;
+    QString m_zoomKey;
+    QString m_activeZoomKey;
+    bool m_watchingZoom = false;
+    /// Picks the key for a summon and returns the zoom it starts at.
+    qreal startZoom(const ticktock::pieengine::Menu &menu, const QString &requestedKey);
     void notePointer(qreal x, qreal y);
 };

@@ -381,6 +381,25 @@ private Q_SLOTS:
         QCOMPARE(pie.zoom(), pie.metrics().minZoom);
     }
 
+    // A remembered zoom changed elsewhere applies to the open pie: size only,
+    // clamped, and nothing while closed.
+    void setZoomAppliesLive()
+    {
+        PieStateMachine pie;
+        pie.setZoom(2.0);
+        QCOMPARE(pie.zoom(), 1.0);
+        pie.summon(testmenus::flat(8), {960, 540}, screen, Mode::NodeChain, true, false, 1.5);
+        QCOMPARE(pie.zoom(), 1.5);
+        pie.setZoom(2.0);
+        QCOMPARE(pie.zoom(), 2.0);
+        QCOMPARE(pie.levels()[0].geometry.radius, pie.metrics().radius * 2.0);
+        QCOMPARE(pie.levels()[0].geometry.slices[3].center, 135.0);
+        pie.setZoom(99);
+        QCOMPARE(pie.zoom(), pie.metrics().maxZoom);
+        pie.setZoom(qQNaN());
+        QCOMPARE(pie.zoom(), pie.metrics().maxZoom);
+    }
+
     // The clock's home fan (rule 4.2): a click opens it and it stays open,
     // while press, drag and release on a slice chooses it in one stroke. The
     // press on the clock is the summon itself (buttonHeld).

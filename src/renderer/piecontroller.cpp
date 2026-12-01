@@ -73,14 +73,14 @@ PieController::PieController(QObject *parent)
     m_engine.setCallbacks(std::move(cb));
 }
 
-void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld, qreal zoom)
+void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey)
 {
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
-    m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(zoom));
+    m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey));
     notePointer(at.x(), at.y());
 }
 
-bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld, qreal zoom)
+bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey)
 {
     const MenuReadResult r = readMenu(json.toStdString());
     if (!r.menu) {
@@ -88,14 +88,14 @@ bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode,
         Q_EMIT errorChanged();
         return false;
     }
-    summon(*r.menu, {x, y}, mode, isHome, buttonHeld, zoom);
+    summon(*r.menu, {x, y}, mode, isHome, buttonHeld, zoomKey);
     return true;
 }
 
-void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor &anchor, Mode mode, bool isHome, bool buttonHeld, qreal zoom)
+void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor &anchor, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey)
 {
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
-    m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(zoom), anchor);
+    m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), anchor);
 }
 
 bool PieController::summonFanJson(const QString &json,
@@ -108,7 +108,7 @@ bool PieController::summonFanJson(const QString &json,
                                   Mode mode,
                                   bool isHome,
                                   bool buttonHeld,
-                                  qreal zoom)
+                                  const QString &zoomKey)
 {
     if (form != EdgeFan && form != CornerFan) {
         m_lastError = QStringLiteral("an anchored pie is an EdgeFan or a CornerFan");
@@ -126,11 +126,11 @@ bool PieController::summonFanJson(const QString &json,
     anchor.spanStart = spanStart;
     anchor.hubless = hubless;
     anchor.deadRadius = deadRadius;
-    summonAnchored(*r.menu, {x, y}, anchor, mode, isHome, buttonHeld, zoom);
+    summonAnchored(*r.menu, {x, y}, anchor, mode, isHome, buttonHeld, zoomKey);
     return true;
 }
 
-bool PieController::summonRingJson(const QString &json, qreal x, qreal y, qreal width, qreal height, bool plate, Mode mode, bool isHome, bool buttonHeld, qreal zoom)
+bool PieController::summonRingJson(const QString &json, qreal x, qreal y, qreal width, qreal height, bool plate, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey)
 {
     const MenuReadResult r = readMenu(json.toStdString());
     if (!r.menu) {
@@ -143,7 +143,7 @@ bool PieController::summonRingJson(const QString &json, qreal x, qreal y, qreal 
     anchor.hollow = true;
     anchor.target = {x, y, width, height};
     anchor.hubless = plate;
-    summonAnchored(*r.menu, {x + width / 2, y + height / 2}, anchor, mode, isHome, buttonHeld, zoom);
+    summonAnchored(*r.menu, {x + width / 2, y + height / 2}, anchor, mode, isHome, buttonHeld, zoomKey);
     return true;
 }
 
@@ -185,28 +185,56 @@ bool PieController::quickSelect(const QString &shortcut)
 void PieController::zoomBy(int notches)
 {
     m_engine.zoomBy(notches);
-    if (m_rememberZoom && m_engine.isOpen()) {
-        RememberedZoom::instance()->setZoom(m_engine.zoom());
+    if (m_rememberZoom && m_engine.isOpen() && !m_activeZoomKey.isEmpty()) {
+        RememberedZoom::instance()->setZoomFor(m_activeZoomKey, m_engine.zoom());
     }
 }
 
-qreal PieController::startZoom(qreal requested) const
+qreal PieController::startZoom(const Menu &menu, const QString &requestedKey)
 {
-    if (requested > 0) {
-        return requested;
+    if (!m_rememberZoom) {
+        m_activeZoomKey.clear();
+        // Not remembering: a summon over an open pie (home and context
+        // swapping in place) keeps its size; a fresh one starts at 1.
+        return m_engine.isOpen() ? m_engine.zoom() : 1.0;
     }
-    if (m_rememberZoom) {
-        return RememberedZoom::instance()->zoom();
+    m_activeZoomKey = !requestedKey.isEmpty() ? requestedKey : !m_zoomKey.isEmpty() ? m_zoomKey : q(menu.root.id);
+    RememberedZoom *store = RememberedZoom::instance();
+    if (!m_watchingZoom) {
+        m_watchingZoom = true;
+        // The open pie's zoom changed elsewhere (another process, the
+        // settings page, a reset): apply it live. Our own zoomBy comes back
+        // here with the size the pie already has.
+        connect(store, &RememberedZoom::zoomChanged, this, [this](const QString &key) {
+            if (m_rememberZoom && m_engine.isOpen() && key == m_activeZoomKey) {
+                m_engine.setZoom(RememberedZoom::instance()->zoomFor(key));
+            }
+        });
     }
-    // Not remembering: a summon over an open pie (home and context swapping
-    // in place) keeps its size; a fresh one starts at 1.
-    return m_engine.isOpen() ? m_engine.zoom() : 1.0;
+    store->reload();
+    return store->zoomFor(m_activeZoomKey);
 }
 
 bool PieController::rememberZoom() const
 {
     return m_rememberZoom;
 }
+QString PieController::zoomKey() const
+{
+    return m_zoomKey;
+}
+void PieController::setZoomKey(const QString &key)
+{
+    if (key != m_zoomKey) {
+        m_zoomKey = key;
+        Q_EMIT zoomKeyChanged();
+    }
+}
+QString PieController::activeZoomKey() const
+{
+    return m_engine.isOpen() ? m_activeZoomKey : QString();
+}
+
 void PieController::setRememberZoom(bool remember)
 {
     if (remember != m_rememberZoom) {

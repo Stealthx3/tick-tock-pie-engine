@@ -1,19 +1,23 @@
 // SPDX-FileCopyrightText: Tick-Tock contributors
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// The remembered zoom: one zoom level per device, shared by every pie and The
-// Timepiece (decision "Remember everywhere", 2026-12-01; decision log "Zoom").
-// It is kept in the user's config folder, file `ticktockrc`, group `[Pie]`,
-// key `Zoom`, so every host process on the device reads and writes the same
-// value; a change made in another process arrives through KConfigWatcher.
-// See docs/zoom.md.
+// The remembered zoom: an accessibility setting (maintainer, 2026-12-01; see
+// docs/decisions.md). Each pie and The Timepiece remember their own zoom, per
+// device, under a stable key ("home", "window", "timepiece/clock", ...). The
+// values live in the user's config folder, file `ticktockrc`, group
+// `[Pie][Zoom]`, one entry per key. Every change is written at once; a change
+// made in another process (another host, the settings page) arrives through
+// KConfigWatcher. Nothing is ever reset except by reset() or resetAll().
+// Contract and key list: docs/zoom.md.
 
 #pragma once
 
+#include <QHash>
 #include <QObject>
-#include <QTimer>
+#include <QStringList>
 #include <qqmlregistration.h>
 
+#include <KConfigGroup>
 #include <KConfigWatcher>
 #include <KSharedConfig>
 
@@ -26,12 +30,17 @@ class RememberedZoom : public QObject
     QML_ELEMENT
     QML_SINGLETON
 
-    /// The remembered zoom, clamped to [minimum, maximum]. Setting it saves it.
-    Q_PROPERTY(qreal zoom READ zoom WRITE setZoom NOTIFY zoomChanged)
     Q_PROPERTY(qreal minimum READ minimum CONSTANT)
     Q_PROPERTY(qreal maximum READ maximum CONSTANT)
     /// One notch's factor (motion studies, "Pie zoom": 12% per notch, a guess).
     Q_PROPERTY(qreal step READ step CONSTANT)
+    /// The zoom of a key with nothing stored: the theme's size.
+    Q_PROPERTY(qreal defaultZoom READ defaultZoom CONSTANT)
+    /// Every key that has a stored zoom, sorted (for the settings page).
+    Q_PROPERTY(QStringList keys READ keys NOTIFY changed)
+    /// Grows on every change of any key, so a QML binding can depend on it:
+    /// `RememberedZoom.revision, RememberedZoom.zoomFor("timepiece/clock")`.
+    Q_PROPERTY(int revision READ revision NOTIFY changed)
 
 public:
     /// The one instance of this process; every PieController and QML engine
@@ -39,25 +48,40 @@ public:
     static RememberedZoom *instance();
     static RememberedZoom *create(QQmlEngine *, QJSEngine *);
 
-    /// Where it is stored: the config file name and group (for tests and docs).
-    static QString configName();
-    static QString groupName();
-    static QString keyName();
+    /// Where it is stored (docs/zoom.md).
+    static QString configName(); // "ticktockrc"
+    static QStringList groupPath(); // {"Pie", "Zoom"}
 
-    qreal zoom() const;
-    void setZoom(qreal zoom);
+    /// The zoom for `key`, clamped to [minimum, maximum]; defaultZoom when
+    /// nothing is stored for it, or for an empty key.
+    Q_INVOKABLE qreal zoomFor(const QString &key) const;
+    /// Whether `key` has a stored zoom.
+    Q_INVOKABLE bool isSet(const QString &key) const;
+    /// Stores `zoom` (clamped) for `key` and writes it at once. Ignored for an
+    /// empty key or a value that is not a number.
+    Q_INVOKABLE void setZoomFor(const QString &key, qreal zoom);
+    /// Grows (positive) or shrinks the zoom for `key` by `notches` steps.
+    Q_INVOKABLE void zoomBy(const QString &key, int notches);
+    /// Removes `key`'s zoom: it is back at defaultZoom.
+    Q_INVOKABLE void reset(const QString &key);
+    /// Removes every stored zoom.
+    Q_INVOKABLE void resetAll();
+    /// Rereads the file. Summons call it, so a value changed in another
+    /// process is used even where no session D-Bus carries the notification.
+    Q_INVOKABLE void reload();
+
     qreal minimum() const;
     qreal maximum() const;
     qreal step() const;
-
-    /// Grows (positive) or shrinks the remembered zoom by `notches` steps.
-    Q_INVOKABLE void zoomBy(int notches);
-    /// Writes a pending change now (it is otherwise written 250 ms after the
-    /// last change, so a burst of wheel notches is one write).
-    Q_INVOKABLE void flush();
+    qreal defaultZoom() const;
+    QStringList keys() const;
+    int revision() const;
 
 Q_SIGNALS:
-    void zoomChanged();
+    /// The zoom for `key` changed, here or in another process (also on reset).
+    void zoomChanged(const QString &key);
+    /// Any key changed, was added or was removed.
+    void changed();
 
 private:
     // Private, so QML uses create() and every engine gets the one instance
@@ -65,12 +89,15 @@ private:
     explicit RememberedZoom(QObject *parent);
     ~RememberedZoom() override;
 
-    void reload();
-    void apply(qreal zoom);
+    KConfigGroup group() const;
+    /// Stores (zoom set) or removes (nullptr) `key`, syncs, and updates m_stored.
+    void write(const QString &key, const double *zoom);
+    void announce(const QStringList &changedKeys);
 
     KSharedConfigPtr m_config;
     KConfigWatcher::Ptr m_watcher;
-    QTimer m_save;
-    qreal m_zoom = 1.0;
-    bool m_dirty = false;
+    /// What the file holds, as read: not clamped, so a value is never
+    /// rewritten behind the user's back.
+    QHash<QString, double> m_stored;
+    int m_revision = 0;
 };

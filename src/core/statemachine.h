@@ -126,6 +126,9 @@ public:
     bool hasFlipSlices() const;
 
     void zoomBy(int notches); ///< Size only; directions and actions stay (rule 1.15).
+    /// Sets the open pie's zoom, clamped to the limits: a remembered zoom
+    /// changed elsewhere (another process, the settings page) applies live.
+    void setZoom(double zoom);
     void setMode(Mode mode); ///< The active input changed; the same path, re-laid out.
     void dismiss();
 
