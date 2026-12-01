@@ -51,6 +51,10 @@ class PieController : public QObject
     Q_PROPERTY(QString hubDescription READ hubDescription NOTIFY changed)
     Q_PROPERTY(QString hubIcon READ hubIcon NOTIFY changed)
     Q_PROPERTY(int aimedIndex READ aimedIndex NOTIFY changed)
+    /// The newest level's Back slice is aimed (a child pie in a node chain,
+    /// decided 2026-12-01); aimedIndex is -1 meanwhile. The Back slice is
+    /// the last entry of a level's `slices`, with `back: true` and index -1.
+    Q_PROPERTY(bool backAimed READ backAimed NOTIFY changed)
     /// One map per open level: center, form, radii, spans and its slices.
     Q_PROPERTY(QVariantList levels READ levels NOTIFY changed)
     /// The screen the pie is on, in the coordinates the intents use.
@@ -205,6 +209,7 @@ public:
     QString hubDescription() const;
     QString hubIcon() const;
     int aimedIndex() const;
+    bool backAimed() const;
     QVariantList levels() const;
     QRectF screen() const;
     qreal pixelsPerMillimetre() const;

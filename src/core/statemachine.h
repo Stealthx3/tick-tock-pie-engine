@@ -192,6 +192,13 @@ public:
         return m_aimed;
     }
     const MenuItem *aimedItem() const;
+    /// The newest level's Back slice is aimed (a child pie in a node chain,
+    /// decided 2026-12-01): choosing it goes back one level, and the hub
+    /// names the level it goes back to. aimed() is empty meanwhile.
+    bool backAimed() const
+    {
+        return m_open && m_backAimed;
+    }
     Point rootCenter() const;
     const Metrics &metrics() const
     {
@@ -204,7 +211,7 @@ public:
 
 private:
     struct Target {
-        enum class Kind { None, Hub, Slice, ParentNode };
+        enum class Kind { None, Hub, Slice, ParentNode, Back };
         Kind kind = Kind::None;
         std::size_t index = 0; ///< Slice index, or the level of a parent node.
     };
@@ -241,6 +248,8 @@ private:
     double m_zoom = 1.0;
     std::vector<Level> m_levels;
     std::optional<std::size_t> m_aimed;
+    bool m_backAimed = false; ///< The newest level's Back slice is aimed (then m_aimed is empty).
+    void aimBack();
 
     // The current stroke.
     bool m_pressed = false;

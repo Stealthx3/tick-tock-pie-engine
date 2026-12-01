@@ -80,6 +80,7 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
     m_levels.back().geometry = layoutFor(0, at);
     m_open = true;
     m_aimed.reset();
+    m_backAimed = false;
     // Opening a control resets every held press (rule 2.7).
     m_pressed = buttonHeld && !root.inPlace;
     m_summonPress = m_pressed;
@@ -103,6 +104,9 @@ Point PieStateMachine::rootCenter() const
 
 std::string PieStateMachine::hubLabel() const
 {
+    if (backAimed() && m_levels.size() > 1) {
+        return m_levels[m_levels.size() - 2].item->label; // where Back goes
+    }
     if (const MenuItem *item = aimedItem()) {
         return item->label;
     }
@@ -111,6 +115,9 @@ std::string PieStateMachine::hubLabel() const
 
 std::string PieStateMachine::hubDescription() const
 {
+    if (backAimed()) {
+        return {};
+    }
     if (const MenuItem *item = aimedItem()) {
         return item->description;
     }
@@ -136,7 +143,14 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
         // A child ring around the same hub.
         return layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, i - base, m_metrics, &m_levels[base].geometry);
     }
-    return layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, i == 0 && m_anchor ? &*m_anchor : nullptr);
+    PieGeometry g = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, i == 0 && m_anchor ? &*m_anchor : nullptr);
+    // A child pie in a node chain points back at the previous node with a
+    // Back slice (decided 2026-12-01).
+    const Level *parent = i > 0 ? &m_levels[i - 1] : nullptr;
+    if (m_mode == Mode::NodeChain && parent && !parent->inPlace && parent->geometry.form != PieForm::List) {
+        addBackSlice(g, angleOf(g.center, parent->geometry.center));
+    }
+    return g;
 }
 
 PieGeometry PieStateMachine::layoutListFormLevel(std::size_t i, Point at, const std::vector<bool> &enabled) const
@@ -213,6 +227,8 @@ PieStateMachine::Target PieStateMachine::targetAt(Point p) const
         return {Target::Kind::Hub, 0};
     case Hit::Kind::Slice:
         return {Target::Kind::Slice, h.slice};
+    case Hit::Kind::Back:
+        return {Target::Kind::Back, h.slice};
     case Hit::Kind::None:
         break;
     }
@@ -224,8 +240,18 @@ void PieStateMachine::aim(std::optional<std::size_t> slice)
     if (slice && !(m_levels.back().item->items[*slice].enabled && choosable(m_levels.back().item->items[*slice]))) {
         slice.reset(); // A dimmed slice takes no aim (motion studies, guess).
     }
-    if (slice != m_aimed) {
+    if (slice != m_aimed || m_backAimed) {
         m_aimed = slice;
+        m_backAimed = false;
+        notify();
+    }
+}
+
+void PieStateMachine::aimBack()
+{
+    if (!m_backAimed) {
+        m_aimed.reset();
+        m_backAimed = true;
         notify();
     }
 }
@@ -241,7 +267,11 @@ void PieStateMachine::pointerMoved(Point p)
     if (t.kind != Target::Kind::Hub) {
         m_leftHub = true;
     }
-    aim(t.kind == Target::Kind::Slice ? std::optional(t.index) : std::nullopt);
+    if (t.kind == Target::Kind::Back) {
+        aimBack();
+    } else {
+        aim(t.kind == Target::Kind::Slice ? std::optional(t.index) : std::nullopt);
+    }
 
     // Node chain: a stroke, or a pointer only hovering (decided 2026-12-01),
     // that carries a submenu slice past the rim and the commit distance opens
@@ -267,6 +297,8 @@ void PieStateMachine::pointerPressed(Point p)
     m_leftHub = m_pressTarget.kind != Target::Kind::Hub;
     if (m_pressTarget.kind == Target::Kind::Slice) {
         aim(m_pressTarget.index);
+    } else if (m_pressTarget.kind == Target::Kind::Back) {
+        aimBack();
     }
     notify(); // held() changed
 }
@@ -296,7 +328,8 @@ void PieStateMachine::pointerReleased(Point p)
         // A stroke that merely ends over a parent node chooses in the newest pie.
         const Hit h = hitTest(m_levels.back().geometry, p);
         t = h.kind == Hit::Kind::Slice ? Target{Target::Kind::Slice, h.slice}
-                                       : (h.kind == Hit::Kind::Hub ? Target{Target::Kind::Hub, 0} : Target{});
+            : h.kind == Hit::Kind::Back ? Target{Target::Kind::Back, h.slice}
+            : (h.kind == Hit::Kind::Hub ? Target{Target::Kind::Hub, 0} : Target{});
     }
     switch (t.kind) {
     case Target::Kind::ParentNode:
@@ -327,6 +360,13 @@ void PieStateMachine::pointerReleased(Point p)
         choose(t.index, p, !click);
         return;
     }
+    case Target::Kind::Back:
+        // A click on the Back slice, or a stroke that ends on it, goes back
+        // to the previous node (decided 2026-12-01).
+        if (wasPressed) {
+            back();
+        }
+        return;
     case Target::Kind::None:
         return;
     }
@@ -354,7 +394,9 @@ void PieStateMachine::step(int delta)
 
 void PieStateMachine::select()
 {
-    if (m_open && m_aimed && !controlActive()) {
+    if (m_open && m_backAimed && !controlActive()) {
+        back();
+    } else if (m_open && m_aimed && !controlActive()) {
         choose(*m_aimed, std::nullopt, false);
     }
 }
@@ -531,6 +573,7 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
     m_levels.push_back(next);
     m_levels.back().geometry = layoutFor(m_levels.size() - 1, next.openedAt);
     m_aimed.reset();
+    m_backAimed = false;
     // The stroke continues from the new hub: releasing there keeps it open.
     m_pressTarget = {Target::Kind::Hub, 0};
     m_summonPress = true;
@@ -548,6 +591,7 @@ void PieStateMachine::openInPlace(std::size_t slice)
     m_levels.push_back(next);
     m_levels.back().geometry = layoutFor(m_levels.size() - 1, next.openedAt);
     m_aimed.reset();
+    m_backAimed = false;
     // Opening a control resets every held button, stroke or press (rule 2.7).
     m_pressed = false;
     m_summonPress = false;
@@ -764,6 +808,7 @@ void PieStateMachine::truncateTo(std::size_t level)
     const std::size_t reopened = m_levels[level + 1].chosenFromParent;
     m_levels.resize(level + 1);
     m_aimed.reset();
+    m_backAimed = false;
     // Back from a control restores the pie it replaced, aimed at the control's
     // slice (rule 2.7); from a submenu, aimed at where you came from.
     if (m_levels.back().item->items[reopened].enabled && choosable(m_levels.back().item->items[reopened])) {
@@ -779,6 +824,7 @@ void PieStateMachine::close(CloseReason reason)
     m_open = false;
     m_pressed = false;
     m_aimed.reset();
+    m_backAimed = false;
     if (m_cb.closed) {
         m_cb.closed(reason);
     }

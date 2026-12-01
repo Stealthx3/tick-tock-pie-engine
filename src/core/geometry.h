@@ -136,6 +136,11 @@ struct PieGeometry {
     double rowHeight = 0; ///< Lists only.
     double width = 0; ///< Lists only.
     std::vector<SliceGeometry> slices;
+    /// A child pie in a node chain has a Back slice in the back direction,
+    /// toward the previous node (decided 2026-12-01; addBackSlice()). Its
+    /// `index` is the level's item count: it is no item.
+    bool hasBack = false;
+    SliceGeometry back;
 };
 
 /// Direction from `from` to `to`, clockwise from 12 o'clock.
@@ -162,6 +167,15 @@ PieGeometry layoutLevel(std::size_t count,
                         const PieGeometry *surrounds = nullptr,
                         const Anchor *anchor = nullptr);
 
+/// Adds the Back slice to a whole pie (decided 2026-12-01): a sector centred
+/// on `backAngle`, the direction of the previous node. The pie then has one
+/// sector more, all of the same width; the items keep their clockwise order
+/// and take the other sectors, starting where they move least from their
+/// usual directions, so a slice that pointed back at the parent is rotated
+/// away and the others barely move. Only for PieForm::Full; fans, rings
+/// around a hub and lists are left alone.
+void addBackSlice(PieGeometry &g, double backAngle);
+
 /// Where a hubless fan's plate goes: on the fan's center line, `gap` past its
 /// rim (rule 4.2). For a hollow ring with a plate, straight below the ring
 /// (rule 2.39, plate p. 123).
@@ -175,7 +189,7 @@ Point platePosition(const PieGeometry &fan, double gap);
 PieGeometry layoutInPlace(PieForm form, std::size_t count, const std::vector<bool> &enabled, Point at, const Rect &screen, double zoom, const Metrics &metrics);
 
 struct Hit {
-    enum class Kind { None, Hub, Slice };
+    enum class Kind { None, Hub, Slice, Back };
     Kind kind = Kind::None;
     std::size_t slice = 0;
 };
