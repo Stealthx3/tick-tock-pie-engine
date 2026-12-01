@@ -5,6 +5,23 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-01: Answers to the morning list
+
+The maintainer's answers for this component (numbers as in the integration session's morning list). Each is built in its own pull request; "Built as" says where.
+
+- **5. Hub size:** the hub is 0.36 of the rim, 54 at rim 150; the rim stays 150. *Built as:* `Metrics::hubRadius` (`geometry.h`).
+- **6. Node-chain commit distance:** a physical distance in millimetres, from the screen's DPI, instead of 60 px × zoom. *Built as:* pending.
+- **7, 8, 11. Corner quarter fans, edge fans for zoomed pies (zoom 0.5 to 3.0), controls and reels staying on screen:** all three kept, and the transitions between full pie, edge fan and corner fan are animated. *Built as:* pending.
+- **9. Hover and submenus:** hovering opens submenus. The selection gesture (left click, or release in single-stroke mode) opens a submenu as a new pie: as nodes where the node form is selected for the form factor, in place where child rings are selected. *Built as:* pending.
+- **10. "N on" hub wording:** kept, and translated. *Built as:* pending.
+- **12. Screen readers:** approved as proposed. The engine sets the slice convention first; tick-tock-controls follows it. *Built as:* pending.
+- **16. Plasma theme mode:** metrics Plasma has no slot for (hub ratio, ring width, motion timings) use Tick-Tock's built-in defaults, Ember's values; colours and frames come from the Plasma theme. For tick-tock-themes; the engine's `Metrics` are those defaults.
+- **17. Destructive slices:** every destructive slice uses the pull gesture, for now (to be refined). For the menus' authors: `control: {"type": "pull"}` (`docs/menu-model.md`).
+- **18. Settings storage:** hybrid. KConfigXT-generated classes in every repository, each writing its own group in one `~/.config/ticktockrc`. `[Pie][Zoom]` moves to a `.kcfg`. *Built as:* pending.
+- **31, 32. Back direction:** a child slice that points back at its parent is rotated away from the back direction, and every child pie adds a Back slice, in the back direction, to the previous node. *Built as:* pending.
+- **34. File pie near an edge:** the edge fan wins (rule 1.6); categories keep their order, not their fixed angles. *Built as:* pending.
+- **36. Ring at the top edge:** a ring (or zoomed pie) that would run off the top shifts to fit on screen, even though it no longer centres on the item. *Built as:* pending.
+
 ## 2026-12-01: Each pie remembers its own zoom, as an accessibility setting
 
 **Question:** decision log, "Zoom": whether a pie remembers its zoom per device, per app or not at all (plan section 5, open point "Remembered zoom and its limits").

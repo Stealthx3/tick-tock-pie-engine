@@ -34,14 +34,15 @@ enum class Mode {
     ChildRing, ///< Inputs that step or spring back: submenus are concentric rings (rule 2.23).
 };
 
-/// Sizes and thresholds, all at zoom 1. PLACEHOLDER values: the sizes are not
-/// set by the design documents yet; commitDistance is the motion studies'
-/// guess (desktop "chain": rim + 60 px). zoomStep is approved (looks spec,
-/// edition 5.13: effects.zoomStep, factor 1.12).
+/// Sizes and thresholds, all at zoom 1. PLACEHOLDER values unless marked:
+/// most sizes are not set by the design documents yet; commitDistance is the
+/// motion studies' guess (desktop "chain": rim + 60 px). Decided: the hub is
+/// 0.36 of the rim (maintainer, 2026-12-01; docs/decisions.md). zoomStep is
+/// approved (looks spec, edition 5.13: effects.zoomStep, factor 1.12).
 /// See docs/status.md, Open points.
 struct Metrics {
-    double hubRadius = 48; ///< PLACEHOLDER. The hub is the only dead zone (rule 1.12).
-    double radius = 150; ///< PLACEHOLDER. Outer rim of the drawn pie.
+    double radius = 150; ///< Outer rim of the drawn pie (kept at 150, maintainer 2026-12-01).
+    double hubRadius = 0.36 * 150; ///< 0.36 of the rim, 54 (decided 2026-12-01). The hub is the only dead zone (rule 1.12).
     double ringWidth = 102; ///< PLACEHOLDER. Depth of each further child ring.
     double nodeRadius = 16; ///< PLACEHOLDER. A parent node in a chain (artbook p. 19).
     double commitDistance = 60; ///< GUESS (motion studies): past the rim, a stroke opens the submenu.
