@@ -27,17 +27,22 @@ Item {
     id: view
 
     required property PieController controller
-    /// Effects speed: 1 is the default half-speed look; 0 turns animation off.
+    /// Effects speed for every effect: 1 is Standard (the half-speed look of
+    /// 29 November), 0 turns animation off (PieView: the setting or an override).
     property real motionScale: 1
+    /// Per pie effect (PieView.speed, docs/animation-speed.md); without it,
+    /// every effect follows motionScale.
+    property QtObject speed: null
+    function factor(effect) { return speed ? speed[effect] : motionScale }
 
-    readonly property int bloomMs: 280 * motionScale
+    readonly property int bloomMs: 280 * factor("opening")
     // Back from a control: the pie regrows after the control has begun its
     // fold (looks spec, effects.submenuBloom: parentRegrowDelayMs 200,
     // parentRegrowMs 280; approved 2026-11-30).
-    readonly property int regrowDelayMs: 200 * motionScale
-    readonly property int regrowMs: 280 * motionScale
-    readonly property int fillMs: 120 * motionScale
-    readonly property int drainMs: 180 * motionScale
+    readonly property int regrowDelayMs: 200 * factor("submenu")
+    readonly property int regrowMs: 280 * factor("submenu")
+    readonly property int fillMs: 120 * factor("aimHighlight")
+    readonly property int drainMs: 180 * factor("aimHighlight")
     readonly property int flipMs: 360 * motionScale
     readonly property int outlineMs: 120 * motionScale
     // A change of form while open (full pie, edge fan, corner fan; a zoom
@@ -45,7 +50,7 @@ Item {
     // place the short way round. PLACEHOLDER: the looks spec has no entry
     // for it; this borrows effects.zoomStep (240 ms, ease-out), since a zoom
     // step is what changes the form.
-    readonly property int morphMs: 240 * motionScale
+    readonly property int morphMs: 240 * factor("zoom")
     // A busy slice (still loading, decision 46) turns a spinner in place of
     // its icon. PLACEHOLDER: one turn a second; a theme sets its own motion,
     // and the speed follows [Animation] AllEffects through motionScale (0:

@@ -12,7 +12,7 @@ import org.ticktock.themes   // or any module that provides a look
 
 PieView {
     controller: pie            // the PieController the input layer drives
-    motionScale: 1             // the shell's speed setting for these effects
+    motionScale: 1             // the effective speed for every effect (the setting, or an override)
     look: Component { ThemedLook { theme: currentTheme } }
 }
 ```
@@ -24,7 +24,8 @@ PieView {
 | Property | Type | Set by PieView |
 |---|---|---|
 | `controller` | `required property PieController` | at creation |
-| `motionScale` | `property real` (optional) | bound to `PieView.motionScale`: 1 is Standard, 0 is Off (no animation), larger is slower |
+| `motionScale` | `property real` (optional) | bound to `PieView.effectiveMotionScale`: the animation speed for every effect, 1 is Standard (today's feel), 0 is Off (no animation), larger is slower. It follows the user's setting unless the host overrides it (`docs/animation-speed.md`). |
+| `speed` | `property QtObject` (optional) | `PieView.speed`: one factor per pie effect (`opening`, `closing`, `aimHighlight`, `hubLabel`, `swap`, `submenu`, `zoom`); multiply each effect's Standard duration by its own. |
 
 ## What a look may read
 

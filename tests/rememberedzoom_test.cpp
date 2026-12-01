@@ -72,6 +72,7 @@ private Q_SLOTS:
                 property PieController a: PieController { screen: Qt.rect(0, 0, 1280, 800) }
                 property PieController b: PieController { screen: Qt.rect(0, 0, 1280, 800) }
                 property QtObject store: RememberedZoom
+                property QtObject speed: AnimationSpeed
                 // A binding a settings page or The Timepiece's clock would use.
                 property real clock: RememberedZoom.revision, RememberedZoom.zoomFor("timepiece/clock")
                 function pie(json, key) {
@@ -121,6 +122,7 @@ private Q_SLOTS:
         QXmlStreamReader xml(&kcfg);
         QStringList keys;
         QString group, parent, element;
+        bool inZoom = false;
         while (!xml.atEnd()) {
             xml.readNext();
             if (xml.isStartElement()) {
@@ -128,13 +130,16 @@ private Q_SLOTS:
                 if (element == u"kcfgfile"_s) {
                     QCOMPARE(xml.attributes().value(u"name"_s).toString(), configName);
                 } else if (element == u"group"_s) {
-                    group = xml.attributes().value(u"name"_s).toString();
-                    parent = xml.attributes().value(u"parentGroupName"_s).toString();
-                } else if (element == u"entry"_s) {
+                    inZoom = xml.attributes().value(u"name"_s) == u"Zoom"_s;
+                    if (inZoom) {
+                        group = xml.attributes().value(u"name"_s).toString();
+                        parent = xml.attributes().value(u"parentGroupName"_s).toString();
+                    }
+                } else if (element == u"entry"_s && inZoom) {
                     keys << xml.attributes().value(u"key"_s).toString();
                     QCOMPARE(xml.attributes().value(u"type"_s).toString(), u"Double"_s);
                 }
-            } else if (xml.isCharacters() && !xml.isWhitespace()) {
+            } else if (inZoom && xml.isCharacters() && !xml.isWhitespace()) {
                 const double v = xml.text().toDouble();
                 if (element == u"default"_s) {
                     QCOMPARE(v, m_store->property("defaultZoom").toReal());
@@ -171,6 +176,66 @@ private Q_SLOTS:
         QStringList sorted = declared;
         sorted.sort();
         QCOMPARE(documented, sorted);
+    }
+
+    // The animation speed setting for the pie's effects (docs/animation-speed.md):
+    // [Animation] AllEffects for all, [Pie] <Effect>Speed for one; read only,
+    // live across processes.
+    void animationSpeedFollowsTheSetting()
+    {
+        QObject *speed = m_root->property("speed").value<QObject *>();
+        QVERIFY(speed);
+        const auto set = [](const QString &group, const QString &key, const QString &value) {
+            KConfig other(configName, KConfig::SimpleConfig);
+            KConfigGroup g = other.group(group);
+            if (value.isEmpty()) {
+                g.deleteEntry(key, KConfig::Notify);
+            } else {
+                g.writeEntry(key, value, KConfig::Notify);
+            }
+            other.sync();
+        };
+        const auto settle = [speed] {
+            QCoreApplication::processEvents();
+            QMetaObject::invokeMethod(speed, "reload"); // as a summon does, with or without D-Bus
+        };
+        settle();
+        QCOMPARE(speed->property("allEffects").toReal(), 1.0); // nothing set: Standard
+        QCOMPARE(speed->property("opening").toReal(), 1.0);
+
+        set(u"Animation"_s, u"AllEffects"_s, u"slow"_s);
+        settle();
+        QCOMPARE(speed->property("allEffects").toReal(), 1.5);
+        QCOMPARE(speed->property("zoom").toReal(), 1.5);
+
+        set(u"Pie"_s, u"ZoomSpeed"_s, u"off"_s); // one effect overrides AllEffects
+        settle();
+        QCOMPARE(speed->property("zoom").toReal(), 0.0);
+        QCOMPARE(speed->property("opening").toReal(), 1.5);
+
+        set(u"Pie"_s, u"OpeningSpeed"_s, u"Faster"_s); // any case
+        set(u"Pie"_s, u"AimHighlightSpeed"_s, u"warp"_s); // not a step: follows AllEffects
+        settle();
+        QCOMPARE(speed->property("opening").toReal(), 0.5);
+        QCOMPARE(speed->property("aimHighlight").toReal(), 1.5);
+
+        // The steps.
+        const QList<std::pair<QString, qreal>> steps = {{u"off"_s, 0}, {u"faster"_s, 0.5}, {u"fast"_s, 0.75}, {u"standard"_s, 1}, {u"slow"_s, 1.5}, {u"slower"_s, 2}};
+        for (const auto &[step, factor] : steps) {
+            set(u"Animation"_s, u"AllEffects"_s, step);
+            settle();
+            QCOMPARE(speed->property("closing").toReal(), factor);
+        }
+
+        // Read only: the engine never writes them.
+        for (const QString &key : {u"OpeningSpeed"_s, u"ZoomSpeed"_s, u"AimHighlightSpeed"_s}) {
+            set(u"Pie"_s, key, QString());
+        }
+        set(u"Animation"_s, u"AllEffects"_s, QString());
+        settle();
+        QCOMPARE(speed->property("zoom").toReal(), 1.0);
+        KConfig file(configName, KConfig::SimpleConfig);
+        QVERIFY(!file.group(u"Animation"_s).hasKey("AllEffects"));
     }
 
     void nothingStored()

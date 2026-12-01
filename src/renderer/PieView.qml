@@ -14,12 +14,31 @@ Item {
     id: view
 
     required property PieController controller
-    /// Effects speed: 1 is the default half-speed look; 0 turns animation off.
-    /// Passed to the look, which scales whatever timings it has.
-    property real motionScale: 1
+    /// Effects speed. Negative (the default): follow the user's animation
+    /// speed setting ([Animation] AllEffects and the pie's own keys in
+    /// ticktockrc, docs/animation-speed.md). 0 or more: this factor for every
+    /// effect, overriding the setting (tests use 0). 1 is Standard, today's
+    /// feel; 0 turns animation off.
+    property real motionScale: -1
+    /// The factor for every effect now: the override, or AllEffects.
+    readonly property real effectiveMotionScale: motionScale >= 0 ? motionScale : AnimationSpeed.allEffects
+    /// One factor per pie effect (shell settings list): `opening`, `closing`,
+    /// `aimHighlight`, `hubLabel`, `swap`, `submenu`, `zoom`. Each is the
+    /// override, or the setting for that effect, or AllEffects.
+    readonly property QtObject speed: QtObject {
+        readonly property bool overridden: view.motionScale >= 0
+        readonly property real opening: overridden ? view.motionScale : AnimationSpeed.opening
+        readonly property real closing: overridden ? view.motionScale : AnimationSpeed.closing
+        readonly property real aimHighlight: overridden ? view.motionScale : AnimationSpeed.aimHighlight
+        readonly property real hubLabel: overridden ? view.motionScale : AnimationSpeed.hubLabel
+        readonly property real swap: overridden ? view.motionScale : AnimationSpeed.swap
+        readonly property real submenu: overridden ? view.motionScale : AnimationSpeed.submenu
+        readonly property real zoom: overridden ? view.motionScale : AnimationSpeed.zoom
+    }
     /// The look to draw with: a Component whose root item declares
-    /// `required property PieController controller` and
-    /// `property real motionScale`. Null means PlaceholderLook.
+    /// `required property PieController controller` and, optionally,
+    /// `property real motionScale` and `property QtObject speed`. Null means
+    /// PlaceholderLook.
     property Component look: null
     /// The look item drawn now (for tests and hosts that inspect it).
     readonly property Item lookItem: _item
@@ -45,7 +64,9 @@ Item {
         item.width = Qt.binding(() => view.width);
         item.height = Qt.binding(() => view.height);
         if ("motionScale" in item)
-            item.motionScale = Qt.binding(() => view.motionScale);
+            item.motionScale = Qt.binding(() => view.effectiveMotionScale);
+        if ("speed" in item)
+            item.speed = view.speed;
         _item = item;
     }
 
