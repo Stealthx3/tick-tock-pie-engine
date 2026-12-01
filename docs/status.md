@@ -123,6 +123,8 @@ Found and fixed: a pointer position that was not a number aimed at an undefined 
 - a screen rect, zoom or anchor field that is not finite is sanitized;
 - `PieController.pointer` never carries NaN to a look.
 
+Also fixed (branch `list-submenu-placement`, in review): in child-ring mode, a submenu chosen from a list below the third level opened at the list's own corner and covered it whole. It now opens beside its row, as in a node chain (test `childRingListSubmenuBesideItsRow`).
+
 ## Context-menu guard for every Qt Quick window (in review)
 
 Qt 6.11 and 6.12 crash on a context-menu event with a null position (a right-press on the screen's top-left pixel) in a Qt Quick window with no active focus item: Qt treats it as a keyboard menu and maps the null focus item (`QQuickDeliveryAgentPrivate::contextMenuTargets`). It took plasmashell down on the Dell (tick-tock-table#25); Qt's dev branch has the fix.
