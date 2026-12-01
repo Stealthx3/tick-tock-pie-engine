@@ -11,6 +11,7 @@
 #include <QTest>
 
 #include <cmath>
+#include <cstdint>
 
 using namespace ticktock::pieengine;
 
@@ -48,28 +49,31 @@ std::string joined(const std::vector<std::string> &path)
     return s;
 }
 
-// A press-drag-release stroke from the hub through `directions` (one per
-// level), as a node chain: each leg runs well past the commit distance.
+// The node chain path through `directions` (one per level), by the two
+// activations of the pie navigation rule (2026-12-01): a press at the hub, a
+// move onto the first slice and its release (the held activate), then a click
+// on each slice after it. Movement alone opens nothing.
 std::string strokeNodeChain(PieStateMachine &pie, const std::vector<int> &directions)
 {
     Recorder rec;
     pie.setCallbacks(rec.callbacks());
-    Point p = pie.levels().back().geometry.center;
-    pie.pointerPressed(p);
     for (std::size_t leg = 0; leg < directions.size(); ++leg) {
         const PieGeometry &g = pie.levels().back().geometry;
-        const double angle = g.slices[std::size_t(directions[leg])].center;
-        const double reach = g.radius + pie.metrics().commitDistancePx() + 20;
-        const Point start = g.center;
-        for (int i = 1; i <= 20; ++i) {
-            p = pointAt(start, angle, reach * i / 20.0);
-            pie.pointerMoved(p);
-            if (leg + 1 < directions.size() && pie.levels().size() > leg + 1) {
-                break; // the submenu opened where the stroke is
+        const Point on = pointAt(g.center, g.slices[std::size_t(directions[leg])].center, g.radius - 10);
+        if (leg == 0) {
+            pie.pointerPressed(g.center);
+            // Far past the rim and the commit distance first: nothing opens.
+            pie.pointerMoved(pointAt(g.center, g.slices[std::size_t(directions[leg])].center, g.radius + 3 * pie.metrics().commitDistancePx()));
+            if (pie.levels().size() != 1) {
+                return "moved into a submenu";
             }
+            pie.pointerMoved(on);
+        } else {
+            pie.pointerMoved(on);
+            pie.pointerPressed(on);
         }
+        pie.pointerReleased(on);
     }
-    pie.pointerReleased(p);
     return rec.activated.empty() ? std::string() : joined(rec.activated.front());
 }
 
@@ -318,10 +322,11 @@ private Q_SLOTS:
         }
     }
 
-    // Hovering opens submenus (decided 2026-12-01): with no button held, a
-    // pointer carried past the rim and the commit distance on a submenu slice
-    // opens it there, as a stroke does. Child rings open only on selection.
-    void hoverOpensSubmenus()
+    // The pie navigation rule (2026-12-01, overriding decision 9 and rule
+    // 1.9's crossing): hovering, or a held stroke, past the rim and the commit
+    // distance only aims; a click (or the release of a held activate) opens
+    // the submenu, as a new pie where it happened.
+    void movementOnlyAimsInANodeChain()
     {
         Recorder rec;
         PieStateMachine pie({}, rec.callbacks());
@@ -329,31 +334,195 @@ private Q_SLOTS:
         pie.summon(testmenus::deep(8, 2), c, screen, Mode::NodeChain, false, false); // a key summon
         const PieGeometry g = pie.levels().front().geometry;
         const double a = g.slices[2].center;
+        const Point past = pointAt(c, a, g.radius + 3 * pie.metrics().commitDistancePx());
         pie.pointerMoved(pointAt(c, a, g.radius - 10));
-        QCOMPARE(pie.levels().size(), 1u); // on the slice: aimed only
-        QCOMPARE(pie.aimed().value_or(99), 2u);
-        const Point past = pointAt(c, a, g.radius + pie.metrics().commitDistancePx() + 5);
         pie.pointerMoved(past);
+        QCOMPARE(pie.levels().size(), 1u); // aimed only
+        QCOMPARE(pie.aimed().value_or(99), 2u);
+        // The click opens it, where the click is.
+        pie.pointerPressed(past);
+        pie.pointerReleased(past);
         QCOMPARE(pie.levels().size(), 2u);
         QCOMPARE(pie.levels().back().chosenFromParent, 2u);
         QCOMPARE(pie.levels().back().geometry.center.x, past.x);
         QCOMPARE(pie.levels().back().geometry.center.y, past.y);
-        QVERIFY(!pie.held());
-        // Its slices are clicked as usual.
+        // Its slices take a click too; moving over them runs nothing.
         const PieGeometry &sub = pie.levels().back().geometry;
         const Point leaf = pointAt(sub.center, sub.slices[0].center, sub.radius - 10);
+        pie.pointerMoved(pointAt(sub.center, sub.slices[0].center, 2000));
         pie.pointerMoved(leaf);
-        QCOMPARE(pie.levels().size(), 2u); // moving to a slice inside the rim opens nothing
+        QVERIFY(rec.activated.empty());
         pie.pointerPressed(leaf);
         pie.pointerReleased(leaf);
         QCOMPARE(rec.activated.size(), 1u);
         QCOMPARE(joined(rec.activated.front()), std::string("2/2.0"));
 
-        PieStateMachine rings;
-        rings.summon(testmenus::deep(8, 3), c, screen, Mode::ChildRing, false, false);
-        const PieGeometry &rg = rings.levels().front().geometry;
-        rings.pointerMoved(pointAt(c, rg.slices[2].center, rg.radius + rings.metrics().commitDistancePx() + 5));
-        QCOMPARE(rings.levels().size(), 1u);
+        // Held: the release opens it.
+        PieStateMachine held;
+        held.summon(testmenus::deep(8, 2), c, screen, Mode::NodeChain, false, true);
+        held.pointerMoved(past);
+        QCOMPARE(held.levels().size(), 1u);
+        held.pointerReleased(past);
+        QCOMPARE(held.levels().size(), 2u);
+
+        // A release with no press before it chooses nothing.
+        PieStateMachine stray;
+        Recorder strayRec;
+        stray.setCallbacks(strayRec.callbacks());
+        stray.summon(testmenus::flat(8), c, screen, Mode::NodeChain, false, false);
+        stray.pointerReleased(pointAt(c, 0, 100));
+        QVERIFY(strayRec.activated.empty());
+        QVERIFY(stray.isOpen());
+    }
+
+    // A summon by a held press (the maintainer, 2026-12-01): the summoning
+    // button is the held activate. (a) Released over a slice, it chooses.
+    // (b) Released over the hub without ever aiming at a slice, the pie stays
+    // open and switches to activate-to-select: only a click or Enter chooses.
+    // (c) Aimed at a slice, dragged back to the hub and released, it cancels:
+    // the pie closes, choosing nothing (rules 1.4 and 1.12; kept by the
+    // maintainer, 2026-12-01).
+    void heldSummonReleaseCases()
+    {
+        const Point c{960, 540};
+        {
+            Recorder rec;
+            PieStateMachine pie({}, rec.callbacks());
+            pie.summon(testmenus::flat(8), c, screen, Mode::NodeChain, false, true);
+            const PieGeometry g = pie.levels().front().geometry;
+            const Point on = pointAt(c, g.slices[3].center, g.radius + 300); // far out still counts (rule 1.12)
+            pie.pointerMoved(on);
+            QVERIFY(rec.activated.empty());
+            pie.pointerReleased(on);
+            QCOMPARE(rec.activated.size(), 1u);
+            QCOMPARE(joined(rec.activated.front()), std::string("3"));
+        }
+        {
+            Recorder rec;
+            PieStateMachine pie({}, rec.callbacks());
+            pie.summon(testmenus::flat(8), c, screen, Mode::NodeChain, false, true);
+            pie.pointerMoved({c.x + 5, c.y - 5}); // within the hub
+            pie.pointerReleased({c.x + 5, c.y - 5});
+            QVERIFY(pie.isOpen());
+            QVERIFY(!pie.held());
+            QVERIFY(rec.activated.empty());
+            QVERIFY(rec.closed.empty());
+            QCOMPARE(rec.homeRequests, 0);
+            // Activate-to-select now: moving anywhere chooses nothing, a stray
+            // release chooses nothing, a click does.
+            const PieGeometry g = pie.levels().front().geometry;
+            for (double r : {g.radius - 10, g.radius + 500, 3000.0}) {
+                pie.pointerMoved(pointAt(c, g.slices[5].center, r));
+            }
+            pie.pointerReleased(pointAt(c, g.slices[5].center, g.radius - 10));
+            QVERIFY(rec.activated.empty());
+            QVERIFY(pie.isOpen());
+            const Point on = pointAt(c, g.slices[5].center, g.radius - 10);
+            pie.pointerPressed(on);
+            pie.pointerReleased(on);
+            QCOMPARE(rec.activated.size(), 1u);
+            QCOMPARE(joined(rec.activated.front()), std::string("5"));
+        }
+        {
+            Recorder rec;
+            PieStateMachine pie({}, rec.callbacks());
+            pie.summon(testmenus::flat(8), c, screen, Mode::NodeChain, false, true);
+            const PieGeometry g = pie.levels().front().geometry;
+            pie.pointerMoved(pointAt(c, g.slices[2].center, g.radius - 10));
+            QCOMPARE(pie.aimed().value_or(99), 2u);
+            pie.pointerMoved({c.x + 3, c.y + 3});
+            pie.pointerReleased({c.x + 3, c.y + 3});
+            QVERIFY(!pie.isOpen());
+            QCOMPARE(rec.closed.size(), 1u);
+            QCOMPARE(int(rec.closed.front()), int(CloseReason::Cancelled));
+            QVERIFY(rec.activated.empty());
+        }
+    }
+
+    // The rule's own test: the pointer goes all over the screen and past it,
+    // past every rim and commit distance, with no activate input. Nothing is
+    // selected, run, flipped, opened or closed; a held summon chooses only on
+    // its release. Pies, long levels, fans, hollow rings and lists, chains and
+    // rings; open controls (and the pull past the rim) are outside the rule
+    // (the maintainer, 2026-12-01) and are not driven here.
+    void movementAloneNeverSelects()
+    {
+        Menu mixed = testmenus::deep(8, 3);
+        mixed.root.items[1].control.type = ControlType::Flip; // a switch
+        mixed.root.items[1].items.clear();
+        mixed.root.items[3].control.type = ControlType::Pull; // a destructive slice
+        mixed.root.items[3].items.clear();
+        mixed.root.items[3].action.type = "test.remove";
+        Anchor fan;
+        fan.form = PieForm::EdgeFan;
+        Anchor ring;
+        ring.form = PieForm::Full;
+        ring.hollow = true;
+        ring.target = {900, 500, 64, 64};
+        struct Case {
+            const char *name;
+            Menu menu;
+            std::optional<Anchor> anchor;
+            SummonForm form;
+        };
+        const std::vector<Case> cases = {{"pie", mixed, std::nullopt, SummonForm::Auto},
+                                         {"long", testmenus::flat(14), std::nullopt, SummonForm::Auto},
+                                         {"fan", mixed, fan, SummonForm::Auto},
+                                         {"ring", mixed, ring, SummonForm::Auto},
+                                         {"list", mixed, std::nullopt, SummonForm::List}};
+        std::uint32_t seed = 20261201;
+        const auto next = [&seed] {
+            seed = seed * 1664525u + 1013904223u;
+            return double(seed >> 8) / double(1u << 24);
+        };
+        for (const Case &k : cases) {
+            for (const Mode mode : {Mode::NodeChain, Mode::ChildRing}) {
+                for (const bool held : {false, true}) {
+                    for (const bool controls : {false, true}) {
+                        int activated = 0, toggled = 0, closed = 0, home = 0;
+                        Callbacks cb;
+                        cb.activated = [&](const std::vector<std::string> &, const MenuItem &) {
+                            ++activated;
+                        };
+                        cb.toggled = [&](const std::vector<std::string> &, const MenuItem &, bool) {
+                            ++toggled;
+                        };
+                        cb.closed = [&](CloseReason) {
+                            ++closed;
+                        };
+                        cb.homeRequested = [&] {
+                            ++home;
+                        };
+                        PieStateMachine pie({}, cb);
+                        pie.setControlsAvailable(controls);
+                        pie.summon(k.menu, {700, 500}, screen, mode, false, held, 1.0, k.anchor, k.form);
+                        if (pie.controlActive()) {
+                            continue; // a reel in the pie's place: a control, outside the rule
+                        }
+                        const PieGeometry g = pie.levels().front().geometry;
+                        const double far = g.radius + 4 * pie.metrics().commitDistancePx();
+                        for (int i = 0; i < 2000; ++i) {
+                            Point p;
+                            if (i % 3 == 0) {
+                                // Straight out along a slice, past rim and commit distance.
+                                const auto &sl = g.slices.empty() ? std::vector<SliceGeometry>{{}} : g.slices;
+                                p = pointAt(g.center, sl[std::size_t(next() * double(sl.size())) % sl.size()].center, next() * far * 2);
+                            } else {
+                                p = {screen.x - 500 + next() * (screen.width + 1000), screen.y - 500 + next() * (screen.height + 1000)};
+                            }
+                            pie.pointerMoved(p);
+                        }
+                        const QByteArray what = QByteArray(k.name) + (mode == Mode::NodeChain ? " chain" : " rings") + (held ? " held" : "") + (controls ? " controls" : "");
+                        QVERIFY2(activated == 0, what.constData());
+                        QVERIFY2(toggled == 0, what.constData());
+                        QVERIFY2(closed == 0, what.constData());
+                        QVERIFY2(home == 0, what.constData());
+                        QVERIFY2(pie.isOpen(), what.constData());
+                        QVERIFY2(pie.levels().size() == 1, what.constData());
+                    }
+                }
+            }
+        }
     }
 
     // Decisions 31 and 32 (2026-12-01): every child pie in a node chain has a
@@ -422,17 +591,20 @@ private Q_SLOTS:
         pie.select();
         QCOMPARE(pie.levels().size(), 1u);
 
-        // A stroke that turns back and ends on it goes back.
+        // Opened by a held summon's release, a press and release on it goes back.
         PieStateMachine stroke(withBack);
         stroke.summon(testmenus::deep(4, 3), {960, 540}, screen, Mode::NodeChain, false, true);
         const PieGeometry r = stroke.levels().front().geometry;
         const Point out = pointAt(r.center, r.slices[1].center, r.radius + stroke.metrics().commitDistancePx() + 5);
-        stroke.pointerMoved(pointAt(r.center, r.slices[1].center, r.radius - 5));
         stroke.pointerMoved(out);
+        stroke.pointerReleased(out);
         QCOMPARE(stroke.levels().size(), 2u);
         const PieGeometry &sg = stroke.levels().back().geometry;
-        stroke.pointerMoved(pointAt(sg.center, sg.back.center, sg.radius - 5));
-        stroke.pointerReleased(pointAt(sg.center, sg.back.center, sg.radius - 5));
+        const Point onBack2 = pointAt(sg.center, sg.back.center, sg.radius - 5);
+        stroke.pointerMoved(onBack2);
+        QCOMPARE(stroke.levels().size(), 2u); // aiming it does nothing
+        stroke.pointerPressed(onBack2);
+        stroke.pointerReleased(onBack2);
         QCOMPARE(stroke.levels().size(), 1u);
 
         // Child rings have none.
@@ -567,7 +739,8 @@ private Q_SLOTS:
     // A slice's description changes while the pie is open (a live value on
     // the status pie): the hub and the slice show it at once.
     // The commit distance is physical (decided 2026-12-01): the same
-    // millimetres on every screen and at every zoom.
+    // millimetres on every screen and at every zoom. Since the pie navigation
+    // rule it only places submenus.
     void commitDistanceIsPhysical()
     {
         for (const double pxPerMm : {96.0 / 25.4, 8.0}) {
@@ -581,11 +754,12 @@ private Q_SLOTS:
                 // Older code that read the pixel field and scaled it by zoom
                 // still strokes past the distance with its margin.
                 QVERIFY(pie.metrics().commitDistance * pie.metrics().minZoom + 80 > pie.metrics().commitDistanceMm * 96.0 / 25.4);
-                const double a = g.slices[0].center;
-                pie.pointerMoved(pointAt(g.center, a, g.radius + commit - 2));
-                QCOMPARE(pie.levels().size(), 1u); // not yet
-                pie.pointerMoved(pointAt(g.center, a, g.radius + commit + 2));
-                QCOMPARE(pie.levels().size(), 2u); // past it: the submenu opens
+                // It places a submenu opened by a key past the rim; it
+                // commits nothing (pie navigation rule, 2026-12-01).
+                pie.step(1);
+                pie.select();
+                QCOMPARE(pie.levels().size(), 2u);
+                QVERIFY(std::fabs(distance(g.center, pie.levels().back().geometry.center) - (g.radius + commit)) < 1e-6);
             }
         }
         // Not a density: ignored.

@@ -11,7 +11,7 @@ The menu and context model with its versioned data format, the layout engine (no
 | Depends on | None. |
 | Builds on | Qt Quick, the Qt Quick Shapes curve renderer, Qt SCXML or a hand-written state machine, layer-shell-qt for the pie surface. |
 | First prototype | A pie that opens at the cursor on Meta in a nested `kwin_wayland` session, in both modes, with the edge fan and zoom (first half of the roadmap's first test, M1). |
-| Done when | Every slice can be hit anywhere in its sector out to the screen edge; a stroke gives the same result as a node chain and as child rings at every zoom; the state machine tables for Back, hub-to-home and dismissing pass. |
+| Done when | Every slice can be hit anywhere in its sector out to the screen edge; the same path gives the same result as a node chain and as child rings at every zoom (by the two activations of the pie navigation rule, 2026-12-01: movement alone never selects); the state machine tables for Back, hub-to-home and dismissing pass. |
 | Check first | The pointer position at the moment Meta is pressed, before the pie surface exists. |
 | Design sources | Artbook rules 1.2 to 1.6, 1.9, 1.12, 1.15, 2.21, 2.23 (pp. 12 to 24); case study pp. 25 to 29; motion studies (desktop: aim, select, cancel, swap, chain, edge, zoom, targets). |
 
