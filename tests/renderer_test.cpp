@@ -106,6 +106,14 @@ private Q_SLOTS:
         QCOMPARE(level.value(QStringLiteral("x")).toDouble(), 640.0);
         QCOMPARE(level.value(QStringLiteral("y")).toDouble(), 770.0);
         QCOMPARE(level.value(QStringLiteral("form")).toInt(), 1); // EdgeFan
+        // The fan's radius is what metrics says, times the zoom: what The
+        // Timepiece checks before it summons (fit or flip).
+        const QVariantMap metrics = pie->property("metrics").toMap();
+        QCOMPARE(metrics.value(QStringLiteral("radius")).toDouble(), 150.0);
+        QCOMPARE(metrics.value(QStringLiteral("hubRadius")).toDouble(), 48.0);
+        QCOMPARE(metrics.value(QStringLiteral("maxZoom")).toDouble(), 3.0);
+        QCOMPARE(metrics.size(), 12);
+        QCOMPARE(level.value(QStringLiteral("radius")).toDouble(), metrics.value(QStringLiteral("radius")).toDouble() * pie->property("zoom").toDouble());
 
         // Aim straight up: the middle slice of three.
         QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640), Q_ARG(qreal, 500));

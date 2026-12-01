@@ -269,6 +269,22 @@ qreal PieController::zoom() const
 {
     return m_engine.zoom();
 }
+QVariantMap PieController::metrics() const
+{
+    const Metrics &m = m_engine.metrics();
+    return {{QStringLiteral("hubRadius"), m.hubRadius},
+            {QStringLiteral("radius"), m.radius},
+            {QStringLiteral("ringWidth"), m.ringWidth},
+            {QStringLiteral("nodeRadius"), m.nodeRadius},
+            {QStringLiteral("commitDistance"), m.commitDistance},
+            {QStringLiteral("listRowHeight"), m.listRowHeight},
+            {QStringLiteral("listWidth"), m.listWidth},
+            {QStringLiteral("hollowGap"), m.hollowGap},
+            {QStringLiteral("homeDotRadius"), m.homeDotRadius},
+            {QStringLiteral("zoomStep"), m.zoomStep},
+            {QStringLiteral("minZoom"), m.minZoom},
+            {QStringLiteral("maxZoom"), m.maxZoom}};
+}
 QString PieController::hubLabel() const
 {
     return q(m_engine.hubLabel());

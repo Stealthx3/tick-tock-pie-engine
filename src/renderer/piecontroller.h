@@ -24,6 +24,13 @@ class PieController : public QObject
     Q_PROPERTY(bool home READ isHome NOTIFY changed)
     Q_PROPERTY(Mode mode READ mode WRITE setMode NOTIFY changed)
     Q_PROPERTY(qreal zoom READ zoom NOTIFY changed)
+    /// The engine's sizes at zoom 1, in logical pixels, for hosts that must
+    /// know how big a pie will be before they summon it (The Timepiece's
+    /// fit-or-flip check: a fan's radius is `metrics.radius * zoom`). Keys:
+    /// hubRadius, radius, ringWidth, nodeRadius, commitDistance,
+    /// listRowHeight, listWidth, hollowGap, homeDotRadius, zoomStep, minZoom,
+    /// maxZoom (geometry.h, Metrics). Read only: hosts never change them.
+    Q_PROPERTY(QVariantMap metrics READ metrics CONSTANT)
     /// On (the default): a summon starts at its pie's remembered zoom, zoomBy()
     /// saves the new size there at once, and a change made elsewhere (another
     /// process, the settings page) applies to the open pie live
@@ -149,6 +156,7 @@ public:
     Mode mode() const;
     void setMode(Mode mode);
     qreal zoom() const;
+    QVariantMap metrics() const;
     bool rememberZoom() const;
     void setRememberZoom(bool remember);
     QString zoomKey() const;

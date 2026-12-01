@@ -33,6 +33,7 @@ Everything on `PieController` that is a property or a notification. It may not c
 | Read | What it is |
 |---|---|
 | `levels` | One map per open level, oldest first: `x`, `y` (the hub, or a list's top-left corner), `form` (`Full`, `EdgeFan`, `CornerFan`, `List`, and with menu format version 2 `Reel` and `Control`), `spanStart`, `span`, `hubRadius`, `hubless`, `hollow`, `homeDotRadius`, `innerRadius`, `radius`, `rowHeight`, `width`, `newest`, `nodeRadius`, `label`, and `slices`: one map per slice with `index`, `from`, `to`, `center` (degrees clockwise from 12 o'clock), `enabled`, `label`, `icon`, `shortcut`, `submenu`, `aimed`, `chosen`, and with menu format version 2 `id`, `description`, `control`, `binding`, `flip`, `checked`. Version 2 levels also carry `inPlace`, `hidden`, `path`, `control`, `description`, `icon` and `aimedIndex`. All sizes are in logical pixels with zoom applied. |
+| `metrics` | The engine's sizes at zoom 1 (`radius`, `hubRadius`, `ringWidth`, ...). Constant; the laid-out `levels` already carry the sizes with zoom applied. |
 | `open`, `home`, `mode`, `zoom` | State of the pie. `zoom` starts at the pie's remembered zoom (`RememberedZoom`, docs/zoom.md), an accessibility setting, and may change while the pie is open when the user changes it elsewhere. A look scales with it and never overrides it. |
 | `hubLabel`, `hubDescription`, `hubIcon`, `aimedIndex` | What the hub reads (rule 1.3). |
 | `pointer` | Where the pointer was last seen, in the levels' coordinates, for an aim hand that follows it. |
