@@ -121,7 +121,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 
 ## Interface needs
 
-- **Remembered zoom keys** (`docs/zoom.md`, "Keys"): hosts pass their key at summon (`zoomKey`). Home `home`; Table `table`, `widget`; context pies `file`, `folder`, `image`, `context`; windows `window`; notifications `notification`; Timepiece `status`, `timepiece/clock`, `timepiece/home`, `timepiece/status`, `timepiece/tray`, `timepiece/app`. New keys come here by pull request.
+- **Remembered zoom keys** (`docs/zoom.md`, "Keys"): hosts pass their key at summon (`zoomKey`). Home `home`; Table `table`, `widget`; context pies `file`, `folder`, `image`, `context`; windows `window`; notifications `notification`, `history`; Timepiece `status`, `timepiece/clock`, `timepiece/home`, `timepiece/status`, `timepiece/tray`, `timepiece/app`. New keys come here by pull request.
 - **Settings page input** (tick-tock-shell, "Pie size (zoom)"): per-element zoom with reset-one and reset-all, through `RememberedZoom` or `ticktockrc [Pie][Zoom]` with `KConfig::Notify`.
 
 - The menu model is now a shared interface (version 1). Components that build menus: read `docs/menu-model.md`. Proposed changes come here as pull requests, reviewed by tick-tock-shell.
