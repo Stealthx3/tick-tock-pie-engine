@@ -5,6 +5,12 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-01, night: the pie navigation rule
+
+**Decision:** in the maintainer's words, "There should be two primary control paths for navigating pies: summon -> move to slice -> activate input (left click on a mouse, or the input equivalent) or (summon -> hold activate -> move to slice -> release). With the exception of the destructive slices, a movement on its own should NEVER activate a slice, no matter where the mouse is on the screen." It overrides anything conflicting: rule 1.9's crossing (a stroke opening a submenu past the rim), the motion studies' "chain" commit, decision 9 (hover opens submenus), and the one-straight-stroke default of decision 3.
+
+**Built as:** `PieStateMachine::pointerMoved` only aims. A submenu opens, as a new pie where it happened, on a click, Enter or the release of a held activate. A release with no press before it selects nothing. Pull slices keep their pull. `Metrics::commitDistanceMm` only places submenus opened by a key or from child rings. Whether hovering should show a preview of the submenu is open.
+
 ## 2026-12-01, evening: one pie at a time
 
 **Question:** in the Dell test a context pie and the home pie were open together. Every host runs its own engine in its own process, so nothing stopped it.

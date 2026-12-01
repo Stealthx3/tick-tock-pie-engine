@@ -45,10 +45,12 @@ struct Metrics {
     double hubRadius = 0.36 * 150; ///< 0.36 of the rim, 54 (decided 2026-12-01). The hub is the only dead zone (rule 1.12).
     double ringWidth = 102; ///< PLACEHOLDER. Depth of each further child ring.
     double nodeRadius = 16; ///< PLACEHOLDER. A parent node in a chain (artbook p. 19).
-    /// Past the rim, a stroke opens the submenu (node chain, rule 1.9). A
+    /// How far past the rim a submenu opened by a key or a click from child
+    /// rings is placed (node chain). It no longer commits anything: movement
+    /// alone never opens a submenu (pie navigation rule, 2026-12-01). A
     /// physical distance, in millimetres, the same at every zoom (decided
     /// 2026-12-01). PLACEHOLDER value: 16 mm is the motion studies' 60 px on a
-    /// 96 DPI screen, so behaviour there stays as before.
+    /// 96 DPI screen.
     double commitDistanceMm = 16;
     /// Logical pixels per millimetre on the pie's screen. The renderer sets it
     /// from the screen (PieController.pixelsPerMillimetre); 96 DPI by default.

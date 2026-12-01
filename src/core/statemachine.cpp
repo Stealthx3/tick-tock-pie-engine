@@ -278,17 +278,10 @@ void PieStateMachine::pointerMoved(Point p)
         aim(t.kind == Target::Kind::Slice ? std::optional(t.index) : std::nullopt);
     }
 
-    // Node chain: a stroke, or a pointer only hovering (decided 2026-12-01),
-    // that carries a submenu slice past the rim and the commit distance opens
-    // the submenu where the pointer is (rule 1.9). Child rings open on the
-    // selection gesture only: their rings share one hub, so hovering aims.
-    if (m_mode == Mode::NodeChain && m_aimed) {
-        const PieGeometry &g = m_levels.back().geometry;
-        const MenuItem &item = m_levels.back().item->items[*m_aimed];
-        if (g.form != PieForm::List && item.isSubmenu() && !opensInPlace(item, m_levels.size()) && distance(g.center, p) >= g.radius + m_metrics.commitDistancePx()) {
-            openSubmenu(*m_aimed, p);
-        }
-    }
+    // Movement only aims (the maintainer's pie navigation rule, 2026-12-01):
+    // nothing is selected, run or opened until the activate input (a click,
+    // Enter) or the release of a held activate. A stroke no longer opens a
+    // submenu by crossing the rim (rule 1.9 and decision 9, overridden).
 }
 
 void PieStateMachine::pointerPressed(Point p)
@@ -360,8 +353,12 @@ void PieStateMachine::pointerReleased(Point p)
         }
         return;
     case Target::Kind::Slice: {
-        // A click starts and ends on the slice; anything else is a stroke.
-        const bool click = wasPressed && !m_summonPress && m_pressTarget.kind == Target::Kind::Slice && m_pressTarget.index == t.index;
+        if (!wasPressed) {
+            return; // A release with no press or held summon before it selects nothing.
+        }
+        // A click starts and ends on the slice; anything else is the release
+        // of a held activate (single stroke).
+        const bool click = !m_summonPress && m_pressTarget.kind == Target::Kind::Slice && m_pressTarget.index == t.index;
         choose(t.index, p, !click);
         return;
     }

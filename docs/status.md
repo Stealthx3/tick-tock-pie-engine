@@ -156,6 +156,10 @@ Branch `one-pie-at-a-time`. The newest pie wins across the session; any other cl
 
 Branch `animation-speed`. `AnimationSpeed` reads `[Animation] AllEffects` and the pie's own `[Pie] <Effect>Speed` keys from `ticktockrc` (read only, live); `PieView` follows them unless a host sets `motionScale`, and hands looks a factor per effect. Keys and scale: `docs/animation-speed.md`; the `[Pie]` keys are in `ticktock-pie.kcfg`.
 
+## Movement alone never selects (the maintainer's pie navigation rule, 2026-12-01; in review)
+
+Branch `movement-never-selects`. The one place where movement did something, a node chain opening a submenu when a stroke or hover passed rim + commit distance, is gone; a release with no press before it now chooses nothing. The commit distance only places submenus opened by a key or from child rings. Test `movementAloneNeverSelects`: 2000 random moves over and past the screen for pies, long levels, fans, hollow rings and lists, in both modes, held and not held, with and without controls.
+
 ## Next
 
 - Hosts pass their zoom key at summon (`docs/zoom.md`, "Keys"); the Timepiece adopts `RememberedZoom` for its clock.
@@ -168,7 +172,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 
 1. **Sizes** (`Metrics` in `geometry.h`): rim 150 and hub 0.36 of the rim, 54 (both decided 2026-12-01, `docs/decisions.md`); ring width 102, parent node 16, list rows 32 by 260 logical pixels are still placeholders.
 2. **Node chain commit distance**: physical, in millimetres, the same at every zoom (decided 2026-12-01, `docs/decisions.md`). The value, 16 mm, is a placeholder: the motion studies' 60 px on a 96 DPI screen. `PieController.pixelsPerMillimetre` is read from the pie's QScreen (logical width over physical width), 96 DPI where the screen reports no size; a host may set it. Re-reading the whole stroke on release (case study) is not built.
-3. **When a submenu opens** (decided 2026-12-01, `docs/decisions.md`): in a node chain, a stroke or a pointer only hovering opens a submenu when it carries the slice past the rim and the commit distance; a click (or a stroke's release) on a submenu slice opens it at the click. Child rings open on the selection gesture only (interpretation: their rings share one hub, so hovering there aims).
+3. **When a submenu opens** (the maintainer's pie navigation rule, 2026-12-01, which overrides rule 1.9's crossing and decision 9): only on the activate input (a click, Enter) or the release of a held activate, as a new pie where it happened; movement alone only aims, however far it goes. Whether hovering should also show a preview of the submenu is asked of the integration session.
 4. **Edge fan order**: the first slice starts the clockwise sweep of the half circle (rule 1.6 says only that order is kept). **Corner**: a quarter fan into the screen (decision log "Edges" is open; rule 4.2's clock fan is the precedent). **"Too close to the edge"**: closer than the rim's radius.
 5. **More than eight slices**: an A to Z reel in the pie's place, drawn and driven by tick-tock-controls (rule 2.21, menu format version 2); a host without tick-tock-controls still shows a plain list.
 6. **Parent nodes in a chain keep their drawn targets** (case study's guess); a stroke that merely ends over a parent node chooses in the newest pie instead (interpretation, found by the stroke tests). The Back slice (decided 2026-12-01) is off for now, removed by the maintainer the same day; a child slice pointing back at the parent node is offset instead (`offsetFromBack()`, `docs/decisions.md`).
