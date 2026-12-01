@@ -42,7 +42,7 @@ Pies opened from The Timepiece have no hub of their own: the clock (or the band 
 - Renderer: `PieController::summonFanJson()` (QML) and `summonAnchored()` (C++); each level map gains `hubless`; `PieView` draws no hub for a hubless fan and draws the plate (object name `plate`).
 - Tests: anchored fans in five placements (apex, form, span, dead zone, sectors to the screen edge, plate on the center line), zoom, child rings, lists; the clock's click-opens and one-stroke-chooses from a held press; the plate in the renderer.
 - No change to the menu format (`docs/menu-model.md`): how a pie is opened is not part of the menu document.
-- PLACEHOLDERS: the plate's look and its 12 px gap past the rim (motion studies: "plate look: guess").
+- The plate: 14 px past the rim on the fan's center line (looks spec, edition 5.13, "apex plate", approved); its look (size, fill, type) is in the same spec and belongs to the theme (tick-tock-themes). `PlaceholderLook` uses the approved gap with a plain plate.
 
 ## Menu format version 2: controls are slices (proposed by tick-tock-controls): merged (#5)
 
@@ -134,7 +134,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 8. **Zoom limits** 0.5 to 3.0 (open point "remembered zoom and its limits"; remembering each pie's own zoom is decided (`docs/decisions.md`), the limits are kept and still placeholders). What a grown pie does at a screen edge is open too. "Per device" is read as per machine (the user's config folder).
 9. **Who owns Meta in a full Tick-Tock session.** plasmashell registers Meta for its launcher; the first test's KWin script also registers Meta. In the nested test no plasmashell runs. Settled with the home pie (M3) and the session (tick-tock-shell).
 10. **layer-shell-qt** is released with Plasma, so the pie's layer-shell surface lives in host code (tick-tock-input's first-test app for now), as KDE foundations p. 10 requires; where the final pie host lives is open.
-11. **Animations on close and on submenus** (the bloom in reverse, nodes folding) are not drawn yet; the placeholder only blooms and fills. A fast stroke never waits for them.
+11. **Animations on close and on submenus**: settled for the default look by the looks spec (edition 5.13, approved 2026-11-30: `effects.close`, `effects.submenuBloom`, `effects.selectFlash`). They belong to the theme (tick-tock-themes' Ember), not to the engine; `PlaceholderLook` keeps only its bloom and fill. A fast stroke never waits for them.
 
 ## Interface needs
 

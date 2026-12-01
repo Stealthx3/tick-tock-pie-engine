@@ -7,7 +7,7 @@ Every pie can be grown or shrunk while it is open (rule 1.15). Zoom changes only
 
 | | Value | Source |
 |---|---|---|
-| One notch | ×1.12 | motion studies, "Pie zoom" (GUESS) |
+| One notch | ×1.12 | looks spec, `effects.zoomStep` (approved 2026-11-30, edition 5.13) |
 | Smallest, largest | 0.5, 3.0 | PLACEHOLDER (decision log, "Zoom": limits still open) |
 
 Notches add up smoothly, and nothing snaps (motion studies). The limits are hard stops: a notch past them does nothing. Zoom needs no pointer: Ctrl with plus or minus, the controller triggers and a pinch reach the same `zoomBy` intent through the input layer (rule 1.15, device and input matrix).
