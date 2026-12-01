@@ -87,6 +87,13 @@ PieGeometry layoutLevel(std::size_t count,
         const double opening = std::max(m.radius * zoom - depth, std::hypot(t.width, t.height) / 2 + m.hollowGap * zoom);
         g.form = PieForm::Full;
         g.center = {t.x + t.width / 2, t.y + t.height / 2};
+        // A ring that would run off the screen shifts until it fits, even
+        // though it no longer centres on its content (decided 2026-12-01 for
+        // the top edge; every edge alike, interpretation). A ring wider than
+        // the screen keeps its top-left inside.
+        const double r = opening + depth;
+        const double left = screen.x, top = screen.y, right = screen.x + screen.width, bottom = screen.y + screen.height;
+        g.center = {std::clamp(g.center.x, left + r, std::max(left + r, right - r)), std::clamp(g.center.y, top + r, std::max(top + r, bottom - r))};
         g.hollow = true;
         g.hubless = anchor->hubless;
         g.hubRadius = opening;
