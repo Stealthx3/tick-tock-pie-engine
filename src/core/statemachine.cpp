@@ -39,7 +39,7 @@ void PieStateMachine::setCallbacks(Callbacks callbacks)
     m_cb = std::move(callbacks);
 }
 
-void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mode mode, bool isHome, bool buttonHeld, double zoom, std::optional<Anchor> anchor)
+void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mode mode, bool isHome, bool buttonHeld, double zoom, std::optional<Anchor> anchor, SummonForm form)
 {
     m_menu = menu;
     // Robustness (tests/robustness_test.cpp): input that is not a number
@@ -54,7 +54,8 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
         anchor->deadRadius = finiteOr(anchor->deadRadius, -1);
         anchor->target = sane(anchor->target);
     }
-    m_anchor = anchor;
+    m_form = form;
+    m_anchor = form == SummonForm::List ? std::nullopt : anchor; // A list opens beside `at`.
     m_mode = mode;
     m_isHome = isHome;
     m_zoom = std::clamp(finiteOr(zoom, 1.0), m_metrics.minZoom, m_metrics.maxZoom);
@@ -115,12 +116,51 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
     if (m_levels[i].inPlace) {
         return layoutInPlace(item.isSubmenu() ? PieForm::Reel : PieForm::Control, item.items.size(), enabled, at, m_screen, m_zoom, m_metrics);
     }
+    if (m_form == SummonForm::List) {
+        return layoutListFormLevel(i, at, enabled);
+    }
     const std::size_t base = baseOf(i);
     if (m_mode == Mode::ChildRing && i > base && i < m_metrics.maxPieDepth) {
         // A child ring around the same hub.
         return layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, i - base, m_metrics, &m_levels[base].geometry);
     }
     return layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, i == 0 && m_anchor ? &*m_anchor : nullptr);
+}
+
+PieGeometry PieStateMachine::layoutListFormLevel(std::size_t i, Point at, const std::vector<bool> &enabled) const
+{
+    // The List form (rule 2.41): every level a list, placed as a classic menu
+    // is (interpretation; the design documents do not draw it). The first list
+    // opens just right of and below the summon point, so a held summon press
+    // starts outside it and a release there chooses nothing; where that would
+    // leave the screen it opens to the left or above the point instead. A
+    // submenu opens beside its row, on the left of its parent where the right
+    // has no room. layoutLevel() then keeps the list on screen.
+    const std::size_t count = m_levels[i].item->items.size();
+    const double width = m_metrics.listWidth * m_zoom;
+    const double height = m_metrics.listRowHeight * m_zoom * double(count);
+    const double right = m_screen.x + m_screen.width;
+    const double bottom = m_screen.y + m_screen.height;
+    Point origin;
+    if (i == 0 || m_levels[i - 1].geometry.form != PieForm::List) {
+        constexpr double clear = 1; // The pointer's pixel stays outside.
+        origin = {at.x + clear, at.y + clear};
+        if (origin.x + width > right) {
+            origin.x = at.x - clear - width;
+        }
+        if (origin.y + height > bottom) {
+            origin.y = at.y - clear - height;
+        }
+    } else {
+        const PieGeometry &parent = m_levels[i - 1].geometry;
+        const std::size_t row = m_levels[i].chosenFromParent;
+        origin = {parent.center.x + parent.width, parent.center.y + parent.rowHeight * double(row)};
+        if (origin.x + width > right) {
+            origin.x = parent.center.x - width;
+        }
+    }
+    // A depth of maxPieDepth makes layoutLevel() lay out a list (rule 2.23).
+    return layoutLevel(count, enabled, origin, m_screen, m_zoom, m_metrics.maxPieDepth, 0, m_metrics);
 }
 
 void PieStateMachine::relayout()
@@ -516,8 +556,9 @@ bool PieStateMachine::opensInPlace(const MenuItem &item, std::size_t depth) cons
         break;
     }
     // More than eight items: an A to Z reel instead of a pie (rule 2.21), down
-    // to the third level; below it, a list (rule 2.23).
-    return item.isSubmenu() && depth < m_metrics.maxPieDepth && item.items.size() > m_metrics.maxSlices;
+    // to the third level; below it, a list (rule 2.23). The List form keeps
+    // them lists (rule 2.41).
+    return m_form != SummonForm::List && item.isSubmenu() && depth < m_metrics.maxPieDepth && item.items.size() > m_metrics.maxSlices;
 }
 
 bool PieStateMachine::choosable(const MenuItem &item) const

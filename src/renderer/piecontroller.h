@@ -24,6 +24,9 @@ class PieController : public QObject
     Q_PROPERTY(bool home READ isHome NOTIFY changed)
     Q_PROPERTY(Mode mode READ mode WRITE setMode NOTIFY changed)
     Q_PROPERTY(qreal zoom READ zoom NOTIFY changed)
+    /// The open menu was summoned in the List form (summonJson's "list"):
+    /// every level is a list (rule 2.41).
+    Q_PROPERTY(bool listForm READ listForm NOTIFY changed)
     /// The engine's sizes at zoom 1, in logical pixels, for hosts that must
     /// know how big a pie will be before they summon it (The Timepiece's
     /// fit-or-flip check: a fan's radius is `metrics.radius * zoom`). Keys:
@@ -79,12 +82,31 @@ public:
     // for its remembered zoom (RememberedZoom, docs/zoom.md). Empty: the
     // controller's zoomKey, and when that is empty too, the menu root's id.
 
-    /// For hosts in C++.
-    void summon(const ticktock::pieengine::Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld = false, const QString &zoomKey = QString());
+    /// For hosts in C++. `form` List: every level a list (rule 2.41; see
+    /// ticktock::pieengine::SummonForm).
+    void summon(const ticktock::pieengine::Menu &menu,
+                QPointF at,
+                Mode mode,
+                bool isHome,
+                bool buttonHeld = false,
+                const QString &zoomKey = QString(),
+                ticktock::pieengine::SummonForm form = ticktock::pieengine::SummonForm::Auto);
 
     /// For QML: a menu document (docs/menu-model.md). Returns false and sets
-    /// lastError when the document is refused.
-    Q_INVOKABLE bool summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld = false, const QString &zoomKey = QString());
+    /// lastError when the document is refused. `form`: "auto" (or empty), the
+    /// usual pies; "list", the whole menu as a themed list beside (x, y), for
+    /// rule 2.41 (Shift held on a right-click, per app, or system-wide for
+    /// screen-reader users). Anything else is refused. The fan and ring calls
+    /// have no list form: a list replaces the placed shape, so a host opens it
+    /// with this call at the pointer (docs/menu-model.md, "The List form").
+    Q_INVOKABLE bool summonJson(const QString &json,
+                                qreal x,
+                                qreal y,
+                                Mode mode,
+                                bool isHome,
+                                bool buttonHeld = false,
+                                const QString &zoomKey = QString(),
+                                const QString &form = QString());
 
     /// For hosts in C++: a fan placed by the host (ticktock::pieengine::Anchor).
     void summonAnchored(const ticktock::pieengine::Menu &menu,
@@ -156,6 +178,7 @@ public:
     Q_INVOKABLE bool setDescription(const QStringList &path, const QString &description);
 
     bool isOpen() const;
+    bool listForm() const;
     bool isHome() const;
     Mode mode() const;
     void setMode(Mode mode);

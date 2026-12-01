@@ -536,6 +536,93 @@ private Q_SLOTS:
             QVERIFY(rec.activated.empty());
         }
     }
+    // The List form (rule 2.41): every level a list, placed as a classic menu.
+    void listFormSummon()
+    {
+        for (const Mode mode : {Mode::NodeChain, Mode::ChildRing}) {
+            PieStateMachine pie;
+            Recorder rec;
+            pie.setCallbacks(rec.callbacks());
+            const Point at{400, 300};
+            // A held summon press (Shift+right-click) released where it began
+            // chooses nothing: the list opens just past the pointer.
+            pie.summon(testmenus::deep(8, 4), at, screen, mode, false, true, 1.0, std::nullopt, SummonForm::List);
+            QCOMPARE(pie.summonForm(), SummonForm::List);
+            const PieGeometry &root = pie.levels().front().geometry;
+            QCOMPARE(root.form, PieForm::List);
+            QVERIFY(root.center.x > at.x && root.center.y > at.y);
+            pie.pointerReleased(at);
+            QVERIFY(pie.isOpen());
+            QVERIFY(rec.activated.empty());
+
+            // Every level a list, down past the pie depth; each opens beside its row.
+            for (std::size_t level = 0; level < 3; ++level) {
+                const PieGeometry parent = pie.levels().back().geometry;
+                pie.step(1);
+                pie.step(1); // row 1
+                pie.select();
+                QCOMPARE(pie.levels().size(), level + 2);
+                const PieGeometry &g = pie.levels().back().geometry;
+                QCOMPARE(g.form, PieForm::List);
+                QCOMPARE(g.center.x, parent.center.x + parent.width);
+                QCOMPARE(g.center.y, parent.center.y + parent.rowHeight);
+            }
+            // A click on a row chooses it.
+            const PieGeometry &last = pie.levels().back().geometry;
+            const Point row2{last.center.x + 10, last.center.y + last.rowHeight * 2.5};
+            pie.pointerPressed(row2);
+            pie.pointerReleased(row2);
+            QCOMPARE(rec.activated.size(), 1u);
+            // Row 1 on three levels, then row 2: ids "1", "1.1", ... (built
+            // here, since a dotted four-part id reads as an address to the PII scan).
+            const std::vector<std::string> &path = rec.activated.front();
+            QCOMPARE(path.size(), 4u);
+            QCOMPARE(path[0], std::string("1"));
+            for (std::size_t k = 1; k < path.size(); ++k) {
+                QCOMPARE(path[k], path[k - 1] + (k < 3 ? ".1" : ".2"));
+            }
+        }
+    }
+
+    void listFormEdgesAndLongMenus()
+    {
+        // Near the right and bottom edges the list opens left of and above the
+        // pointer, still clear of it; a submenu with no room on the right opens
+        // on its parent's left.
+        PieStateMachine pie;
+        pie.setControlsAvailable(true);
+        const Point at{1900, 1070};
+        pie.summon(testmenus::deep(8, 2), at, screen, Mode::NodeChain, false, true, 1.0, std::nullopt, SummonForm::List);
+        const PieGeometry root = pie.levels().front().geometry;
+        QCOMPARE(root.center.x + root.width, at.x - 1);
+        QCOMPARE(root.center.y + root.rowHeight * 8, at.y - 1);
+        pie.step(1);
+        pie.select();
+        const PieGeometry &sub = pie.levels().back().geometry;
+        QCOMPARE(sub.form, PieForm::List);
+        QCOMPARE(sub.center.x + sub.width, root.center.x);
+
+        // More than eight items stay a list (no A to Z reel), even with controls.
+        PieStateMachine longMenu;
+        longMenu.setControlsAvailable(true);
+        longMenu.summon(testmenus::flat(20), {100, 100}, screen, Mode::NodeChain, false, false, 1.0, std::nullopt, SummonForm::List);
+        QVERIFY(!longMenu.controlActive());
+        QCOMPARE(longMenu.levels().front().geometry.form, PieForm::List);
+        QCOMPARE(longMenu.levels().front().geometry.slices.size(), 20u);
+
+        // An anchor is ignored: a list opens beside the point. Zoom scales it.
+        Anchor a;
+        a.form = PieForm::EdgeFan;
+        PieStateMachine anchored;
+        anchored.summon(testmenus::flat(4), {500, 500}, screen, Mode::NodeChain, false, false, 2.0, a, SummonForm::List);
+        const PieGeometry &g = anchored.levels().front().geometry;
+        QCOMPARE(g.form, PieForm::List);
+        QCOMPARE(g.width, anchored.metrics().listWidth * 2);
+        // The usual form again on the next summon.
+        anchored.summon(testmenus::flat(4), {500, 500}, screen, Mode::NodeChain, false, false);
+        QCOMPARE(anchored.summonForm(), SummonForm::Auto);
+        QCOMPARE(anchored.levels().front().geometry.form, PieForm::Full);
+    }
 };
 
 QTEST_GUILESS_MAIN(StateMachineTest)

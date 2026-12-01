@@ -98,7 +98,7 @@ Maintainer decision (`docs/decisions.md`): every pie and The Timepiece remember 
 - Tests: `renderer.rememberedzoom` (10 checks, including the cross-process path under `dbus-run-session`) and `core.statemachine` (`setZoom`). Lab: 7/7 tests pass on Arch (plasma-free plus kconfig, Qt 6.12.1) and on Ubuntu 26.04 (Plasma 6.6.7). `renderer.pieview` now runs in QStandardPaths test mode.
 - Other components' tests that build a `PieController` read the real `ticktockrc` unless they enable QStandardPaths test mode or set `rememberZoom: false`.
 
-## The restored pie re-blooms after a control (agreed with tick-tock-controls, in review)
+## The restored pie re-blooms after a control (agreed with tick-tock-controls): merged (#17)
 
 Branch `restore-bloom`. When a control or reel in the pie's place closes back to the pie (Back, rule 2.7), `PieController` emits `restored()`, and looks re-bloom the newest level. tick-tock-controls keeps its closing view alive for its own fold meanwhile. `PlaceholderLook` regrows it after 200 ms over 280 ms (looks spec, `effects.submenuBloom`: `parentRegrowDelayMs`, `parentRegrowMs`, approved). `docs/looks.md` lists the signal.
 
@@ -108,7 +108,7 @@ Fixed on the way:
 
 Test `renderer.pieview` `restoredPieReblooms`: the signal fires on Back but not when a control finishes; the root level's item survives a new level and the restore; it fades to nothing and grows back; the regrow values are the approved ones.
 
-## Robustness (overnight, in review)
+## Robustness: merged (#12)
 
 Branch `core-robustness`. New test `tick-tock-pie-engine.core.robustness`, also run under ASan and UBSan in the lab. It covers:
 - malformed, truncated, invalid UTF-8, 500-deep and 5000-wide menu documents;
@@ -123,7 +123,7 @@ Found and fixed: a pointer position that was not a number aimed at an undefined 
 - a screen rect, zoom or anchor field that is not finite is sanitized;
 - `PieController.pointer` never carries NaN to a look.
 
-## Context-menu guard for every Qt Quick window (in review)
+## Context-menu guard for every Qt Quick window: merged (#15)
 
 Qt 6.11 and 6.12 crash on a context-menu event with a null position (a right-press on the screen's top-left pixel) in a Qt Quick window with no active focus item: Qt treats it as a keyboard menu and maps the null focus item (`QQuickDeliveryAgentPrivate::contextMenuTargets`). It took plasmashell down on the Dell (tick-tock-table#25); Qt's dev branch has the fix.
 
@@ -132,11 +132,18 @@ Qt 6.11 and 6.12 crash on a context-menu event with a null position (a right-pre
 - Test `renderer.context-menu-guard`: installed by the import alone; the crashing event is swallowed on windows made before and after the import; other positions, windows with a focus item and windows that are not Qt Quick pass through. `--unguarded` dies with SIGSEGV on Arch's Qt 6.12.1. Ubuntu's Qt 6.10.2 is not affected, and the guard is harmless there.
 - Once it is merged, the Table removes its own copy. Remove this guard once the supported Qt range has the fix.
 
+## The List form (rule 2.41; asked for by tick-tock-context-pies, in review)
+
+Branch `list-form`. A summon can show the whole menu as a themed list (Shift held on a right-click, per app, or system-wide for screen-reader users): `summonJson(..., zoomKey, "list")`, `SummonForm::List` in C++, `PieController.listForm` for looks. Contract in `docs/menu-model.md`, "The List form".
+- Every level a list; more than eight items stay a list; controls still open in place.
+- Placed as a classic menu (interpretation, marked in `statemachine.cpp`): just past the pointer, flipped left or up at the screen's edges, so the summon press released in place chooses nothing. Submenus open beside their row.
+- Only `summonJson` and the C++ `summon` take it; the fan and ring calls do not, since a list replaces the placed shape.
+- Tests: `core.statemachine` `listFormSummon` (both modes, four levels, a click) and `listFormEdgesAndLongMenus`; `renderer.pieview` `listFormFromQml`. Lab: 9/9 on Arch (plasma-free plus kconfig, Qt 6.12.1).
+
 ## Next
 
 - Hosts pass their zoom key at summon (`docs/zoom.md`, "Keys"); the Timepiece adopts `RememberedZoom` for its clock.
 - Themes (tick-tock-themes) take over the look; `PlaceholderLook` stays the fallback.
-- A shared guard for Qt 6.11's context-menu crash at a null position: where it belongs is being settled with the Table thread through the integration session.
 - The open points below wait on the design documents; none is built as a guess.
 
 ## Open points
@@ -157,7 +164,7 @@ Questions the design documents do not answer; each has a marked placeholder in c
 
 ## Interface needs
 
-- **Engine sizes for hosts (for The Timepiece):** `PieController.metrics` (in review, branch `metrics-for-qml`) gives the engine's sizes at zoom 1, so a fan's radius is `metrics.radius * zoom`. The Timepiece can drop its mirrored 150.
+- **Engine sizes for hosts (for The Timepiece):** `PieController.metrics` (merged, #16) gives the engine's sizes at zoom 1, so a fan's radius is `metrics.radius * zoom`. The Timepiece can drop its mirrored 150.
 
 - **Remembered zoom keys** (`docs/zoom.md`, "Keys"): hosts pass their key at summon (`zoomKey`). Home `home`; Table `table`, `widget`; context pies `file`, `folder`, `image`, `context`; windows `window`; notifications `notification`, `history`; Timepiece `status`, `timepiece/clock`, `timepiece/home`, `timepiece/status`, `timepiece/tray`, `timepiece/app`. New keys come here by pull request.
 - **Settings page input** (tick-tock-shell, "Pie size (zoom)"): per-element zoom with reset-one and reset-all, through `RememberedZoom` or `ticktockrc [Pie][Zoom]` with `KConfig::Notify`.
