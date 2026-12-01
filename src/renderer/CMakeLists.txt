@@ -6,6 +6,7 @@
 ecm_add_qml_module(TickTockPieEngineQml URI "org.ticktock.pieengine" VERSION 0.1 GENERATE_PLUGIN_SOURCE)
 target_sources(TickTockPieEngineQml PRIVATE
     moduleinfo.cpp moduleinfo.h
+    contextmenuguard.cpp contextmenuguard.h
     piecontroller.cpp piecontroller.h
     rememberedzoom.cpp rememberedzoom.h
 )

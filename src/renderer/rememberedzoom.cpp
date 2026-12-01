@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "rememberedzoom.h"
+#include "contextmenuguard.h"
 
 #include <QCoreApplication>
 #include <QJSEngine>
@@ -33,6 +34,7 @@ RememberedZoom *RememberedZoom::instance()
 
 RememberedZoom *RememberedZoom::create(QQmlEngine *, QJSEngine *)
 {
+    ContextMenuGuard::install();
     RememberedZoom *z = instance();
     // Shared by every engine of the process: no engine may delete it.
     QJSEngine::setObjectOwnership(z, QJSEngine::CppOwnership);
