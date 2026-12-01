@@ -30,8 +30,9 @@ class PieController : public QObject
     /// The engine's sizes at zoom 1, in logical pixels, for hosts that must
     /// know how big a pie will be before they summon it (The Timepiece's
     /// fit-or-flip check: a fan's radius is `metrics.radius * zoom`). Keys:
-    /// hubRadius, radius, ringWidth, nodeRadius, commitDistanceMm (millimetres,
-    /// not pixels; see pixelsPerMillimetre),
+    /// hubRadius, radius, ringWidth, nodeRadius, commitDistanceMm (millimetres;
+    /// see pixelsPerMillimetre), commitDistance (the same in pixels at the
+    /// density when read; kept for older hosts),
     /// listRowHeight, listWidth, hollowGap, homeDotRadius, zoomStep, minZoom,
     /// maxZoom (geometry.h, Metrics). Read only: hosts never change them.
     Q_PROPERTY(QVariantMap metrics READ metrics CONSTANT)
