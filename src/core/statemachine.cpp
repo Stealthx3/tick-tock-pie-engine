@@ -144,11 +144,16 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
         return layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, i - base, m_metrics, &m_levels[base].geometry);
     }
     PieGeometry g = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, i == 0 && m_anchor ? &*m_anchor : nullptr);
-    // A child pie in a node chain points back at the previous node with a
-    // Back slice (decided 2026-12-01).
+    // A child pie in a node chain: a slice pointing back at the previous node
+    // is offset (decided 2026-12-01, 32). The Back slice is off for now.
     const Level *parent = i > 0 ? &m_levels[i - 1] : nullptr;
     if (m_mode == Mode::NodeChain && parent && !parent->inPlace && parent->geometry.form != PieForm::List) {
-        addBackSlice(g, angleOf(g.center, parent->geometry.center));
+        const double back = angleOf(g.center, parent->geometry.center);
+        if (m_metrics.backSlice) {
+            addBackSlice(g, back);
+        } else {
+            offsetFromBack(g, back);
+        }
     }
     return g;
 }

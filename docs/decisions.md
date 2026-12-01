@@ -5,6 +5,14 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-01, later: the Back slice removed for now
+
+**Question:** tick-tock-context-pies found that the Back slice (31) broke its rule that a category's default sits in line with the category, one straight stroke away: one sector more moved every item, by 36 to 60 degrees with odd counts.
+
+**Decision:** in the maintainer's words, "Remove the back option for now. The rules may be adjusted after human testing." Decision 32's rotate-away is kept.
+
+**Built as:** `Metrics::backSlice`, off. `addBackSlice()` and the Back slice's handling stay behind it, for after human testing. With it off, `offsetFromBack()` (`geometry.h`): only a child slice whose direction lies within a quarter of a sector of the back direction gives up its counterclockwise part, so it starts at the back direction and its neighbour runs up to it. Every other slice keeps its direction, so a default in line stays straight; with an odd count the back direction already falls between two slices and nothing moves. This reads 32's recommendation ("offset that child slice") without moving the others (interpretation).
+
 ## 2026-12-01: Answers to the morning list
 
 The maintainer's answers for this component (numbers as in the integration session's morning list). Each is built in its own pull request; "Built as" says where.
@@ -18,7 +26,7 @@ The maintainer's answers for this component (numbers as in the integration sessi
 - **16. Plasma theme mode:** metrics Plasma has no slot for (hub ratio, ring width, motion timings) use Tick-Tock's built-in defaults, Ember's values; colours and frames come from the Plasma theme. For tick-tock-themes; the engine's `Metrics` are those defaults.
 - **17. Destructive slices:** every destructive slice uses the pull gesture, for now (to be refined). For the menus' authors: `control: {"type": "pull"}` (`docs/menu-model.md`).
 - **18. Settings storage:** hybrid. KConfigXT-generated classes in every repository, each writing its own group in one `~/.config/ticktockrc`. `[Pie][Zoom]` moves to a `.kcfg`. *Built as:* pending.
-- **31, 32. Back direction:** a child slice that points back at its parent is rotated away from the back direction, and every child pie adds a Back slice, in the back direction, to the previous node. *Built as:* `addBackSlice()` (`geometry.h`): a whole child pie in a node chain gets one sector more, the Back slice centred on the direction of the previous node; the items keep their order and take the other sectors where they move least, so the one that pointed back rotates away. Aiming, a click, a stroke's end or Enter on it goes back one level; `PieController.backAimed`, and the Back slice ends the level's `slices` (`docs/looks.md`). Fans, child rings and lists get none (interpretation).
+- **31, 32. Back direction:** a child slice that points back at its parent is rotated away from the back direction, and every child pie adds a Back slice, in the back direction, to the previous node. *Built as:* `addBackSlice()` (`geometry.h`): a whole child pie in a node chain gets one sector more, the Back slice centred on the direction of the previous node; the items keep their order and take the other sectors where they move least, so the one that pointed back rotates away. Aiming, a click, a stroke's end or Enter on it goes back one level; `PieController.backAimed`, and the Back slice ends the level's `slices` (`docs/looks.md`). Fans, child rings and lists get none (interpretation). *Since removed for now:* see the entry above.
 - **34. File pie near an edge:** the edge fan wins (rule 1.6); categories keep their order, not their fixed angles. *Built as:* pending.
 - **36. Ring at the top edge:** a ring (or zoomed pie) that would run off the top shifts to fit on screen, even though it no longer centres on the item. *Built as:* `layoutLevel()`: a hollow ring is clamped whole onto the screen, at every edge alike (interpretation: the question named the top). Regular pies at an edge become edge or corner fans instead (decisions 7, 8 and 34).
 

@@ -361,9 +361,14 @@ private Q_SLOTS:
     // slice that pointed back at the parent is rotated away from it.
     void childPiesHaveABackSlice()
     {
+        // Off by default since the maintainer removed it for now; the code
+        // stays behind Metrics::backSlice.
+        QVERIFY(!Metrics{}.backSlice);
+        Metrics withBack;
+        withBack.backSlice = true;
         for (const int dir : {0, 1, 2, 3}) {
             Recorder rec;
-            PieStateMachine pie({}, rec.callbacks());
+            PieStateMachine pie(withBack, rec.callbacks());
             const Point c{960, 540};
             pie.summon(testmenus::deep(4, 2), c, screen, Mode::NodeChain, false, false);
             QVERIFY(!pie.levels().front().geometry.hasBack); // the root has none
@@ -403,7 +408,7 @@ private Q_SLOTS:
         }
 
         // Select with Back aimed goes back too; stepping never lands on it.
-        PieStateMachine pie;
+        PieStateMachine pie(withBack);
         pie.summon(testmenus::deep(4, 2), {960, 540}, screen, Mode::NodeChain, false, false);
         pie.step(1);
         pie.select();
@@ -418,7 +423,7 @@ private Q_SLOTS:
         QCOMPARE(pie.levels().size(), 1u);
 
         // A stroke that turns back and ends on it goes back.
-        PieStateMachine stroke;
+        PieStateMachine stroke(withBack);
         stroke.summon(testmenus::deep(4, 3), {960, 540}, screen, Mode::NodeChain, false, true);
         const PieGeometry r = stroke.levels().front().geometry;
         const Point out = pointAt(r.center, r.slices[1].center, r.radius + stroke.metrics().commitDistancePx() + 5);
@@ -431,12 +436,67 @@ private Q_SLOTS:
         QCOMPARE(stroke.levels().size(), 1u);
 
         // Child rings have none.
-        PieStateMachine rings;
+        PieStateMachine rings(withBack);
         rings.summon(testmenus::deep(4, 2), {960, 540}, screen, Mode::ChildRing, false, false);
         rings.step(1);
         rings.select();
         QCOMPARE(rings.levels().size(), 2u);
         QVERIFY(!rings.levels().back().geometry.hasBack);
+    }
+
+    // Decision 32 (2026-12-01), with the Back slice off: a child slice that
+    // points back at the previous node is offset; every other slice keeps its
+    // direction, so a default in line with the stroke stays straight ahead.
+    void childSlicePointingBackIsOffset()
+    {
+        // Four items, opened upward: slice 2 points straight down, back.
+        PieStateMachine four;
+        four.summon(testmenus::deep(4, 2), {960, 540}, screen, Mode::NodeChain, false, false);
+        four.step(1);
+        four.select(); // slice 0, up
+        const PieGeometry &g = four.levels().back().geometry;
+        QVERIFY(!g.hasBack);
+        QCOMPARE(g.slices.size(), 4u);
+        QCOMPARE(g.slices[0].center, 0.0); // the one in line: unchanged
+        QCOMPARE(g.slices[1].center, 90.0);
+        QCOMPARE(g.slices[3].center, 270.0);
+        QCOMPARE(g.slices[2].from, 180.0); // starts at the back direction
+        QCOMPARE(g.slices[2].to, 225.0);
+        QCOMPARE(g.slices[2].center, 202.5);
+        QCOMPARE(g.slices[1].to, 180.0); // its neighbour runs up to it
+        // Straight back now belongs to the neighbour's edge, just past it to slice 2.
+        four.pointerMoved(pointAt(g.center, 181, g.radius - 10));
+        QCOMPARE(four.aimed().value_or(99), 2u);
+        four.pointerMoved(pointAt(g.center, 179, g.radius - 10));
+        QCOMPARE(four.aimed().value_or(99), 1u);
+
+        // Three items: the back direction already falls between two slices.
+        PieStateMachine three;
+        three.summon(testmenus::deep(3, 2), {960, 540}, screen, Mode::NodeChain, false, false);
+        three.step(1);
+        three.select();
+        const PieGeometry &t = three.levels().back().geometry;
+        for (std::size_t i = 0; i < 3; ++i) {
+            QCOMPARE(t.slices[i].center, 120.0 * double(i));
+            QCOMPARE(t.slices[i].to - t.slices[i].from, 120.0);
+        }
+
+        // Opened from slice 2 (down): back is up, slice 0 is offset across 360.
+        PieStateMachine wrap;
+        wrap.summon(testmenus::deep(4, 2), {960, 540}, screen, Mode::NodeChain, false, false);
+        wrap.step(1);
+        wrap.step(1);
+        wrap.step(1);
+        wrap.select();
+        const PieGeometry &w = wrap.levels().back().geometry;
+        QCOMPARE(w.slices[2].center, 180.0); // in line: unchanged
+        QCOMPARE(w.slices[0].from, 0.0);
+        QCOMPARE(w.slices[0].center, 22.5);
+        QCOMPARE(w.slices[3].to, 360.0);
+        wrap.pointerMoved(pointAt(w.center, 1, w.radius - 10));
+        QCOMPARE(wrap.aimed().value_or(99), 0u);
+        wrap.pointerMoved(pointAt(w.center, 359, w.radius - 10));
+        QCOMPARE(wrap.aimed().value_or(99), 3u);
     }
 
     void parentNodeClickReturnsToThatLevel()
@@ -690,12 +750,12 @@ private Q_SLOTS:
         const double node = pie.metrics().nodeRadius;
         QVERIFY(distance(child.center, c) >= child.radius + 2 * node - 0.01);
         QCOMPARE(angleOf(c, child.center), s.center); // still in the slice's direction
-        // Every point of the child's band toward the parent belongs to the
-        // child (its Back slice since 2026-12-01), none to the parent node.
+        // Every point of the child's band toward the parent belongs to a child
+        // slice, none to the parent node.
         const double back = angleOf(child.center, c);
         for (double d = child.innerRadius + 1; d < child.radius; d += 5) {
             pie.pointerMoved(pointAt(child.center, back, d));
-            QVERIFY(pie.backAimed());
+            QVERIFY(pie.aimed().has_value());
         }
     }
 

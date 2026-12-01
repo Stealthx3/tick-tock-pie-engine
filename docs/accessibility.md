@@ -12,7 +12,7 @@ Decided 2026-12-01 (`docs/decisions.md`, 12): the engine sets the convention for
 | The look's root | `Pane` | "Pie menu" (translated) | | |
 | A level on screen (pie, fan, ring or list) | `PopupMenu` | the label of the item that opened it (the root's label for the first level) | its description | Parent nodes in a chain and levels drawn by tick-tock-controls are `ignored`. |
 | A slice or list row | `MenuItem` | the item's `label` | the item's `description`, the live line ("56%", `setDescription`) | `selected` and `focused` while aimed; disabled while dimmed (`enabled: false`, rule 2.30); `checkable` and `checked` for flip slices (rule 2.26). |
-| The Back slice of a child pie | `Button` | "Back to *level*" (translated), *level* being where it goes | | `selected` and `focused` while aimed. |
+| The Back slice of a child pie (off for now, `docs/decisions.md`) | `Button` | "Back to *level*" (translated), *level* being where it goes | | `selected` and `focused` while aimed. |
 
 Submenu slices are plain menu items; the level they open is announced when it opens.
 
