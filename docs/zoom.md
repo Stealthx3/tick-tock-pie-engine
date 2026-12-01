@@ -44,8 +44,9 @@ A key names one pie, or The Timepiece itself. It must stay the same between vers
 | `widget` | A widget's pie on the Table | tick-tock-table |
 | `file`, `folder`, `image` | Context pies on a file, a folder, an image | tick-tock-context-pies |
 | `context` | The dynamic context pie (any other context) | tick-tock-context-pies |
-| `window` | The window pie | tick-tock-windows |
+| `window` | The window pie, from the window overview or from a title bar (one element, one zoom) | tick-tock-windows, tick-tock-context-pies (title bar) |
 | `notification` | The notification pie | tick-tock-notifications |
+| `history` | The notification history pie, the recall button's fan (rule 6.7) | tick-tock-notifications |
 | `status` | The status pie | tick-tock-timepiece |
 | `timepiece/clock` | The Timepiece's own size (not a pie: read and written with `zoomFor` and `setZoomFor`) | tick-tock-timepiece |
 | `timepiece/home`, `timepiece/status`, `timepiece/tray`, `timepiece/app` | The fans opened from The Timepiece | tick-tock-timepiece |
