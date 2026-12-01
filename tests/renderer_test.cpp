@@ -7,6 +7,9 @@
 #include <QFile>
 #include <functional>
 #include <QQmlComponent>
+#include <QAccessible>
+#include <QQmlContext>
+#include <QQmlProperty>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -399,6 +402,77 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(pie, "done");
         QVERIFY(!pie->property("open").toBool());
         QCOMPARE(restored.size(), 1);
+    }
+
+    // Screen readers (decided 2026-12-01, docs/accessibility.md): levels are
+    // popup menus, slices menu items with their description, flip slices
+    // checkable, dimmed slices disabled, the aimed slice selected and focused.
+    void slicesFollowTheAccessibilityConvention()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonJson(json, 640, 400, PieController.NodeChain, false, false) }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        const QString json = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "s", "label": "Status", "items": [
+            {"id": "vol", "label": "Volume", "description": "56%", "action": {"type": "t"}},
+            {"id": "mute", "label": "Mute", "control": {"type": "flip"}, "checked": true},
+            {"id": "net", "label": "Network", "action": {"type": "t"}}]}})");
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json)));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+
+        const auto attached = [](QQuickItem *item, const char *name) {
+            return QQmlProperty(item, QLatin1String("Accessible.") + QLatin1String(name), qmlContext(item)).read();
+        };
+        // The item named `name` (a slice or a level), searched in the visual tree.
+        std::function<QQuickItem *(QQuickItem *, const QString &)> named = [&](QQuickItem *item, const QString &name) -> QQuickItem * {
+            if (qmlContext(item) && attached(item, "name").toString() == name && attached(item, "role").toInt() != 0) {
+                return item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                if (QQuickItem *found = named(child, name)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        QQuickItem *level = named(window->contentItem(), QStringLiteral("Status"));
+        QVERIFY(level);
+        QCOMPARE(attached(level, "role").toInt(), int(QAccessible::PopupMenu));
+        QQuickItem *volume = named(window->contentItem(), QStringLiteral("Volume"));
+        QVERIFY(volume);
+        QCOMPARE(attached(volume, "role").toInt(), int(QAccessible::MenuItem));
+        QCOMPARE(attached(volume, "description").toString(), QStringLiteral("56%"));
+        QVERIFY(!attached(volume, "checkable").toBool());
+        QVERIFY(!attached(volume, "focused").toBool());
+        QQuickItem *mute = named(window->contentItem(), QStringLiteral("Mute"));
+        QVERIFY(mute);
+        QVERIFY(attached(mute, "checkable").toBool());
+        QVERIFY(attached(mute, "checked").toBool());
+
+        // Aimed: selected and focused. Dimmed: disabled.
+        QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+        QVERIFY(attached(volume, "focused").toBool());
+        QVERIFY(attached(volume, "selected").toBool());
+        QVERIFY(volume->isEnabled());
+        bool dimmed = false;
+        QMetaObject::invokeMethod(pie, "setEnabled", Q_RETURN_ARG(bool, dimmed), Q_ARG(QStringList, QStringList{QStringLiteral("net")}), Q_ARG(bool, false));
+        QVERIFY(dimmed);
+        QQuickItem *network = named(window->contentItem(), QStringLiteral("Network"));
+        QVERIFY(network);
+        QVERIFY(!network->isEnabled());
     }
 
     void pieViewHostsTheLookItIsGiven()

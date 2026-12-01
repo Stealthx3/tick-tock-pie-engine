@@ -1,0 +1,38 @@
+<!-- SPDX-FileCopyrightText: Tick-Tock contributors -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+
+# Screen readers: the slice convention
+
+Decided 2026-12-01 (`docs/decisions.md`, 12): the engine sets the convention for slices first, and tick-tock-controls and the themes follow it. The design documents give no names or roles, so this is the convention every look implements. `PlaceholderLook` does, and the renderer test checks it.
+
+## Levels and slices
+
+| What | Role | Name | Description | States |
+|---|---|---|---|---|
+| The look's root | `Pane` | "Pie menu" (translated) | | |
+| A level on screen (pie, fan, ring or list) | `PopupMenu` | the label of the item that opened it (the root's label for the first level) | its description | Parent nodes in a chain and levels drawn by tick-tock-controls are `ignored`. |
+| A slice or list row | `MenuItem` | the item's `label` | the item's `description`, the live line ("56%", `setDescription`) | `selected` and `focused` while aimed; disabled while dimmed (`enabled: false`, rule 2.30); `checkable` and `checked` for flip slices (rule 2.26). |
+| The Back slice of a child pie | `Button` | "Back to *level*" (translated), *level* being where it goes | | `selected` and `focused` while aimed. |
+
+Submenu slices are plain menu items; the level they open is announced when it opens.
+
+## Announcing the aim
+
+A pie never takes keyboard focus from its host: the host's input layer feeds the engine its intents. A screen reader therefore cannot follow focus. Instead the look announces what is aimed whenever it changes (`Accessible.announce`, Qt 6.8 and later):
+
+- the aimed slice's name, then a comma and its description, if it has one;
+- with nothing aimed, the level's name and description (what the hub reads at rest, rule 1.3);
+- the Back slice as "Back to *level*".
+
+This matches the hub's own text, so what is shown and what is spoken never differ.
+
+## For tick-tock-controls
+
+As proposed with decision 12:
+
+- dials (`dial`, `detentDial`) are `Accessible.Dial`, named by the slice's label, with `valueText` as the value;
+- the reel is a `List`, with the marked item `selected`;
+- the colour wheel and the hub pad are two values each;
+- Back and Mute are `Button`s.
+
+Controls also announce value changes the same way.

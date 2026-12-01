@@ -15,6 +15,10 @@
 // drawn by tick-tock-controls; the levels they replaced are hidden.
 // Drawing never gates selection: the engine has already chosen by the time
 // anything animates.
+//
+// Screen readers: the slice convention in docs/accessibility.md (decided
+// 2026-12-01). Levels are popup menus, slices menu items (flip slices
+// checkable, the Back slice a button), and what is aimed is announced.
 
 import QtQuick
 import QtQuick.Shapes
@@ -44,6 +48,21 @@ Item {
     readonly property int morphMs: 240 * motionScale
 
     SystemPalette { id: palette; colorGroup: SystemPalette.Active }
+
+    // Screen readers (docs/accessibility.md): the pie takes no keyboard focus
+    // from its host, so what is aimed is announced as it changes: the aimed
+    // slice's name and its line of metadata, or the level's at rest.
+    Accessible.role: Accessible.Pane
+    Accessible.name: qsTr("Pie menu")
+    readonly property string spokenAim: {
+        const c = view.controller
+        if (!c.open) {
+            return ""
+        }
+        const name = c.backAimed ? qsTr("Back to %1").arg(c.hubLabel) : c.hubLabel
+        return c.hubDescription ? name + ", " + c.hubDescription : name
+    }
+    onSpokenAimChanged: if (spokenAim !== "") Accessible.announce(spokenAim)
 
     function rad(deg) { return (deg - 90) * Math.PI / 180 }
 
@@ -102,6 +121,12 @@ Item {
             // In a chain, earlier levels shrink to a small node (artbook p. 19).
             readonly property bool asNode: !modelData.newest && view.controller.mode === PieController.NodeChain
             anchors.fill: parent
+            // Screen readers: a level is a popup menu named by the item that
+            // opened it; parent nodes in a chain are left out.
+            Accessible.role: Accessible.PopupMenu
+            Accessible.name: modelData.label ?? ""
+            Accessible.description: modelData.description ?? ""
+            Accessible.ignored: drawnElsewhere || asNode
 
             // Bloom out of the hub.
             transform: Scale {
@@ -161,6 +186,15 @@ Item {
                     required property int index
                     readonly property var modelData: level.modelData.slices[index]
                     readonly property var lv: level.modelData
+                    // Screen readers (docs/accessibility.md).
+                    Accessible.role: modelData.back ? Accessible.Button : Accessible.MenuItem
+                    Accessible.name: modelData.back ? qsTr("Back to %1").arg(modelData.label) : modelData.label
+                    Accessible.description: modelData.description ?? ""
+                    Accessible.checkable: modelData.flip === true
+                    Accessible.checked: modelData.flip === true && modelData.checked === true
+                    Accessible.selected: modelData.aimed === true
+                    Accessible.focused: modelData.aimed === true
+                    enabled: modelData.enabled
                     anchors.fill: parent
                     opacity: modelData.enabled ? 1 : 0.35 // dimmed in place (rule 2.30)
 
@@ -286,6 +320,15 @@ Item {
                     delegate: Rectangle {
                         required property int index
                         readonly property var modelData: level.modelData.slices[index]
+                        // Screen readers: list rows follow the slice convention.
+                        Accessible.role: Accessible.MenuItem
+                        Accessible.name: modelData.label
+                        Accessible.description: modelData.description ?? ""
+                        Accessible.checkable: modelData.flip === true
+                        Accessible.checked: modelData.flip === true && modelData.checked === true
+                        Accessible.selected: modelData.aimed === true
+                        Accessible.focused: modelData.aimed === true
+                        enabled: modelData.enabled
                         width: level.modelData.width
                         height: level.modelData.rowHeight
                         color: modelData.aimed ? palette.highlight : palette.base
