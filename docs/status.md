@@ -148,17 +148,17 @@ Every answer for this component is built; `docs/decisions.md` says where.
 - #27 a hollow ring shifts to fit on screen; #28 a change of form is animated; #29 the screen reader convention (`docs/accessibility.md`); #30 "N on" translated (KI18n); #31 `ticktock-pie.kcfg` (KConfigXT) declares the zoom keys.
 - Interpretations, each noted in `docs/decisions.md`: hovering keeps aiming in child rings; fans, child rings and lists get no Back slice; a ring fits at every edge, not only the top.
 
-## One pie at a time (the maintainer's Dell test, 2026-12-01): merged (#35)
+## One pie at a time (the maintainer's Dell test, 2026-12-01): merged (#35, #37)
 
-Branch `one-pie-at-a-time`. The newest pie wins across the session; any other closes at once with `Dismissed`, choosing nothing, and its control or reel closes with it. Across processes: the session bus name `org.ticktock.ActivePie`, asked for with replacement allowed and released on close. Within a process: the newest controller wins. Contract and tests: `docs/one-pie.md`. The renderer now links Qt D-Bus.
+The newest pie wins across the session; any other closes at once with `Dismissed`, choosing nothing, and its control or reel closes with it. Across processes: the session bus name `org.ticktock.ActivePie`, asked for with replacement allowed and released on close. Within a process: the newest controller wins. Contract and tests: `docs/one-pie.md`. The renderer now links Qt D-Bus. Within one process the old pie closes before the new one opens (#37), so a host sharing one surface between its pies never hides the new one.
 
-## Animation speed for the pie's effects (gap found by The Timepiece; in review)
+## Animation speed for the pie's effects (gap found by The Timepiece): merged (#36, #38)
 
-Branch `animation-speed`. `AnimationSpeed` reads `[Animation] AllEffects` and the pie's own `[Pie] <Effect>Speed` keys from `ticktockrc` (read only, live); `PieView` follows them unless a host sets `motionScale`, and hands looks a factor per effect. Keys and scale: `docs/animation-speed.md`; the `[Pie]` keys are in `ticktock-pie.kcfg`.
+`AnimationSpeed` reads `[Animation] AllEffects` and the pie's own `[Pie] <Effect>Speed` keys from `ticktockrc` (read only, live); `PieView` follows them unless a host sets `motionScale`, and hands looks a factor per effect. Keys and scale: `docs/animation-speed.md`; the `[Pie]` keys are in `ticktock-pie.kcfg`. A test (#38) checks that two quick notified writes to different groups both arrive.
 
-## Movement alone never selects (the maintainer's pie navigation rule, 2026-12-01; in review)
+## Movement alone never selects (the maintainer's pie navigation rule, 2026-12-01): merged (#39)
 
-Branch `movement-never-selects`. The one place where movement did something, a node chain opening a submenu when a stroke or hover passed rim + commit distance, is gone; a release with no press before it now chooses nothing. The commit distance only places submenus opened by a key or from child rings. Test `movementAloneNeverSelects`: 2000 random moves over and past the screen for pies, long levels, fans, hollow rings and lists, in both modes, held and not held, with and without controls.
+The one place where movement did something, a node chain opening a submenu when a stroke or hover passed rim + commit distance, is gone; a release with no press before it now chooses nothing. The commit distance only places submenus opened by a key or from child rings. Held summons (the maintainer): released over a slice they choose; over the hub without leaving it, the pie stays open for clicks; aimed, back to the hub and released, it cancels (rules 1.4, 1.12). Test `movementAloneNeverSelects`: 2000 random moves over and past the screen for pies, long levels, fans, hollow rings and lists, in both modes, held and not held, with and without controls.
 
 ## Next
 
@@ -193,4 +193,4 @@ Questions the design documents do not answer; each has a marked placeholder in c
 - **Live descriptions (for The Timepiece's status pie):** `PieController.setDescription(path, text)` (merged, #18), shaped like `setChecked`. It works on any item, and an empty path means the root, the hub's line at rest. The open pie's hub and slice maps show the new text at once, so the status pie can show "56%" while it is open.
 - **Live dimming (for the Table):** `PieController.setEnabled(path, enabled)` (merged, #22), shaped like `setChecked`, so an open pie can dim or undim a slice (Resize dims while Lock in place is on). A dimmed slice loses its aim and cannot be aimed, chosen or stepped to. A level already open from it stays open. False for an unknown path or the root.
 - **Motion for a change of form (for tick-tock-themes and the looks spec):** decided 2026-12-01 that the change between full pie, edge fan and corner fan is animated. The looks spec has no entry for it; `PlaceholderLook` borrows `effects.zoomStep` (240 ms, ease-out) and swings each slice the short way round (`docs/looks.md`). A themes entry (for example `effects.formChange`) is proposed to the looks spec through the integration session.
-- **Busy items (for The Timepiece's Wi-Fi list, decision 46):** `busy: true` on a menu item (format version 2, additive; branch `busy-items`, in review). A spinner instead of the icon, dimmed and not choosable; a placeholder such as "Searching…" needs no action (`docs/menu-model.md`, `docs/looks.md`).
+- **Busy items (for The Timepiece's Wi-Fi list, decision 46):** `busy: true` on a menu item (format version 2, additive; merged, #32). A spinner instead of the icon, dimmed and not choosable; a placeholder such as "Searching…" needs no action (`docs/menu-model.md`, `docs/looks.md`).
