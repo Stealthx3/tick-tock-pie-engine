@@ -9,7 +9,15 @@ Decisions for this component taken by the maintainer (relayed by the integration
 
 **Decision:** in the maintainer's words, "There should be two primary control paths for navigating pies: summon -> move to slice -> activate input (left click on a mouse, or the input equivalent) or (summon -> hold activate -> move to slice -> release). With the exception of the destructive slices, a movement on its own should NEVER activate a slice, no matter where the mouse is on the screen." It overrides anything conflicting: rule 1.9's crossing (a stroke opening a submenu past the rim), the motion studies' "chain" commit, decision 9 (hover opens submenus), and the one-straight-stroke default of decision 3.
 
-**Built as:** `PieStateMachine::pointerMoved` only aims. A submenu opens, as a new pie where it happened, on a click, Enter or the release of a held activate. A release with no press before it selects nothing. Pull slices keep their pull. `Metrics::commitDistanceMm` only places submenus opened by a key or from child rings. Whether hovering should show a preview of the submenu is open.
+**Built as:** `PieStateMachine::pointerMoved` only aims. A submenu opens, as a new pie where it happened, on a click, Enter or the release of a held activate. A release with no press before it selects nothing. Pull slices keep their pull. `Metrics::commitDistanceMm` only places submenus opened by a key or from child rings. Hovering only aims, with no preview (the maintainer, answering the question this raised).
+
+**Scope** (the maintainer): "this rule only applies to navigating the pies themselves, and does not apply to the controls or the destructive slice, which counts as a control". Dials, reels, the colour wheel, the hub pad and the pull past the rim keep their movement-driven behaviour, momentum and `confirmPull` included.
+
+**Overridden, each by this rule:**
+- rule 1.9's crossing: a stroke past the rim opening the submenu where it is (and the motion studies' "chain" commit at rim + 60 px);
+- decision 9 (hovering opens submenus; built in #25): hovering now only aims;
+- decision 3 (context pies: a category's default is one straight stroke away): opening the category takes a release or a click, and its default a second one;
+- README's done check 2 ("a stroke gives the same result as a node chain and as child rings"), restated with the two activations.
 
 ## 2026-12-01, evening: one pie at a time
 

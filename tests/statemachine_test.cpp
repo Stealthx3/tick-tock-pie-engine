@@ -378,7 +378,9 @@ private Q_SLOTS:
     // The rule's own test: the pointer goes all over the screen and past it,
     // past every rim and commit distance, with no activate input. Nothing is
     // selected, run, flipped, opened or closed; a held summon chooses only on
-    // its release.
+    // its release. Pies, long levels, fans, hollow rings and lists, chains and
+    // rings; open controls (and the pull past the rim) are outside the rule
+    // (the maintainer, 2026-12-01) and are not driven here.
     void movementAloneNeverSelects()
     {
         Menu mixed = testmenus::deep(8, 3);
@@ -430,6 +432,9 @@ private Q_SLOTS:
                         PieStateMachine pie({}, cb);
                         pie.setControlsAvailable(controls);
                         pie.summon(k.menu, {700, 500}, screen, mode, false, held, 1.0, k.anchor, k.form);
+                        if (pie.controlActive()) {
+                            continue; // a reel in the pie's place: a control, outside the rule
+                        }
                         const PieGeometry g = pie.levels().front().geometry;
                         const double far = g.radius + 4 * pie.metrics().commitDistancePx();
                         for (int i = 0; i < 2000; ++i) {
