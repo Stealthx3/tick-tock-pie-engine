@@ -48,6 +48,15 @@ Only a host that draws and drives controls (tick-tock-controls' `ControlHost`) t
 - **Below the third level**, a submenu opens as a list (rule 2.23).
 - **Pie modes** (node chain, child ring) and the edge fan never change the order of slices (rules 1.6, 1.9).
 
+### The List form
+
+A host can summon any menu as a themed list instead of pies (rule 2.41: with Shift held on a right-click, per app, or system-wide for screen-reader users). The menu document is the same; only the form changes. From QML, `summonJson(json, x, y, mode, isHome, buttonHeld, zoomKey, "list")`; from C++, `summon(..., SummonForm::List)`. `"auto"` (or empty) is the usual pie, and any other value is refused with `lastError`. `PieController.listForm` says which form the open menu has.
+
+- Every level is a list: the root, every submenu and levels of more than eight (no A to Z reel). Control slices still open in the list's place (rule 2.7); flip and pull slices behave as in a pie.
+- Placement, as a classic menu (interpretation; the design documents do not draw it): the first list opens just right of and below the summon point, or left of it or above it where the screen has no room, so the pointer always starts outside it. A held summon press released there chooses nothing and the list stays open; a press dragged onto a row and released there chooses it. A submenu opens beside its row, on its parent's left where the right has no room. Only the newest list takes the pointer; Back (Esc) returns to the one before.
+- Zoom: the list scales with the menu's remembered zoom, under the same key as its pie (`docs/zoom.md`). A host that wants a separate size passes its own key.
+- The fan and ring summons (`summonFanJson`, `summonRingJson`) have no list form: a list replaces the placed shape, so a host opens it with `summonJson` at the pointer.
+
 ## The document
 
 A menu document is UTF-8 JSON with three top-level keys:
@@ -104,3 +113,4 @@ Components can also build `Menu` values directly in code; `validate()` checks th
 | 1 | 2026-11-29 | First version (milestone M1). |
 | 2 | 2026-11-29 | Controls are slices: `control` (type, binding, args) and `checked` on items; control slices and long levels open in the pie's place; flip slices are switches. Proposed by tick-tock-controls (milestone M3). Additive: version 1 documents read unchanged, and a version 1 reader refuses version 2 rather than showing a dial as a plain slice. |
 | 2 | 2026-11-30 | No format change. Pull slices can be aimed where a control host draws them, and run only through `confirmPull` after the pull past the rim (rule 2.14); before, they were always dimmed. |
+| 2 | 2026-11-30 | No format change. Any menu can be summoned in the List form (rule 2.41; "The List form" above). |

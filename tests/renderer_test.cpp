@@ -87,6 +87,60 @@ private Q_SLOTS:
         QVERIFY(!pie->property("open").toBool());
     }
 
+    // The List form (rule 2.41): summonJson's `form` argument.
+    void listFormFromQml()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json, form) { return pie.summonJson(json, 640, 400, PieController.NodeChain, false, true, "", form) }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800) }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QFile f(QStringLiteral(EXAMPLE_MENU));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString json = QString::fromUtf8(f.readAll());
+        QVariant ok;
+
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json), Q_ARG(QVariant, QStringLiteral("menu"))));
+        QVERIFY(!ok.toBool());
+        QVERIFY(pie->property("lastError").toString().contains(QStringLiteral("\"list\"")));
+        QVERIFY(!pie->property("open").toBool());
+
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json), Q_ARG(QVariant, QStringLiteral("list"))));
+        QVERIFY(ok.toBool());
+        QVERIFY(pie->property("listForm").toBool());
+        const QVariantMap level = pie->property("levels").toList().value(0).toMap();
+        QCOMPARE(level.value(QStringLiteral("form")).toInt(), 3); // PieController.List
+        QVERIFY(level.value(QStringLiteral("x")).toReal() > 640);
+        QVERIFY(level.value(QStringLiteral("y")).toReal() > 400);
+
+        if (const QByteArray out = qgetenv("TICKTOCK_RENDERER_SNAPSHOT_LIST"); !out.isEmpty()) {
+            auto *window = qobject_cast<QQuickWindow *>(root.data());
+            QVERIFY(QTest::qWaitForWindowExposed(window));
+            QTest::qWait(100);
+            QVERIFY(window->grabWindow().save(QString::fromLocal8Bit(out)));
+        }
+
+        // The summon's press released where it began: still open.
+        QMetaObject::invokeMethod(pie, "pointerReleased", Q_ARG(qreal, 640), Q_ARG(qreal, 400));
+        QVERIFY(pie->property("open").toBool());
+
+        // "auto" (or nothing) is the usual pie again.
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json), Q_ARG(QVariant, QStringLiteral("auto"))));
+        QVERIFY(ok.toBool());
+        QVERIFY(!pie->property("listForm").toBool());
+        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 0);
+    }
+
     // A hubless fan from The Timepiece (rule 4.2): no hub is drawn, and the
     // aimed name sits on the plate past the apex, on the fan's center line.
     void hublessFanShowsThePlate()

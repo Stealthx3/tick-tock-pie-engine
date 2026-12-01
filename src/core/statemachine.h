@@ -39,6 +39,18 @@ struct Level {
     bool inPlace = false;
 };
 
+/// How a summon shows its menu.
+enum class SummonForm {
+    Auto, ///< Pies, fans, rings, reels and lists by the usual rules (2.21, 2.23).
+    /// Every level a list: the themed list of rule 2.41 (Shift held on a
+    /// right-click, per app, or system-wide for screen-reader users). The
+    /// first list opens beside the summon point, as a classic menu does;
+    /// submenus open beside their row; more than eight items stay a list (no
+    /// A to Z reel). Controls still open in place (rule 2.7). See
+    /// docs/menu-model.md, "The List form".
+    List,
+};
+
 struct Callbacks {
     /// A leaf was chosen; `path` holds the ids from the root's first level down.
     std::function<void(const std::vector<std::string> &path, const MenuItem &item)> activated;
@@ -69,6 +81,8 @@ public:
     /// in the hub without leaving keeps the pie open (motion studies).
     /// `anchor` opens the first level as a fan placed by the host, apex at
     /// `at` (pies opened from The Timepiece, rule 4.2); see Anchor.
+    /// `form` List shows every level as a list (rule 2.41); it ignores
+    /// `anchor`, since a list opens beside `at`.
     void summon(const Menu &menu,
                 Point at,
                 const Rect &screen,
@@ -76,7 +90,8 @@ public:
                 bool isHome,
                 bool buttonHeld = false,
                 double zoom = 1.0,
-                std::optional<Anchor> anchor = std::nullopt);
+                std::optional<Anchor> anchor = std::nullopt,
+                SummonForm form = SummonForm::Auto);
 
     // Pointer intents (absolute positions on the pie's screen).
     void pointerMoved(Point p);
@@ -154,6 +169,11 @@ public:
     {
         return m_zoom;
     }
+    /// The form the open menu was summoned in.
+    SummonForm summonForm() const
+    {
+        return m_form;
+    }
     const std::vector<Level> &levels() const
     {
         return m_levels;
@@ -193,6 +213,7 @@ private:
     void close(CloseReason reason);
     void relayout();
     PieGeometry layoutFor(std::size_t levelIndex, Point at) const;
+    PieGeometry layoutListFormLevel(std::size_t levelIndex, Point at, const std::vector<bool> &enabled) const;
     void notify();
     std::vector<std::string> pathTo(std::size_t slice) const;
 
@@ -205,6 +226,7 @@ private:
     bool m_open = false;
     bool m_isHome = false;
     bool m_controlsAvailable = false;
+    SummonForm m_form = SummonForm::Auto;
     double m_zoom = 1.0;
     std::vector<Level> m_levels;
     std::optional<std::size_t> m_aimed;

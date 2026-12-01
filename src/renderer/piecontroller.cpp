@@ -81,22 +81,30 @@ PieController::PieController(QObject *parent)
     m_engine.setCallbacks(std::move(cb));
 }
 
-void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey)
+void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey, SummonForm form)
 {
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
-    m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey));
+    m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), std::nullopt, form);
     notePointer(at.x(), at.y());
 }
 
-bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey)
+bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey, const QString &form)
 {
+    SummonForm summonForm = SummonForm::Auto;
+    if (form == QLatin1String("list")) {
+        summonForm = SummonForm::List;
+    } else if (!form.isEmpty() && form != QLatin1String("auto")) {
+        m_lastError = QStringLiteral("unknown form \"%1\": \"auto\" or \"list\"").arg(form);
+        Q_EMIT errorChanged();
+        return false;
+    }
     const MenuReadResult r = readMenu(json.toStdString());
     if (!r.menu) {
         m_lastError = q(r.errors.empty() ? std::string("unreadable menu") : r.errors.front());
         Q_EMIT errorChanged();
         return false;
     }
-    summon(*r.menu, {x, y}, mode, isHome, buttonHeld, zoomKey);
+    summon(*r.menu, {x, y}, mode, isHome, buttonHeld, zoomKey, summonForm);
     return true;
 }
 
@@ -253,6 +261,11 @@ void PieController::setRememberZoom(bool remember)
 void PieController::dismiss()
 {
     m_engine.dismiss();
+}
+
+bool PieController::listForm() const
+{
+    return m_engine.isOpen() && m_engine.summonForm() == SummonForm::List;
 }
 
 bool PieController::isOpen() const
