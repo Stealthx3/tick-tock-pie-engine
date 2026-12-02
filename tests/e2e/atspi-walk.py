@@ -28,6 +28,8 @@ parser.add_argument("--app", required=True)
 parser.add_argument("--listen", type=float, default=0)
 parser.add_argument("--announce", action="store_true")
 parser.add_argument("--fixture", action="store_true")
+parser.add_argument("--expect", action="append", default=[], help="ROLE:NAME that must be in the tree (an open control, say dial:Volume)")
+parser.add_argument("--no-pie", action="store_true", help="skip the pie checks (a control has replaced the pie)")
 args = parser.parse_args()
 
 failures = []
@@ -109,6 +111,13 @@ menus = [n for n in nodes if n["role"] == "popup menu" and ("showing" in n["flag
 items = [n for n in nodes if n["role"] in ("menu item", "check menu item") and n["menu"] is not None]
 backs = [n for n in nodes if n["role"] == "push button" and n["name"].startswith("Back to ")]
 
+for want in args.expect:
+    role, _, name = want.partition(":")
+    hit = [n for n in nodes if n["role"] == role and (not name or n["name"] == name)]
+    check(bool(hit), f"there is a '{role}' named '{name}'" + (f" (value/description '{hit[0]['desc']}')" if hit else ""))
+if args.no_pie:
+    print("RESULT", "pass" if not failures else f"fail ({len(failures)})")
+    sys.exit(1 if failures else 0)
 check(len(panes) >= 1 and all(p["role"] == "panel" for p in panes), "the look's root is a Pane named 'Pie menu'")
 check(len(menus) >= 1, "an open pie level is a popup menu")
 check(all(m["name"] for m in menus), "every pie level is named (the item that opened it)")

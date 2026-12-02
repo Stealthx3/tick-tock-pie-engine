@@ -162,7 +162,7 @@ The one place where movement did something, a node chain opening a submenu when 
 
 ## Accessibility through AT-SPI (plan task 7.1, led here; in review)
 
-`tests/e2e/atspi-walk.py` checks any host's pie against `docs/accessibility.md` on the accessibility bus; `tick-tock-pie-engine.e2e.atspi` runs it on the engine's own pie in a headless nested KWin: the Pane, the named popup menu, named menu items with live descriptions, a checkable and checked flip, a disabled dimmed slice, the aimed slice selected and focused, and every aim announced ("Volume, 56%"). All pass. The hosts' check follows.
+`tests/e2e/atspi-walk.py` checks any host's pie against `docs/accessibility.md` on the accessibility bus; `tick-tock-pie-engine.e2e.atspi` runs it on the engine's own pie in a headless nested KWin: the Pane, the named popup menu, named menu items with live descriptions, a checkable and checked flip, a disabled dimmed slice, the aimed slice selected and focused, and every aim announced ("Volume, 56%"). All pass. `tests/e2e/atspi-hosts.sh` surveys every host from the shell build: home, context pies, the Timepiece (with its Volume dial), notifications and the Table pass; the window overview's pie, inside KWin's effect, is not on the accessibility bus (routed to tick-tock-windows).
 
 ## Next
 

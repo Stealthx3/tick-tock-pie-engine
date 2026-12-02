@@ -49,3 +49,9 @@ Controls also announce value changes the same way.
 It works on any host: `atspi-walk.py --app <application name> [--listen 6 --announce]`, run on the same session bus while the host shows a pie.
 
 `tick-tock-pie-engine.e2e.atspi` runs it on the engine's own test pie (`tests/e2e/atspi_app.cpp`) in a headless nested KWin with its own accessibility bus. It needs `kwin_wayland`, at-spi2-core and python-gobject, and is opt-in: configure with `-DTICKTOCK_NESTED_SESSION=<tick-tock-shell>/scripts/nested-session.sh`. In a container, KWin needs `--cap-add SYS_NICE` and the render node (as `tick-tock-shell/scripts/in-container.sh` gives it).
+
+`tests/e2e/atspi-hosts.sh` surveys every pie host from a tick-tock-shell integration build. For each host it runs a nested KWin, opens one of its pies by the host's own test D-Bus methods (or a fake-input right-click for the Table), sweeps the pointer round it so the aim moves, and runs the walker. Usage: `atspi-hosts.sh <nested-session.sh> <shell build dir> <atspi-walk.py> [home context timepiece timepiece-dial notifications table windows]`. `timepiece-dial` clicks the status fan's Volume slice and checks the dial (`--expect dial:Volume`).
+
+Survey of 2026-12-02 (shell main d262b51, lab):
+- **Pass:** home, context pies, the Timepiece (and its Volume dial with the Mute and Back buttons), notifications (the history pie), the Table (in plasmashell).
+- **Short:** the window overview's pie runs inside KWin's overview effect, and KWin is not on the accessibility bus, so a screen reader cannot reach it.
