@@ -345,6 +345,13 @@ QString PieController::hubDescription() const
     }
     return q(m_engine.hubDescription());
 }
+QString PieController::hubAccessibleDescription() const
+{
+    if (!m_engine.aimedItem() && m_engine.hasFlipSlices() && !m_engine.controlActive()) {
+        return hubDescription(); // "N on" reads as drawn
+    }
+    return q(m_engine.hubSpokenDescription());
+}
 QString PieController::hubIcon() const
 {
     const MenuItem *item = m_engine.aimedItem();
@@ -486,13 +493,17 @@ bool PieController::setChecked(const QStringList &path, bool checked)
     return m_engine.setChecked(p, checked);
 }
 
-bool PieController::setDescription(const QStringList &path, const QString &description)
+bool PieController::setDescription(const QStringList &path, const QString &description, const QVariant &accessibleDescription)
 {
     std::vector<std::string> p;
     for (const QString &s : path) {
         p.push_back(s.toStdString());
     }
-    return m_engine.setDescription(p, description.toStdString());
+    std::optional<std::string> spoken;
+    if (accessibleDescription.isValid() && !accessibleDescription.isNull()) {
+        spoken = accessibleDescription.toString().toStdString();
+    }
+    return m_engine.setDescription(p, description.toStdString(), spoken);
 }
 
 bool PieController::setEnabled(const QStringList &path, bool enabled)
@@ -536,6 +547,7 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("submenu"), item.isSubmenu()},
                                   {QStringLiteral("id"), q(item.id)},
                                   {QStringLiteral("description"), q(item.description)},
+                                  {QStringLiteral("accessibleDescription"), q(item.spokenDescription())},
                                   {QStringLiteral("control"), q(controlTypeName(item.control.type))},
                                   {QStringLiteral("binding"), q(item.control.binding)},
                                   {QStringLiteral("flip"), item.isFlip()},
@@ -560,6 +572,7 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("submenu"), false},
                                   {QStringLiteral("id"), QString()},
                                   {QStringLiteral("description"), QString()},
+                                  {QStringLiteral("accessibleDescription"), QString()},
                                   {QStringLiteral("control"), QString()},
                                   {QStringLiteral("binding"), QString()},
                                   {QStringLiteral("flip"), false},
@@ -585,6 +598,7 @@ QVariantList PieController::levels() const
                            {QStringLiteral("nodeRadius"), m_engine.metrics().nodeRadius * m_engine.zoom()},
                            {QStringLiteral("label"), q(l.item->label)},
                            {QStringLiteral("description"), q(l.item->description)},
+                           {QStringLiteral("accessibleDescription"), q(l.item->spokenDescription())},
                            {QStringLiteral("icon"), q(l.item->icon)},
                            {QStringLiteral("inPlace"), l.inPlace},
                            {QStringLiteral("hidden"), hidden},

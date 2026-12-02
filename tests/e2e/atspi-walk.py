@@ -137,6 +137,8 @@ if args.fixture:
         check(by_name["Volume"]["desc"] == "56%", "fixture: a slice's description is its live line")
     if "Mute" in by_name:
         check({"checkable", "checked"} <= set(by_name["Mute"]["flags"]), "fixture: a flip slice is checkable and checked")
+    if "Wi-Fi" in by_name:
+        check(by_name["Wi-Fi"]["desc"] == "", "fixture: an accessibleDescription of '' says nothing (drawn '…')")
     if "Airplane mode" in by_name:
         check("enabled" not in by_name["Airplane mode"]["flags"], "fixture: a dimmed slice is disabled")
 
@@ -158,6 +160,7 @@ if args.announce:
     check(len(aimed) > 0, "the aimed slice is selected and focused")
 if args.fixture and args.announce:
     check("Volume, 56%" in announcements, "fixture: an announcement reads 'name, description'")
+    check("Wi-Fi" in announcements and not any(a.startswith("Wi-Fi,") for a in announcements), "fixture: the announcement says the accessible description, not '…'")
 
 print("RESULT", "pass" if not failures else f"fail ({len(failures)})")
 sys.exit(1 if failures else 0)

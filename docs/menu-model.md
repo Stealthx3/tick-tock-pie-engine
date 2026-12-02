@@ -21,6 +21,7 @@ The model holds no geometry and no look: where slices point on screen, edge fans
 | `action` | object | leaves only | What the host runs: `type` (string) and `args` (object of strings). The engine never runs actions. Types are defined by the component that builds the menu, for example `window.activate` with `args.window`. A submenu cannot have an action. |
 | `control` | object | no (version 2) | The slice is a control (rules 2.7 to 2.16): see "Controls" below. |
 | `checked` | boolean | no (version 2), default `false` | Flip slices only: the switch is on (rules 2.12, 2.20, 2.26). |
+| `accessibleDescription` | string | no (version 2) | What a screen reader says in place of `description` where the drawn text does not read well, such as "…" for a value not known yet. Empty: say nothing. Absent: say `description`. Looks use it for the slice's accessible description and in the aim announcement (`docs/accessibility.md`). Asked for by The Timepiece. |
 | `busy` | boolean | no (version 2), default `false` | Still loading, such as a scan not in yet (the Timepiece's Wi-Fi list, decision 46). The item keeps its slot, shows a spinner instead of its icon, is dimmed, takes no aim and cannot be chosen. It needs no action: a placeholder such as "Searching…" is a busy item. |
 | `items` | array of items | no | Present and not empty: the item is a submenu. |
 
@@ -116,3 +117,4 @@ Components can also build `Menu` values directly in code; `validate()` checks th
 | 2 | 2026-11-30 | No format change. Pull slices can be aimed where a control host draws them, and run only through `confirmPull` after the pull past the rim (rule 2.14); before, they were always dimmed. |
 | 2 | 2026-11-30 | No format change. Any menu can be summoned in the List form (rule 2.41; "The List form" above). |
 | 2 | 2026-12-01 | Additive: `busy` on items (a spinner, dimmed, not choosable), for lists still loading (decision 46). Version 1 documents read unchanged; a version 1 reader warns about `busy` and skips it. |
+| 2 | 2026-12-02 | Additive: `accessibleDescription` on items, the text a screen reader says in place of `description` (empty: nothing). A version 1 reader warns and skips it. `setDescription(path, text[, accessibleDescription])` sets both live; leaving the third out clears it. |

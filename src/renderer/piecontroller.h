@@ -50,6 +50,10 @@ class PieController : public QObject
     Q_PROPERTY(QString activeZoomKey READ activeZoomKey NOTIFY changed)
     Q_PROPERTY(QString hubLabel READ hubLabel NOTIFY changed)
     Q_PROPERTY(QString hubDescription READ hubDescription NOTIFY changed)
+    /// What a screen reader says for the hub's line: the item's
+    /// `accessibleDescription` when it has one, else hubDescription
+    /// (docs/accessibility.md). Looks announce this, not the drawn text.
+    Q_PROPERTY(QString hubAccessibleDescription READ hubAccessibleDescription NOTIFY changed)
     Q_PROPERTY(QString hubIcon READ hubIcon NOTIFY changed)
     Q_PROPERTY(int aimedIndex READ aimedIndex NOTIFY changed)
     /// The newest level's Back slice is aimed (a child pie in a node chain,
@@ -189,7 +193,10 @@ public:
     /// A slice's description changed (a live value such as "56%"); `path` as
     /// in activated(), empty for the root. Shaped like setChecked: the open
     /// pie's slices and hub show it at once. False when no item has that path.
-    Q_INVOKABLE bool setDescription(const QStringList &path, const QString &description);
+    /// `accessibleDescription` (optional): what a screen reader says instead,
+    /// "" to say nothing. Leaving it out clears an earlier one, so a new live
+    /// value is said as drawn.
+    Q_INVOKABLE bool setDescription(const QStringList &path, const QString &description, const QVariant &accessibleDescription = QVariant());
     /// Dims (false) or undims (true) a slice of the open pie live, such as the
     /// Table's Resize while Lock in place is on; shaped like setChecked. False
     /// for an unknown path or an empty one (the root is no slice).
@@ -209,6 +216,7 @@ public:
     QString activeZoomKey() const;
     QString hubLabel() const;
     QString hubDescription() const;
+    QString hubAccessibleDescription() const;
     QString hubIcon() const;
     int aimedIndex() const;
     bool backAimed() const;

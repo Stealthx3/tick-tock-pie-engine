@@ -11,7 +11,7 @@ Decided 2026-12-01 (`docs/decisions.md`, 12): the engine sets the convention for
 |---|---|---|---|---|
 | The look's root | `Pane` | "Pie menu" (translated) | | |
 | A level on screen (pie, fan, ring or list) | `PopupMenu` | the label of the item that opened it (the root's label for the first level) | its description | Parent nodes in a chain and levels drawn by tick-tock-controls are `ignored`. |
-| A slice or list row | `MenuItem` | the item's `label` | the item's `description`, the live line ("56%", `setDescription`) | `selected` and `focused` while aimed; disabled while dimmed (`enabled: false`, rule 2.30); `checkable` and `checked` for flip slices (rule 2.26). |
+| A slice or list row | `MenuItem` | the item's `label` | the item's spoken description: its `accessibleDescription` when it has one (empty says nothing), else its `description`, the live line ("56%", `setDescription`). The slice map's `accessibleDescription` is that text. | `selected` and `focused` while aimed; disabled while dimmed (`enabled: false`, rule 2.30); `checkable` and `checked` for flip slices (rule 2.26). |
 | The Back slice of a child pie (off for now, `docs/decisions.md`) | `Button` | "Back to *level*" (translated), *level* being where it goes | | `selected` and `focused` while aimed. |
 
 Submenu slices are plain menu items; the level they open is announced when it opens.
@@ -20,7 +20,7 @@ Submenu slices are plain menu items; the level they open is announced when it op
 
 A pie never takes keyboard focus from its host: the host's input layer feeds the engine its intents. A screen reader therefore cannot follow focus. Instead the look announces what is aimed whenever it changes (`Accessible.announce`, Qt 6.8 and later):
 
-- the aimed slice's name, then a comma and its description, if it has one;
+- the aimed slice's name, then a comma and its spoken description (`PieController.hubAccessibleDescription`), if it has one; a value drawn as "…" with an empty `accessibleDescription` is not read as "ellipsis";
 - with nothing aimed, the level's name and description (what the hub reads at rest, rule 1.3);
 - the Back slice as "Back to *level*".
 

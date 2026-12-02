@@ -82,6 +82,20 @@ private Q_SLOTS:
         QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("2 tabs"));
         const QVariantMap slice1 = pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList().value(1).toMap();
         QCOMPARE(slice1.value(QStringLiteral("description")).toString(), QStringLiteral("2 tabs"));
+        QCOMPARE(slice1.value(QStringLiteral("accessibleDescription")).toString(), QStringLiteral("2 tabs")); // said as drawn
+        QCOMPARE(pie->property("hubAccessibleDescription").toString(), QStringLiteral("2 tabs"));
+        // A spoken text of its own: drawn "…", said nothing.
+        QVERIFY(QMetaObject::invokeMethod(pie, "setDescription", Q_RETURN_ARG(bool, described),
+                                          Q_ARG(QStringList, QStringList{QStringLiteral("window:41aa")}), Q_ARG(QString, QStringLiteral("…")),
+                                          Q_ARG(QVariant, QString())));
+        QVERIFY(described);
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("…"));
+        QCOMPARE(pie->property("hubAccessibleDescription").toString(), QString());
+        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList().value(1).toMap()
+                     .value(QStringLiteral("accessibleDescription")).toString(), QString());
+        QMetaObject::invokeMethod(pie, "setDescription", Q_RETURN_ARG(bool, described),
+                                  Q_ARG(QStringList, QStringList{QStringLiteral("window:41aa")}), Q_ARG(QString, QStringLiteral("2 tabs")));
+        QCOMPARE(pie->property("hubAccessibleDescription").toString(), QStringLiteral("2 tabs"));
 
         // Live dimming (setEnabled, for the Table): the slice map shows it at once.
         bool dimmed = false;

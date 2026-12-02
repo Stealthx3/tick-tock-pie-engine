@@ -143,7 +143,11 @@ public:
     /// on the status pie's Volume); `path` as in activated(), empty for the
     /// root (the hub's line at rest). The open pie shows it at once. False
     /// when no item has that path.
-    bool setDescription(const std::vector<std::string> &path, const std::string &description);
+    /// `accessibleDescription`: what a screen reader says instead (see
+    /// MenuItem); absent clears an earlier one, so the new text is said.
+    bool setDescription(const std::vector<std::string> &path,
+                        const std::string &description,
+                        std::optional<std::string> accessibleDescription = std::nullopt);
     /// A slice was dimmed or undimmed elsewhere (the Table's Resize dims while
     /// Lock in place is on); `path` as in activated(). The open pie redraws at
     /// once: a dimmed slice loses its aim, takes no aim and cannot be chosen,
@@ -208,6 +212,8 @@ public:
     /// was summoned on (rule 1.3).
     std::string hubLabel() const;
     std::string hubDescription() const;
+    /// What a screen reader says for the hub's line (MenuItem::spokenDescription).
+    std::string hubSpokenDescription() const;
 
 private:
     struct Target {
