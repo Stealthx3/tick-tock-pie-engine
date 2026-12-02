@@ -160,6 +160,10 @@ The newest pie wins across the session; any other closes at once with `Dismissed
 
 The one place where movement did something, a node chain opening a submenu when a stroke or hover passed rim + commit distance, is gone; a release with no press before it now chooses nothing. The commit distance only places submenus opened by a key or from child rings. Held summons (the maintainer): released over a slice they choose; over the hub without leaving it, the pie stays open for clicks; aimed, back to the hub and released, it cancels (rules 1.4, 1.12). Test `movementAloneNeverSelects`: 2000 random moves over and past the screen for pies, long levels, fans, hollow rings and lists, in both modes, held and not held, with and without controls.
 
+## Accessibility through AT-SPI (plan task 7.1, led here; in review)
+
+`tests/e2e/atspi-walk.py` checks any host's pie against `docs/accessibility.md` on the accessibility bus; `tick-tock-pie-engine.e2e.atspi` runs it on the engine's own pie in a headless nested KWin: the Pane, the named popup menu, named menu items with live descriptions, a checkable and checked flip, a disabled dimmed slice, the aimed slice selected and focused, and every aim announced ("Volume, 56%"). All pass. The hosts' check follows.
+
 ## Next
 
 - Hosts pass their zoom key at summon (`docs/zoom.md`, "Keys"); the Timepiece adopts `RememberedZoom` for its clock.

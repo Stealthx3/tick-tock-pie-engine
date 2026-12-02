@@ -82,3 +82,22 @@ if(TICKTOCK_BUILD_RENDERER)
         add_test(NAME tick-tock-pie-engine.renderer.one-pie COMMAND pieengine_onepie_test)
     endif()
 endif()
+
+if(TICKTOCK_BUILD_RENDERER)
+    # AT-SPI end-to-end check of the slice convention (plan task 7.1;
+    # docs/accessibility.md): a pie on a real Wayland surface in a headless
+    # nested KWin, walked with pyatspi. Opt in: it needs kwin_wayland, an
+    # accessibility bus (at-spi2-core) and python-gobject with Atspi; pass the
+    # integration project's nested session script.
+    add_executable(pieengine_atspi_app e2e/atspi_app.cpp)
+    target_link_libraries(pieengine_atspi_app PRIVATE Qt6::Gui Qt6::Qml Qt6::Quick)
+    target_compile_definitions(pieengine_atspi_app PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin")
+    add_dependencies(pieengine_atspi_app TickTockPieEngineQml)
+    set(TICKTOCK_NESTED_SESSION "" CACHE FILEPATH "tick-tock-shell's scripts/nested-session.sh, for the AT-SPI end-to-end check")
+    if(TICKTOCK_NESTED_SESSION)
+        add_test(NAME tick-tock-pie-engine.e2e.atspi
+            COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/e2e/run-atspi.sh ${TICKTOCK_NESTED_SESSION}
+                $<TARGET_FILE:pieengine_atspi_app> ${CMAKE_CURRENT_SOURCE_DIR}/e2e/atspi-walk.py)
+        set_tests_properties(tick-tock-pie-engine.e2e.atspi PROPERTIES LABELS e2e TIMEOUT 180)
+    endif()
+endif()
