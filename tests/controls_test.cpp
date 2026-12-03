@@ -457,6 +457,42 @@ private Q_SLOTS:
         QCOMPARE(pie.aimed().value_or(99), 1u); // the busy slice is skipped
     }
 
+    // What a screen reader says in place of the drawn description (format
+    // version 2, additive; asked for by The Timepiece): absent says
+    // `description`, empty says nothing.
+    void accessibleDescription()
+    {
+        const MenuReadResult r = readMenu(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"s","label":"Status","items":[
+            {"id":"battery","label":"Battery","description":"…","accessibleDescription":"","action":{"type":"t"}},
+            {"id":"volume","label":"Volume","description":"…","accessibleDescription":"Not known yet","action":{"type":"t"}},
+            {"id":"wifi","label":"Wi-Fi","description":"Home","action":{"type":"t"}}]}})");
+        QVERIFY2(r.menu.has_value(), r.errors.empty() ? "" : r.errors.front().c_str());
+        QVERIFY(r.warnings.empty());
+        const auto &items = r.menu->root.items;
+        QVERIFY(items[0].accessibleDescription.has_value());
+        QCOMPARE(items[0].spokenDescription(), std::string());
+        QCOMPARE(items[1].spokenDescription(), std::string("Not known yet"));
+        QVERIFY(!items[2].accessibleDescription.has_value());
+        QCOMPARE(items[2].spokenDescription(), std::string("Home"));
+        const MenuReadResult again = readMenu(writeMenu(*r.menu));
+        QVERIFY(again.menu.has_value());
+        QCOMPARE(*again.menu, *r.menu); // empty and absent both survive
+        QVERIFY(!readMenu(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"r","label":"R","items":[{"id":"a","label":"A","accessibleDescription":3,"action":{"type":"t"}}]}})").menu);
+
+        // In the pie: the hub's spoken line follows it; a live update without
+        // one says the new text, with one says that.
+        PieStateMachine pie;
+        pie.summon(*r.menu, {960, 540}, {0, 0, 1920, 1080}, Mode::NodeChain, false);
+        pie.step(1); // Battery
+        QCOMPARE(pie.hubDescription(), std::string("…"));
+        QCOMPARE(pie.hubSpokenDescription(), std::string());
+        QVERIFY(pie.setDescription({"battery"}, "80%"));
+        QCOMPARE(pie.hubSpokenDescription(), std::string("80%"));
+        QVERIFY(pie.setDescription({"battery"}, "…", std::string()));
+        QCOMPARE(pie.hubDescription(), std::string("…"));
+        QCOMPARE(pie.hubSpokenDescription(), std::string());
+    }
+
     void heldFollowsThePress()
     {
         PieStateMachine pie;

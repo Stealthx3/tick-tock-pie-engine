@@ -36,7 +36,7 @@ int main(int argc, char **argv)
                     menu: { id: "status", label: "Status", description: "4 on", items: [
                         { id: "volume", label: "Volume", description: "56%", action: { type: "t" } },
                         { id: "mute", label: "Mute", control: { type: "flip" }, checked: true },
-                        { id: "wifi", label: "Wi-Fi", items: [ { id: "scan", label: "Searching…", busy: true } ] },
+                        { id: "wifi", label: "Wi-Fi", description: "…", accessibleDescription: "", items: [ { id: "scan", label: "Searching…", busy: true } ] },
                         { id: "off", label: "Airplane mode", enabled: false, action: { type: "t" } }
                     ] }
                 }), 500, 350, PieController.NodeChain, false, false)

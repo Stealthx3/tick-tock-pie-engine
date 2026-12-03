@@ -96,7 +96,8 @@ Item {
             return ""
         }
         const name = c.backAimed ? qsTr("Back to %1").arg(c.hubLabel) : c.hubLabel
-        return c.hubDescription ? name + ", " + c.hubDescription : name
+        const spoken = c.hubAccessibleDescription ?? c.hubDescription
+        return spoken ? name + ", " + spoken : name
     }
     onSpokenAimChanged: if (spokenAim !== "") Accessible.announce(spokenAim)
 
@@ -161,7 +162,7 @@ Item {
             // opened it; parent nodes in a chain are left out.
             Accessible.role: Accessible.PopupMenu
             Accessible.name: modelData.label ?? ""
-            Accessible.description: modelData.description ?? ""
+            Accessible.description: modelData.accessibleDescription ?? modelData.description ?? ""
             Accessible.ignored: drawnElsewhere || asNode
 
             // Bloom out of the hub.
@@ -225,7 +226,7 @@ Item {
                     // Screen readers (docs/accessibility.md).
                     Accessible.role: modelData.back ? Accessible.Button : Accessible.MenuItem
                     Accessible.name: modelData.back ? qsTr("Back to %1").arg(modelData.label) : modelData.label
-                    Accessible.description: modelData.description ?? ""
+                    Accessible.description: modelData.accessibleDescription ?? modelData.description ?? ""
                     Accessible.checkable: modelData.flip === true
                     Accessible.checked: modelData.flip === true && modelData.checked === true
                     Accessible.selected: modelData.aimed === true
@@ -369,7 +370,7 @@ Item {
                         // Screen readers: list rows follow the slice convention.
                         Accessible.role: Accessible.MenuItem
                         Accessible.name: modelData.label
-                        Accessible.description: modelData.description ?? ""
+                        Accessible.description: modelData.accessibleDescription ?? modelData.description ?? ""
                         Accessible.checkable: modelData.flip === true
                         Accessible.checked: modelData.flip === true && modelData.checked === true
                         Accessible.selected: modelData.aimed === true

@@ -61,6 +61,17 @@ struct MenuItem {
     std::string label; ///< Name shown in the hub while aimed (rule 1.3).
     std::string icon; ///< Freedesktop icon name; empty when text is the fallback (rules 1.13, 1.14).
     std::string description; ///< The hub's line of metadata (rule 1.3).
+    /// Format version 2: what a screen reader says in place of `description`
+    /// (docs/accessibility.md), where the drawn text does not read well, such
+    /// as "…" for a value not known yet. Empty: say nothing. Absent: say
+    /// `description`.
+    std::optional<std::string> accessibleDescription;
+
+    /// The description a screen reader says.
+    const std::string &spokenDescription() const
+    {
+        return accessibleDescription ? *accessibleDescription : description;
+    }
     std::string shortcut; ///< Key combination that quick-selects it, e.g. "Ctrl+X" (rule 2.35).
     bool enabled = true; ///< false: stays in its slot, dimmed (rules 2.28, 2.30).
     Action action;

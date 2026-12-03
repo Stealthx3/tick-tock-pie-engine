@@ -113,6 +113,17 @@ std::string PieStateMachine::hubLabel() const
     return m_levels.empty() ? std::string() : m_levels.back().item->label;
 }
 
+std::string PieStateMachine::hubSpokenDescription() const
+{
+    if (backAimed()) {
+        return {};
+    }
+    if (const MenuItem *item = aimedItem()) {
+        return item->spokenDescription();
+    }
+    return m_levels.empty() ? std::string() : m_levels.back().item->spokenDescription();
+}
+
 std::string PieStateMachine::hubDescription() const
 {
     if (backAimed()) {
@@ -770,14 +781,15 @@ bool PieStateMachine::setChecked(const std::vector<std::string> &path, bool chec
     return true;
 }
 
-bool PieStateMachine::setDescription(const std::vector<std::string> &path, const std::string &description)
+bool PieStateMachine::setDescription(const std::vector<std::string> &path, const std::string &description, std::optional<std::string> accessibleDescription)
 {
     MenuItem *item = itemAt(path);
     if (!item) {
         return false;
     }
-    if (item->description != description) {
+    if (item->description != description || item->accessibleDescription != accessibleDescription) {
         item->description = description;
+        item->accessibleDescription = std::move(accessibleDescription);
         notify();
     }
     return true;
