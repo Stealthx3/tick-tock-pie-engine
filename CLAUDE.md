@@ -21,7 +21,7 @@ Scope, dependencies, prototype and done check are in `README.md`. Design sources
 
 ## Start of every session
 
-1. Read `README.md` and `docs/status.md` of this project.
+1. Read `docs/USAGE-PLAN.md` in `tick-tock-shell` (TOKEN-USAGE-OPTIMIZATION-STANDARD: model and effort per task, agents in `.claude/agents/`, the latest handoff), then `README.md` and `docs/status.md` of this project.
 2. Read this component's subsection of section 5 of the plan, and the artbook rules it cites (`artbook-rules.md`).
 3. Check `docs/status.md` of the projects this one depends on for interface changes.
 4. Before ending, update `docs/status.md`: what was done, what is next, open points, interface needs.
