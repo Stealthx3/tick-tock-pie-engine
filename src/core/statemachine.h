@@ -162,6 +162,10 @@ public:
     /// Flip slices of the newest level that are on (the hub counts them, p. 42).
     std::size_t checkedCount() const;
     bool hasFlipSlices() const;
+    /// The newest level is a pie of switches: it has flip slices and nothing
+    /// else (gaps aside). Its hub counts what is on (artbook p. 42); a mixed
+    /// pie's does not.
+    bool onlyFlipSlices() const;
 
     void zoomBy(int notches); ///< Size only; directions and actions stay (rule 1.15).
     /// Sets the open pie's zoom, clamped to the limits: a remembered zoom

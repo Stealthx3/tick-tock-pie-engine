@@ -340,7 +340,11 @@ Item {
                         y: slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2
                         width: Math.max(40, (slice.lv.radius - slice.lv.innerRadius) * 1.1)
                         horizontalAlignment: Text.AlignHCenter
-                        wrapMode: Text.Wrap
+                        // Break only between words; a word too long for the
+                        // slice shrinks, then elides, never splits.
+                        wrapMode: Text.WordWrap
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 8
                         maximumLineCount: 2
                         elide: Text.ElideRight
                         text: (slice.modelData.back ? "‹ " : "") + slice.modelData.label + (slice.modelData.submenu ? " ›" : "")

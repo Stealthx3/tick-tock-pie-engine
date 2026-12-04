@@ -235,6 +235,8 @@ public:
     QString hubLabel() const;
     QString hubDescription() const;
     QString hubAccessibleDescription() const;
+    /// How to flip a switch, in the words of the input in use.
+    QString flipHint() const;
     QString hubIcon() const;
     int aimedIndex() const;
     bool backAimed() const;
