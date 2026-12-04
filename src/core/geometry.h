@@ -44,7 +44,7 @@ struct Metrics {
     double radius = 150; ///< Outer rim of the drawn pie (kept at 150, maintainer 2026-12-01).
     double hubRadius = 0.36 * 150; ///< 0.36 of the rim, 54 (decided 2026-12-01). The hub is the only dead zone (rule 1.12).
     double ringWidth = 102; ///< PLACEHOLDER. Depth of each further child ring.
-    double nodeRadius = 16; ///< PLACEHOLDER. A parent node in a chain (artbook p. 19).
+    double nodeRadius = 22; ///< A parent node in a chain (artbook p. 19): measured on the node-chain plate, about 0.147 of the rim (was a 16 px placeholder).
     /// How far past the rim a submenu opened by a key or a click from child
     /// rings is placed (node chain). It no longer commits anything: movement
     /// alone never opens a submenu (pie navigation rule, 2026-12-01). A
