@@ -756,6 +756,71 @@ private Q_SLOTS:
         QCOMPARE(back, 2);
     }
 
+    // Child rings are a short arc outside the slice they came from (the
+    // maintainer, 2026-12-04; plates p. 20 and desktop-1).
+    void childRingsAreArcs()
+    {
+        const Point c{960, 540};
+        PieStateMachine pie;
+        pie.summon(testmenus::deep(6, 3), c, screen, Mode::ChildRing, false, false);
+        const PieGeometry base = pie.levels().front().geometry;
+        pie.step(1);
+        pie.step(1); // slice 1, at 60 degrees
+        pie.select();
+        QCOMPARE(pie.levels().size(), 2u);
+        const PieGeometry ring = pie.levels().back().geometry;
+        QCOMPARE(ring.form, PieForm::Arc);
+        QCOMPARE(ring.center.x, base.center.x); // around the same hub
+        QCOMPARE(ring.innerRadius, base.radius + pie.metrics().childRingGap); // just outside the pie
+        const double w = pie.metrics().childArcSliceAngle;
+        QCOMPARE(ring.span, 6 * w);
+        QVERIFY(std::fabs(std::remainder((ring.spanStart + ring.span / 2) - base.slices[1].center, 360.0)) < 1e-9); // centred on it
+        for (std::size_t i = 0; i < 6; ++i) {
+            QCOMPARE(ring.slices[i].to - ring.slices[i].from, w);
+            if (i > 0) {
+                QCOMPARE(ring.slices[i].from, ring.slices[i - 1].to); // in order, clockwise
+            }
+        }
+        // Outside the arc, the nearer end slice (rule 1.12: every direction aims).
+        pie.pointerMoved(pointAt(c, ring.spanStart - 40, ring.radius - 10));
+        QCOMPARE(pie.aimed().value_or(99), 0u);
+        pie.pointerMoved(pointAt(c, ring.spanStart + ring.span + 40, ring.radius - 10));
+        QCOMPARE(pie.aimed().value_or(99), 5u);
+        // A deeper ring is an arc outside the arc slice it came from.
+        pie.pointerMoved(pointAt(c, ring.slices[2].center, ring.radius - 10));
+        pie.select();
+        QCOMPARE(pie.levels().size(), 3u);
+        const PieGeometry &deeper = pie.levels().back().geometry;
+        QCOMPARE(deeper.form, PieForm::Arc);
+        QCOMPARE(deeper.innerRadius, ring.radius + pie.metrics().childRingGap);
+        QVERIFY(std::fabs(std::remainder((deeper.spanStart + deeper.span / 2) - ring.slices[2].center, 360.0)) < 1e-9);
+
+        // As many slices as a whole ring holds: it stays whole.
+        Menu wide = testmenus::deep(2, 2);
+        wide.root.items[0].items = testmenus::leaves("w", 15); // 15 x 24 = 360
+        PieStateMachine whole;
+        whole.setControlsAvailable(false); // no reel: more than eight stays a ring here
+        whole.summon(wide, c, screen, Mode::ChildRing, false, false);
+        whole.step(1);
+        whole.select();
+        QVERIFY(whole.levels().back().geometry.form != PieForm::Arc);
+    }
+
+    // Inside an edge fan, the arc stays within the fan's span.
+    void childArcStaysInsideAFan()
+    {
+        PieStateMachine pie;
+        pie.summon(testmenus::deep(4, 2), {960, 1060}, screen, Mode::ChildRing, false, false); // bottom edge
+        const PieGeometry base = pie.levels().front().geometry;
+        QCOMPARE(base.form, PieForm::EdgeFan);
+        pie.step(1); // the first slice, at the fan's start
+        pie.select();
+        const PieGeometry &ring = pie.levels().back().geometry;
+        QCOMPARE(ring.form, PieForm::Arc);
+        const double rel = std::fmod(ring.spanStart - base.spanStart + 360.0, 360.0);
+        QVERIFY2(rel <= base.span - ring.span + 1e-9 && rel >= -1e-9, "the arc starts inside the fan");
+    }
+
     void parentNodeClickReturnsToThatLevel()
     {
         PieStateMachine pie;
@@ -1028,7 +1093,7 @@ private Q_SLOTS:
             pie.step(1);
             pie.select();
         }
-        QCOMPARE(pie.levels()[3].geometry.form, PieForm::Full); // the third submenu level: still a ring
+        QCOMPARE(pie.levels()[3].geometry.form, PieForm::Arc); // the third submenu level: still a (child-ring) arc
         const PieGeometry &list = pie.levels()[4].geometry;
         const PieGeometry &sub = pie.levels()[5].geometry;
         QCOMPARE(list.form, PieForm::List);

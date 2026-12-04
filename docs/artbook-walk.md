@@ -11,11 +11,11 @@ The engine's states rendered with the active theme (Ember, tick-tock-themes' `Th
 |---|---|---|---|
 | mode-node (p. 19) | differs, **fixed** | The fourth level (Home, Apps, Files, Documents) is a pie on the plate; the engine opened it as a list (rule 2.23 counted the first pie as a level). | #48 |
 | mode-node | differs (look) | Parent nodes: the plate draws each as a small badge with its letter or icon, a label below, and a dot for the direction taken; the look draws plain circles. | themes |
-| mode-ring (p. 20) | **decision** | The plate draws the child ring as a short arc of four slices outside the chosen slice. The text says "concentric rings around the same hub" showing "the same slices in the same directions" as a node chain, which the engine builds (a full ring). | maintainer |
+| mode-ring (p. 20) | differs, **fixed** (decided 2026-12-04: arcs) | The plate draws the child ring as a short arc of four slices outside the chosen slice. The text says "concentric rings around the same hub" showing "the same slices in the same directions" as a node chain, which the engine builds (a full ring). | maintainer |
 | hub-home (p. 16) | differs, **fixed** | Over a context pie's hub the plate reads "Home" (icon and label, hub lit). The engine kept the file name. | #47 (engine), themes (lit hub) |
-| hub-home | **decision** | The home pie opened from the hub shows "← trip-photos.zip" in its hub and "offers the way back to the file". A hub click on the home pie does nothing today (open point 7); a way back needs home-search and context pies. | maintainer |
+| hub-home | differs, **decided 2026-12-04: build it** | The home pie opened from the hub shows "← trip-photos.zip" in its hub and "offers the way back to the file". A hub click on the home pie does nothing today (open point 7); a way back needs home-search and context pies. | maintainer |
 | desktop-1 | differs, decided | While Apps is aimed, the plate shows its submenu as an arc preview; hover only aims since 2026-12-01 (pie navigation rule, no preview). | none |
-| desktop-1, mode-node, mode-ring, zoom-desk | **decision** | The hub's second line when the aimed slice has no description shows the level's name on some plates ("Tick-Tock / Documents") and the root's on others ("Tick-Tock / Files", "Table / Home"). The engine shows nothing there. | maintainer |
+| desktop-1, mode-node, mode-ring, zoom-desk | decided 2026-12-04: stays empty | The hub's second line when the aimed slice has no description shows the level's name on some plates ("Tick-Tock / Documents") and the root's on others ("Tick-Tock / Files", "Table / Home"). The engine shows nothing there. | maintainer |
 | all | differs (look) | Slices draw the artbook's icons with a small label; the look draws labels only. Submenu chevron on the rim (rule 2.23), not "›" in the label. | themes (icon set) |
 | zoom-desk (p. 24) | matches (engine) | The size changes and the order and directions stay (rule 1.15). The dashed guide circle, rim ticks and readout are the look's and the host's. | themes |
 | zoom-xr | n/a | XR, after release 1. | |
@@ -43,4 +43,4 @@ Standard is the half-speed look: twice the studies' times.
 ## Routed
 
 - **themes:** parent-node badges; the lit hub while `hubAimed`; the artbook icon set and rim chevrons; close, swap, chain-back and edge-arc motions; a `Repeater` binding loop in `ThemedLook.qml` (line 1214) seen on every render.
-- **Decisions (integration session, for the maintainer):** child ring as arc or full ring; the home pie's way back to the file; the hub's second line when the aimed slice has none.
+- **Decided by the maintainer, 2026-12-04:** child rings are arcs (built); the way back from the home pie is built for release 1 (interface with home-search and context pies); the hub's second line stays empty.
