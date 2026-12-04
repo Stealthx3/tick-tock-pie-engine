@@ -223,6 +223,10 @@ Item {
                     required property int index
                     readonly property var modelData: level.modelData.slices[index]
                     readonly property var lv: level.modelData
+                    // A gap (an empty slot, rule 2.30) keeps its sector but
+                    // draws nothing and is not exposed to screen readers.
+                    visible: slice.modelData.gap !== true
+                    Accessible.ignored: slice.modelData.gap === true
                     // Screen readers (docs/accessibility.md).
                     Accessible.role: modelData.back ? Accessible.Button : Accessible.MenuItem
                     Accessible.name: modelData.back ? qsTr("Back to %1").arg(modelData.label) : modelData.label
@@ -367,6 +371,9 @@ Item {
                     delegate: Rectangle {
                         required property int index
                         readonly property var modelData: level.modelData.slices[index]
+                        // A gap keeps its row, empty and silent.
+                        visible: modelData.gap !== true
+                        Accessible.ignored: modelData.gap === true
                         // Screen readers: list rows follow the slice convention.
                         Accessible.role: Accessible.MenuItem
                         Accessible.name: modelData.label

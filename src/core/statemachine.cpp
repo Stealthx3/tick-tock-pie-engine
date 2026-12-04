@@ -639,6 +639,9 @@ bool PieStateMachine::opensInPlace(const MenuItem &item, std::size_t depth) cons
 
 bool PieStateMachine::choosable(const MenuItem &item) const
 {
+    if (item.gap) {
+        return false; // An empty slot: no aim, never chosen.
+    }
     if (item.busy) {
         return false; // Still loading: shown dimmed, with a spinner.
     }

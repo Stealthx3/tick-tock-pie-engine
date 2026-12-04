@@ -495,6 +495,53 @@ private Q_SLOTS:
         QCOMPARE(look->property("morphMs").toInt(), 0);
     }
 
+    // A gap: in the slice map with `gap`, drawn as nothing and left out of the
+    // accessibility tree.
+    void gapDrawsNothing()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 800; height: 600; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonJson(json, 400, 300, PieController.NodeChain, false, false) }
+                PieController { id: pie; screen: Qt.rect(0, 0, 800, 600); rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "h", "label": "Home", "items": [
+            {"id": "a", "label": "Apps", "action": {"type": "t"}}, {"gap": true}, {"id": "f", "label": "Files", "action": {"type": "t"}}]}})"))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        const QVariantList slices = pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList();
+        QCOMPARE(slices.size(), 3);
+        QVERIFY(slices.at(1).toMap().value(QStringLiteral("gap")).toBool());
+        QVERIFY(!slices.at(1).toMap().value(QStringLiteral("enabled")).toBool());
+        QVERIFY(!slices.at(0).toMap().value(QStringLiteral("gap")).toBool());
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        std::function<QQuickItem *(QQuickItem *, const QString &)> named = [&](QQuickItem *item, const QString &name) -> QQuickItem * {
+            if (item->objectName() == name) {
+                return item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                if (QQuickItem *found = named(child, name)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        QQuickItem *gap = nullptr;
+        QTRY_VERIFY((gap = named(window->contentItem(), QStringLiteral("slice1"))));
+        QVERIFY(!gap->isVisible());
+        QVERIFY(QQmlProperty(gap, QStringLiteral("Accessible.ignored"), qmlContext(gap)).read().toBool());
+        QVERIFY(named(window->contentItem(), QStringLiteral("slice0"))->isVisible());
+    }
+
     // The geometry and look split (docs/looks.md): PieView draws with the look
     // it is given, hands it the controller and the speed, and falls back to
     // PlaceholderLook; the look only reads, and the pointer is readable.

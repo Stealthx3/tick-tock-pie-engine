@@ -12,6 +12,13 @@ namespace
 {
 void check(const MenuItem &item, const std::string &path, std::vector<std::string> &problems)
 {
+    if (item.gap) {
+        // An empty slot: nothing to run, open, show or turn.
+        if (item.isSubmenu() || !item.action.type.empty() || item.control.type != ControlType::None || !item.shortcut.empty() || item.checked) {
+            problems.push_back(path + ": a gap has no action, items, control, shortcut or checked state");
+        }
+        return;
+    }
     if (item.id.empty()) {
         problems.push_back(path + ": an item has no id");
     }
@@ -101,6 +108,9 @@ std::optional<ControlType> controlTypeFromName(const std::string &name)
 std::vector<std::string> validate(const Menu &menu)
 {
     std::vector<std::string> problems;
+    if (menu.root.gap) {
+        problems.push_back((menu.root.id.empty() ? std::string("?") : menu.root.id) + ": the root cannot be a gap");
+    }
     check(menu.root, menu.root.id.empty() ? "?" : menu.root.id, problems);
     return problems;
 }

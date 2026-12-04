@@ -133,6 +133,7 @@ if args.fixture:
     by_name = {n["name"]: n for n in items}
     check(any(m["name"] == "Status" and m["desc"] == "4 on" for m in menus), "fixture: the level is 'Status', described '4 on'")
     check({"Volume", "Mute", "Wi-Fi", "Airplane mode"} <= set(by_name), "fixture: all four slices are present")
+    check(len(items) == 4, "fixture: a gap is not exposed (four menu items for five slots)")
     if "Volume" in by_name:
         check(by_name["Volume"]["desc"] == "56%", "fixture: a slice's description is its live line")
     if "Mute" in by_name:
