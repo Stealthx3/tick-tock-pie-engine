@@ -69,7 +69,11 @@ struct Metrics {
     double hollowGap = 8; ///< PLACEHOLDER. Space between the content's corners and a hollow ring's opening.
     double homeDotRadius = 12; ///< PLACEHOLDER. The dot in a hollow ring's middle that leads home (rule 2.32).
     std::size_t maxSlices = 8; ///< Rule 2.21: more than eight become a reel.
-    std::size_t maxPieDepth = 3; ///< Rule 2.23: below the third level, a list.
+    /// Levels drawn as pies: the first pie and three levels of submenus under
+    /// it; below the third submenu level the rest opens as a list (rule 2.23).
+    /// Counted as the artbook's node-chain plate (p. 19) draws it: Home, then
+    /// Apps, then Files, then Documents, all pies.
+    std::size_t maxPieDepth = 4;
     /// A Back slice in every child pie of a node chain (decided 2026-12-01,
     /// then removed for now the same day: it moved every item, so a
     /// category's default was no longer one straight stroke away). Off; the

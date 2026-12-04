@@ -938,13 +938,14 @@ private Q_SLOTS:
     void childRingListSubmenuBesideItsRow()
     {
         PieStateMachine pie;
-        pie.summon(testmenus::deep(8, 5), {960, 540}, screen, Mode::ChildRing, false, false);
-        while (pie.levels().size() < 5) {
+        pie.summon(testmenus::deep(8, 6), {960, 540}, screen, Mode::ChildRing, false, false);
+        while (pie.levels().size() < 6) {
             pie.step(1);
             pie.select();
         }
-        const PieGeometry &list = pie.levels()[3].geometry;
-        const PieGeometry &sub = pie.levels()[4].geometry;
+        QCOMPARE(pie.levels()[3].geometry.form, PieForm::Full); // the third submenu level: still a ring
+        const PieGeometry &list = pie.levels()[4].geometry;
+        const PieGeometry &sub = pie.levels()[5].geometry;
         QCOMPARE(list.form, PieForm::List);
         QCOMPARE(sub.form, PieForm::List);
         QCOMPARE(sub.center.x, list.center.x + list.width);
