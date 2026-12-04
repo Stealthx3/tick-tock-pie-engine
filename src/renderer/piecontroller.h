@@ -237,6 +237,8 @@ public:
     QString hubAccessibleDescription() const;
     /// How to flip a switch, in the words of the input in use.
     QString flipHint() const;
+    /// The hub counts what is on: a pie of switches whose root has no line.
+    bool countsSwitches() const;
     QString hubIcon() const;
     int aimedIndex() const;
     bool backAimed() const;

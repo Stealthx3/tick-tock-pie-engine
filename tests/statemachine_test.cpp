@@ -678,6 +678,11 @@ private Q_SLOTS:
         const Point c{960, 540};
         PieStateMachine ctx;
         ctx.summon(testmenus::deep(4, 2), c, screen, Mode::NodeChain, false, false); // a context pie
+        // Opened with the pointer in the hub (a fan from the Timepiece's band):
+        // no "Home" until the pointer has left the hub once.
+        ctx.pointerMoved({c.x + 5, c.y + 5});
+        QVERIFY(!ctx.hubAimed());
+        ctx.pointerMoved({c.x + 200, c.y});
         ctx.pointerMoved({c.x + 5, c.y + 5});
         QVERIFY(ctx.hubAimed());
         QVERIFY(!ctx.aimed());
@@ -699,6 +704,9 @@ private Q_SLOTS:
         home.select();
         const Point sub = home.levels().back().geometry.center;
         home.pointerMoved(sub);
+        QVERIFY(!home.hubAimed()); // a new level re-arms: the pointer hasn't left it yet
+        home.pointerMoved({sub.x + 200, sub.y});
+        home.pointerMoved(sub);
         QVERIFY(home.hubAimed());
 
         // A hollow ring: only the dot in the middle leads home.
@@ -708,6 +716,7 @@ private Q_SLOTS:
         ring.target = {900, 500, 64, 64};
         PieStateMachine hollow;
         hollow.summon(testmenus::flat(8), {932, 532}, screen, Mode::NodeChain, false, false, 1.0, ring);
+        hollow.pointerMoved({932 + 300, 532}); // out once
         hollow.pointerMoved({932 + 30, 532});
         QVERIFY(!hollow.hubAimed());
         hollow.pointerMoved({932 + 2, 532});
@@ -728,6 +737,7 @@ private Q_SLOTS:
         pie.setBackTarget("trip-photos.zip");
         pie.summon(testmenus::deep(4, 2), c, screen, Mode::NodeChain, true, false);
         QVERIFY(pie.hubLeadsBack());
+        pie.pointerMoved({c.x + 200, c.y});
         pie.pointerMoved(c);
         QVERIFY(pie.hubAimed()); // lit: it leads somewhere now
         pie.pointerPressed(c);
@@ -750,6 +760,7 @@ private Q_SLOTS:
         QVERIFY(pie.backTarget().empty());
         pie.summon(testmenus::deep(4, 2), c, screen, Mode::NodeChain, true, false);
         QVERIFY(!pie.hubLeadsBack());
+        pie.pointerMoved({c.x + 200, c.y});
         pie.pointerMoved(c);
         QVERIFY(!pie.hubAimed()); // the home pie's own hub again
         pie.home();

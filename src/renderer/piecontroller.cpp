@@ -352,7 +352,7 @@ QString PieController::hubLabel() const
     }
     // A pie of switches at rest (plate ctl-toggles): the hub counts what is
     // on, "3 on" (artbook p. 42; wording decided 2026-12-01).
-    if (!m_engine.aimedItem() && !m_engine.hubAimed() && m_engine.onlyFlipSlices() && !m_engine.controlActive()) {
+    if (!m_engine.aimedItem() && !m_engine.hubAimed() && countsSwitches()) {
         const int on = int(m_engine.checkedCount());
         return i18ncp("@label the hub of a pie of switches: how many of them are on", "%1 on", "%1 on", on);
     }
@@ -404,13 +404,23 @@ QString PieController::hubDescription() const
     // (plate ctl-toggles; the maintainer, 2026-12-04). A mixed pie counts
     // nothing; there the hint shows while a switch is aimed (the Table's
     // walk), unless the switch has a line of its own.
-    if (!m_engine.aimedItem() && m_engine.onlyFlipSlices() && !m_engine.controlActive()) {
+    if (!m_engine.aimedItem() && countsSwitches()) {
         return flipHint();
     }
     if (const MenuItem *aimed = m_engine.aimedItem(); aimed && aimed->isFlip() && aimed->description.empty()) {
         return flipHint();
     }
     return q(m_engine.hubDescription());
+}
+bool PieController::countsSwitches() const
+{
+    // A pie made only of switches counts what is on, "3 on" (plate
+    // ctl-toggles), unless its root names a status of its own: a titled hub
+    // keeps its title and line (rule 4.14, a tray app's pie).
+    if (!m_engine.onlyFlipSlices() || m_engine.controlActive() || m_engine.levels().empty()) {
+        return false;
+    }
+    return m_engine.levels().back().item->description.empty();
 }
 QString PieController::flipHint() const
 {
@@ -434,7 +444,7 @@ QString PieController::hubAccessibleDescription() const
         return {};
     }
     const MenuItem *aimed = m_engine.aimedItem();
-    if ((isPull(aimed) && m_engine.held()) || (!aimed && m_engine.onlyFlipSlices() && !m_engine.controlActive())
+    if ((isPull(aimed) && m_engine.held()) || (!aimed && countsSwitches())
         || (aimed && aimed->isFlip() && aimed->description.empty() && !aimed->accessibleDescription)) {
         return hubDescription(); // as drawn
     }

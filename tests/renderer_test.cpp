@@ -60,6 +60,7 @@ private Q_SLOTS:
         QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Windows"));
         // Over the hub (artbook plate hub-home): it reads "Home", with no line
         // of metadata, and says so to screen readers.
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 642 + 300), Q_ARG(qreal, 398)); // out of the hub once
         QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 642), Q_ARG(qreal, 398));
         QVERIFY(pie->property("hubAimed").toBool());
         QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Home"));
@@ -598,6 +599,7 @@ private Q_SLOTS:
         QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("← trip-photos.zip"));
         QCOMPARE(pie->property("hubAccessibleDescription").toString(), QStringLiteral("Back to trip-photos.zip"));
         QSignalSpy back(pie, SIGNAL(backRequested(qreal, qreal)));
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 940), Q_ARG(qreal, 400)); // out of the hub once
         QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640), Q_ARG(qreal, 400));
         QVERIFY(pie->property("hubAimed").toBool());
         QCOMPARE(pie->property("hubIcon").toString(), QStringLiteral("go-previous"));
@@ -688,6 +690,30 @@ private Q_SLOTS:
         QCOMPARE(QQmlProperty(slice0, QStringLiteral("Accessible.description"), qmlContext(slice0)).read().toString(), QStringLiteral("Sam: Dinner at 7?, 3"));
         QQuickItem *slice1 = all(window->contentItem(), QStringLiteral("slice1")).first();
         QVERIFY(!all(slice1, QStringLiteral("badge")).first()->isVisible());
+    }
+
+    // Rule 4.14 (a tray app's pie): a hub with a status line of its own keeps
+    // its title and line, even when every slice is a switch.
+    void titledHubKeepsItsTitle()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                function summon(json) { return controller.summonJson(json, 640, 400, PieController.NodeChain, false, false) }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "app", "label": "App", "description": "Syncing", "items": [
+            {"id": "pause", "label": "Pause sync", "control": {"type": "flip"}}]}})"))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("App"));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("Syncing"));
     }
 
     // The Table's walk: a mixed pie (some switches) counts nothing; the flip
