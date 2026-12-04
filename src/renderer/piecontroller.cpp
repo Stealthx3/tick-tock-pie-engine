@@ -365,6 +365,20 @@ bool PieController::hubAimed() const
 {
     return m_engine.hubAimed();
 }
+QString PieController::input() const
+{
+    return m_input;
+}
+void PieController::setInput(const QString &input)
+{
+    static const QStringList known = {QStringLiteral("mouse"), QStringLiteral("touchpad"), QStringLiteral("touch"),
+                                      QStringLiteral("pen"), QStringLiteral("keyboard"), QStringLiteral("controller")};
+    const QString in = known.contains(input) ? input : QStringLiteral("mouse");
+    if (in != m_input) {
+        m_input = in;
+        Q_EMIT changed();
+    }
+}
 QString PieController::backTarget() const
 {
     return q(m_engine.backTarget());
@@ -385,11 +399,20 @@ QString PieController::hubDescription() const
     if (isPull(m_engine.aimedItem()) && m_engine.held()) {
         return i18nc("@info the hub during a pull past the rim (a destructive action)", "Release early to cancel");
     }
-    // A pie of switches at rest: the count is the hub's name ("3 on"); the
-    // line below waits for its wording (PLACEHOLDER: the plate's "tap to
-    // flip" is the phone's).
+    // A pie of switches at rest: the count is the hub's name ("3 on"), and
+    // the line below says how to flip one, in the words of the input in use
+    // (plate ctl-toggles; the maintainer, 2026-12-04).
     if (!m_engine.aimedItem() && m_engine.hasFlipSlices() && !m_engine.controlActive()) {
-        return {};
+        if (m_input == QLatin1String("touch") || m_input == QLatin1String("pen")) {
+            return i18nc("@info the hub of a pie of switches, on a touch screen or with a pen", "Tap to flip");
+        }
+        if (m_input == QLatin1String("keyboard")) {
+            return i18nc("@info the hub of a pie of switches, with the keyboard", "Press Enter to flip");
+        }
+        if (m_input == QLatin1String("controller")) {
+            return i18nc("@info the hub of a pie of switches, with a game controller", "Press A to flip");
+        }
+        return i18nc("@info the hub of a pie of switches, with a mouse or touchpad", "Click to flip");
     }
     return q(m_engine.hubDescription());
 }

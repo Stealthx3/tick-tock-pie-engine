@@ -415,7 +415,21 @@ private Q_SLOTS:
         QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json)));
         QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
         QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("2 on")); // plate ctl-toggles: the count is the hub's name
-        QCOMPARE(pie->property("hubDescription").toString(), QString());
+        // How to flip one, in the words of the input in use (decided 2026-12-04).
+        QCOMPARE(pie->property("input").toString(), QStringLiteral("mouse"));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("Click to flip"));
+        const QList<std::pair<QString, QString>> hints = {{QStringLiteral("touchpad"), QStringLiteral("Click to flip")},
+                                                          {QStringLiteral("touch"), QStringLiteral("Tap to flip")},
+                                                          {QStringLiteral("pen"), QStringLiteral("Tap to flip")},
+                                                          {QStringLiteral("keyboard"), QStringLiteral("Press Enter to flip")},
+                                                          {QStringLiteral("controller"), QStringLiteral("Press A to flip")},
+                                                          {QStringLiteral("wand"), QStringLiteral("Click to flip")}};
+        for (const auto &[input, hint] : hints) {
+            pie->setProperty("input", input);
+            QCOMPARE(pie->property("hubDescription").toString(), hint);
+            QCOMPARE(pie->property("hubAccessibleDescription").toString(), hint);
+        }
+        pie->setProperty("input", QStringLiteral("mouse"));
         bool set = false;
         QMetaObject::invokeMethod(pie, "setChecked", Q_RETURN_ARG(bool, set), Q_ARG(QStringList, QStringList{QStringLiteral("bt")}), Q_ARG(bool, false));
         QVERIFY(set);

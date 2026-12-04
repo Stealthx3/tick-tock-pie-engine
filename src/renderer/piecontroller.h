@@ -23,6 +23,12 @@ class PieController : public QObject
     Q_PROPERTY(bool open READ isOpen NOTIFY changed)
     Q_PROPERTY(bool home READ isHome NOTIFY changed)
     Q_PROPERTY(Mode mode READ mode WRITE setMode NOTIFY changed)
+    /// The input in use, for wording that names it (the maintainer,
+    /// 2026-12-04): "mouse" (the default), "touchpad", "touch", "pen",
+    /// "keyboard" or "controller". The input layer (tick-tock-input's
+    /// PieInputArea) sets it as the active input changes; anything else reads
+    /// as "mouse".
+    Q_PROPERTY(QString input READ input WRITE setInput NOTIFY changed)
     Q_PROPERTY(qreal zoom READ zoom NOTIFY changed)
     /// The open menu was summoned in the List form (summonJson's "list"):
     /// every level is a list (rule 2.41).
@@ -233,6 +239,8 @@ public:
     int aimedIndex() const;
     bool backAimed() const;
     bool hubAimed() const;
+    QString input() const;
+    void setInput(const QString &input);
     QString backTarget() const;
     void setBackTarget(const QString &target);
     QVariantList levels() const;
@@ -279,6 +287,7 @@ Q_SIGNALS:
 private:
     ticktock::pieengine::PieStateMachine m_engine;
     QRectF m_screen{0, 0, 1920, 1080};
+    QString m_input = QStringLiteral("mouse");
     /// Set by the host; 0: read from the screen (updateDensity()).
     qreal m_hostPixelsPerMm = 0;
     /// Reads the density for m_screen into the engine.

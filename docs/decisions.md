@@ -5,12 +5,17 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-04, later: answers to the forwarded walk items
+
+- **A notification's Dismiss is destructive:** it becomes a pull past the rim, tinted like Delete (plate nt-pie, with decision 17). *Built as:* nothing new in the engine; notifications gives it `control: {"type": "pull"}`.
+- **The hint under "3 on" follows the input in use** (plate ctl-toggles): "Click to flip" with a mouse or touchpad, "Tap to flip" on a touch screen or with a pen, "Press Enter to flip" with the keyboard, "Press A to flip" with a controller. *Built as:* `PieController.input`, which the input layer sets; the hub's line in a pie of switches at rest reads the hint, translated.
+
 ## 2026-12-04: three answers from the artbook walk
 
 The engine's artbook walk (`docs/artbook-walk.md`) raised three questions; the maintainer answered:
 
 - **Child rings are a short arc outside the chosen slice,** as plates p. 20 and desktop-1 draw them, not full concentric rings. This supersedes the artbook text's "the same slices in the same directions" for child rings. *Built as:* `shapeAsArc()` (`geometry.h`), form `Arc`: a child ring keeps its radius band, and its slices take `Metrics::childArcSliceAngle` each (PLACEHOLDER 24°, measured on the plates), centred on the slice it came from, inside a fan's span. Directions outside the arc aim its nearer end (rule 1.12). A ring with as many slices as a whole circle holds stays whole.
-- **The way back from the home pie:** the home pie opened from a context pie's hub shows "← <target>" in its hub and returns to that context pie. It's in release 1. *Built as:* pending; the interface is agreed with home-search and context pies.
+- **The way back from the home pie:** the home pie opened from a context pie's hub shows "← <target>" in its hub and returns to that context pie. It's in release 1. *Built as:* `PieController.backTarget` and `backRequested(x, y)` (#52): at the home pie's top level with a back target the hub reads "← <target>" (spoken "Back to <target>"), lights under the pointer and a click asks the host to go back, choosing nothing; cleared on close. Hosts: `org.ticktock.Home.SummonFromContext(i x, i y, s targetName)` and `org.ticktock.ContextPies.ReopenLast(i x, i y)`.
 - **The hub's second line** stays empty when the aimed slice has no description (today's behaviour).
 
 ## 2026-12-01, night: the pie navigation rule
