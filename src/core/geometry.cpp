@@ -115,11 +115,14 @@ PieGeometry layoutLevel(std::size_t count,
         g.hollow = surrounds->hollow;
         g.homeDotRadius = surrounds->homeDotRadius;
     }
-    g.innerRadius = ring == 0 ? g.hubRadius : (m.radius + m.ringWidth * double(ring - 1)) * zoom;
-    g.radius = (m.radius + m.ringWidth * double(ring)) * zoom;
+    // Child rings sit just outside the ring inside them, a small gap apart
+    // (as plates p. 20 and desktop-1 draw them).
+    const double outward = ring == 0 ? 0 : m.childRingGap + (m.ringWidth + m.childRingGap) * double(ring - 1);
+    g.innerRadius = ring == 0 ? g.hubRadius : (m.radius + outward) * zoom;
+    g.radius = ring == 0 ? m.radius * zoom : g.innerRadius + m.ringWidth * zoom;
     if (ring > 0 && surrounds && surrounds->hollow) {
         // Child rings around a hollow ring start at its rim, which may be wider.
-        g.innerRadius = surrounds->radius + m.ringWidth * double(ring - 1) * zoom;
+        g.innerRadius = surrounds->radius + outward * zoom;
         g.radius = g.innerRadius + m.ringWidth * zoom;
     }
 
@@ -288,6 +291,36 @@ void offsetFromBack(PieGeometry &g, double backAngle)
         s.center = norm((s.from + s.to) / 2);
         return;
     }
+}
+
+void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Metrics &m)
+{
+    const std::size_t n = g.slices.size();
+    if (n == 0 || !std::isfinite(around)) {
+        return;
+    }
+    const double room = base.span < 360 ? base.span : 360.0;
+    double span = std::min(m.childArcSliceAngle * double(n), room);
+    if (span >= 360.0 - 1e-9) {
+        return; // as many slices as a whole ring holds: it stays whole
+    }
+    double start = around - span / 2;
+    if (base.span < 360) {
+        // Keep the arc inside the fan: measure from the fan's start.
+        const double rel = std::fmod(std::fmod(start - base.spanStart, 360.0) + 360.0, 360.0);
+        const double fromStart = rel > base.span + (360.0 - base.span) / 2 ? rel - 360.0 : rel;
+        start = base.spanStart + std::clamp(fromStart, 0.0, base.span - span);
+    }
+    const double width = span / double(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        SliceGeometry &s = g.slices[i];
+        s.from = start + width * double(i);
+        s.to = s.from + width;
+        s.center = norm(s.from + width / 2);
+    }
+    g.form = PieForm::Arc;
+    g.spanStart = norm(start);
+    g.span = span;
 }
 
 Point platePosition(const PieGeometry &g, double gap)

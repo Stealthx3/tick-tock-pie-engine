@@ -152,8 +152,15 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
     }
     const std::size_t base = baseOf(i);
     if (m_mode == Mode::ChildRing && i > base && i < m_metrics.maxPieDepth) {
-        // A child ring around the same hub.
-        return layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, i - base, m_metrics, &m_levels[base].geometry);
+        // A child ring around the same hub, as a short arc outside the slice
+        // it came from (decided 2026-12-04).
+        PieGeometry ring = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, i - base, m_metrics, &m_levels[base].geometry);
+        const PieGeometry &from = m_levels[i - 1].geometry;
+        const std::size_t chosen = m_levels[i].chosenFromParent;
+        if (chosen < from.slices.size()) {
+            shapeAsArc(ring, from.slices[chosen].center, m_levels[base].geometry, m_metrics);
+        }
+        return ring;
     }
     PieGeometry g = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, i == 0 && m_anchor ? &*m_anchor : nullptr);
     // A child pie in a node chain: a slice pointing back at the previous node
