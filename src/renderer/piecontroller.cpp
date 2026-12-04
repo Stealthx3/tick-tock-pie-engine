@@ -333,10 +333,20 @@ QVariantMap PieController::metrics() const
 }
 QString PieController::hubLabel() const
 {
+    if (m_engine.hubAimed()) {
+        return i18nc("@label the hub while the pointer is over it: selecting it opens the home pie", "Home");
+    }
     return q(m_engine.hubLabel());
+}
+bool PieController::hubAimed() const
+{
+    return m_engine.hubAimed();
 }
 QString PieController::hubDescription() const
 {
+    if (m_engine.hubAimed()) {
+        return {};
+    }
     // The hub of a pie of flip slices counts what is on (artbook p. 42). The
     // wording "N on" is kept and translated (decided 2026-12-01).
     if (!m_engine.aimedItem() && m_engine.hasFlipSlices() && !m_engine.controlActive()) {
@@ -347,6 +357,9 @@ QString PieController::hubDescription() const
 }
 QString PieController::hubAccessibleDescription() const
 {
+    if (m_engine.hubAimed()) {
+        return {};
+    }
     if (!m_engine.aimedItem() && m_engine.hasFlipSlices() && !m_engine.controlActive()) {
         return hubDescription(); // "N on" reads as drawn
     }
@@ -354,6 +367,9 @@ QString PieController::hubAccessibleDescription() const
 }
 QString PieController::hubIcon() const
 {
+    if (m_engine.hubAimed()) {
+        return QStringLiteral("go-home");
+    }
     const MenuItem *item = m_engine.aimedItem();
     return item ? q(item->icon) : QString();
 }

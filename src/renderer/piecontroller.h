@@ -60,6 +60,11 @@ class PieController : public QObject
     /// decided 2026-12-01); aimedIndex is -1 meanwhile. The Back slice is
     /// the last entry of a level's `slices`, with `back: true` and index -1.
     Q_PROPERTY(bool backAimed READ backAimed NOTIFY changed)
+    /// The pointer is over a hub that leads home: hubLabel reads "Home"
+    /// (translated) and hubIcon "go-home" meanwhile, and a look may light the
+    /// hub (artbook plate hub-home). Never on the home pie's top level; in a
+    /// hollow ring only on the home dot.
+    Q_PROPERTY(bool hubAimed READ hubAimed NOTIFY changed)
     /// One map per open level: center, form, radii, spans and its slices.
     Q_PROPERTY(QVariantList levels READ levels NOTIFY changed)
     /// The screen the pie is on, in the coordinates the intents use.
@@ -220,6 +225,7 @@ public:
     QString hubIcon() const;
     int aimedIndex() const;
     bool backAimed() const;
+    bool hubAimed() const;
     QVariantList levels() const;
     QRectF screen() const;
     qreal pixelsPerMillimetre() const;

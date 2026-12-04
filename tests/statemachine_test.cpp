@@ -671,6 +671,49 @@ private Q_SLOTS:
         QCOMPARE(wrap.aimed().value_or(99), 3u);
     }
 
+    // Artbook plate hub-home: the hub of a pie that leads home is "aimed"
+    // while the pointer is over it (the look reads "Home" there).
+    void hubAimedWhereItLeadsHome()
+    {
+        const Point c{960, 540};
+        PieStateMachine ctx;
+        ctx.summon(testmenus::deep(4, 2), c, screen, Mode::NodeChain, false, false); // a context pie
+        ctx.pointerMoved({c.x + 5, c.y + 5});
+        QVERIFY(ctx.hubAimed());
+        QVERIFY(!ctx.aimed());
+        const PieGeometry g = ctx.levels().front().geometry;
+        ctx.pointerMoved(pointAt(c, g.slices[1].center, g.radius - 10));
+        QVERIFY(!ctx.hubAimed());
+        QVERIFY(ctx.aimed().has_value());
+        ctx.pointerMoved(c);
+        QVERIFY(ctx.hubAimed());
+        ctx.dismiss();
+        QVERIFY(!ctx.hubAimed());
+
+        // The home pie's hub leads nowhere at its top level, home inside it.
+        PieStateMachine home;
+        home.summon(testmenus::deep(4, 2), c, screen, Mode::NodeChain, true, false);
+        home.pointerMoved(c);
+        QVERIFY(!home.hubAimed());
+        home.step(1);
+        home.select();
+        const Point sub = home.levels().back().geometry.center;
+        home.pointerMoved(sub);
+        QVERIFY(home.hubAimed());
+
+        // A hollow ring: only the dot in the middle leads home.
+        Anchor ring;
+        ring.form = PieForm::Full;
+        ring.hollow = true;
+        ring.target = {900, 500, 64, 64};
+        PieStateMachine hollow;
+        hollow.summon(testmenus::flat(8), {932, 532}, screen, Mode::NodeChain, false, false, 1.0, ring);
+        hollow.pointerMoved({932 + 30, 532});
+        QVERIFY(!hollow.hubAimed());
+        hollow.pointerMoved({932 + 2, 532});
+        QVERIFY(hollow.hubAimed());
+    }
+
     void parentNodeClickReturnsToThatLevel()
     {
         PieStateMachine pie;
