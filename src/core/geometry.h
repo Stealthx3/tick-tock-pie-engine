@@ -68,6 +68,13 @@ struct Metrics {
     double hollowRimDepth = 0.25; ///< Rule 2.32: a hollow ring's slices sit on a rim about a quarter of the radius deep (fraction of radius).
     double hollowGap = 8; ///< PLACEHOLDER. Space between the content's corners and a hollow ring's opening.
     double homeDotRadius = 12; ///< PLACEHOLDER. The dot in a hollow ring's middle that leads home (rule 2.32).
+    /// Degrees each slice of a child ring takes in its arc. PLACEHOLDER: about
+    /// 24 on plates p. 20 and desktop-1 (four slices in about 95 to 100).
+    double childArcSliceAngle = 24;
+    /// Space between a pie (or a child ring) and the child ring outside it, so
+    /// the ring clears the rim a look draws (themes: Ember's tick band reaches
+    /// 1.129 of the radius). PLACEHOLDER: 0.14 of the rim, as on the plates.
+    double childRingGap = 0.14 * 150;
     std::size_t maxSlices = 8; ///< Rule 2.21: more than eight become a reel.
     /// Levels drawn as pies: the first pie and three levels of submenus under
     /// it; below the third submenu level the rest opens as a list (rule 2.23).
@@ -95,6 +102,10 @@ enum class PieForm {
     List, ///< Below the third level (rule 2.23); also stands in for the A to Z reel (rule 2.21) when no controls are available.
     Reel, ///< More than eight items, or a reel slice: the A to Z reel in the pie's place (rules 2.15, 2.21), drawn and driven by tick-tock-controls.
     Control, ///< A control slice opened in the pie's place as a pie of its own (rule 2.7), drawn and driven by tick-tock-controls.
+    /// A child ring as a short arc outside the slice it came from (the
+    /// maintainer, 2026-12-04, as plates p. 20 and desktop-1 draw it): the
+    /// ring's band, but only `span` degrees of it from `spanStart`.
+    Arc,
 };
 
 /// A fan placed by its host instead of by the screen edges. Pies opened from
@@ -202,6 +213,13 @@ void addBackSlice(PieGeometry &g, double backAngle);
 /// away; with an odd count the back direction already falls between two
 /// slices and nothing moves. Only for PieForm::Full.
 void offsetFromBack(PieGeometry &g, double backAngle);
+
+/// Shapes a child ring (`ring` > 0, laid out by layoutLevel()) as a short
+/// arc outside the slice it came from (decided 2026-12-04): its slices take
+/// Metrics::childArcSliceAngle each, in order clockwise, centred on `around`
+/// (that slice's direction). Inside a fan the arc stays within the fan's
+/// span. When the slices need the whole circle the ring stays whole.
+void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Metrics &m);
 
 /// Where a hubless fan's plate goes: on the fan's center line, `gap` past its
 /// rim (rule 4.2). For a hollow ring with a plate, straight below the ring

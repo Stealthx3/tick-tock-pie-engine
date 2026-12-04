@@ -14,8 +14,8 @@ void check(const MenuItem &item, const std::string &path, std::vector<std::strin
 {
     if (item.gap) {
         // An empty slot: nothing to run, open, show or turn.
-        if (item.isSubmenu() || !item.action.type.empty() || item.control.type != ControlType::None || !item.shortcut.empty() || item.checked) {
-            problems.push_back(path + ": a gap has no action, items, control, shortcut or checked state");
+        if (item.isSubmenu() || !item.action.type.empty() || item.control.type != ControlType::None || !item.shortcut.empty() || item.checked || !item.badge.empty()) {
+            problems.push_back(path + ": a gap has no action, items, control, shortcut, checked state or badge");
         }
         return;
     }

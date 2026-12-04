@@ -124,7 +124,7 @@ private Q_SLOTS:
 
         // A child ring around it starts at its rim.
         const PieGeometry child = layoutLevel(3, {}, {0, 0}, screen, 1.0, 1, 1, m, &w);
-        QCOMPARE(child.innerRadius, w.radius);
+        QCOMPARE(child.innerRadius, w.radius + m.childRingGap); // just outside its rim
         QVERIFY(child.hollow);
         QCOMPARE(child.center.x, w.center.x);
     }
@@ -245,7 +245,7 @@ private Q_SLOTS:
         const PieGeometry ring = layoutLevel(6, {}, {0, 0}, screen, 1.0, 1, 1, m, &root);
         QCOMPARE(ring.center.x, root.center.x);
         QCOMPARE(ring.center.y, root.center.y);
-        QCOMPARE(ring.innerRadius, root.radius);
+        QCOMPARE(ring.innerRadius, root.radius + m.childRingGap);
         QVERIFY(ring.radius > root.radius);
     }
 
