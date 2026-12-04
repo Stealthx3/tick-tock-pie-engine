@@ -414,11 +414,26 @@ private Q_SLOTS:
         QVariant ok;
         QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json)));
         QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
-        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("2 on"));
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("2 on")); // plate ctl-toggles: the count is the hub's name
+        // How to flip one, in the words of the input in use (decided 2026-12-04).
+        QCOMPARE(pie->property("input").toString(), QStringLiteral("mouse"));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("Click to flip"));
+        const QList<std::pair<QString, QString>> hints = {{QStringLiteral("touchpad"), QStringLiteral("Click to flip")},
+                                                          {QStringLiteral("touch"), QStringLiteral("Tap to flip")},
+                                                          {QStringLiteral("pen"), QStringLiteral("Tap to flip")},
+                                                          {QStringLiteral("keyboard"), QStringLiteral("Press Enter to flip")},
+                                                          {QStringLiteral("controller"), QStringLiteral("Press A to flip")},
+                                                          {QStringLiteral("wand"), QStringLiteral("Click to flip")}};
+        for (const auto &[input, hint] : hints) {
+            pie->setProperty("input", input);
+            QCOMPARE(pie->property("hubDescription").toString(), hint);
+            QCOMPARE(pie->property("hubAccessibleDescription").toString(), hint);
+        }
+        pie->setProperty("input", QStringLiteral("mouse"));
         bool set = false;
         QMetaObject::invokeMethod(pie, "setChecked", Q_RETURN_ARG(bool, set), Q_ARG(QStringList, QStringList{QStringLiteral("bt")}), Q_ARG(bool, false));
         QVERIFY(set);
-        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("1 on"));
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("1 on"));
     }
 
     // Decision 46 (Timepiece): a busy item is dimmed in the slice map and the
@@ -548,6 +563,74 @@ private Q_SLOTS:
         QVERIFY(!gap->isVisible());
         QVERIFY(QQmlProperty(gap, QStringLiteral("Accessible.ignored"), qmlContext(gap)).read().toBool());
         QVERIFY(named(window->contentItem(), QStringLiteral("slice0"))->isVisible());
+    }
+
+    // The way back from the home pie (decided 2026-12-04, plate hub-home).
+    void homePieLeadsBack()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                function summon(json) { controller.backTarget = "trip-photos.zip"; return controller.summonJson(json, 640, 400, PieController.NodeChain, true, false) }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QFile f(QStringLiteral(EXAMPLE_MENU));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(f.readAll()))));
+        QVERIFY(ok.toBool());
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("← trip-photos.zip"));
+        QCOMPARE(pie->property("hubAccessibleDescription").toString(), QStringLiteral("Back to trip-photos.zip"));
+        QSignalSpy back(pie, SIGNAL(backRequested(qreal, qreal)));
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640), Q_ARG(qreal, 400));
+        QVERIFY(pie->property("hubAimed").toBool());
+        QCOMPARE(pie->property("hubIcon").toString(), QStringLiteral("go-previous"));
+        QMetaObject::invokeMethod(pie, "pointerPressed", Q_ARG(qreal, 640), Q_ARG(qreal, 400));
+        QMetaObject::invokeMethod(pie, "pointerReleased", Q_ARG(qreal, 640), Q_ARG(qreal, 400));
+        QCOMPARE(back.size(), 1);
+        QCOMPARE(back.at(0).at(0).toReal(), 640.0);
+        QVERIFY(pie->property("open").toBool());
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QCOMPARE(pie->property("backTarget").toString(), QString()); // cleared on close
+    }
+
+    // Plate ctl-pull: during a pull past the rim the hub names what it acts on
+    // (the pie's own name) and says "Release early to cancel".
+    void pullHubNamesItsTarget()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; controlsAvailable: true }
+                function summon(json) { return controller.summonJson(json, 640, 400, PieController.NodeChain, false, true) }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "f", "label": "photos.zip", "items": [
+            {"id": "open", "label": "Open", "action": {"type": "t"}},
+            {"id": "delete", "label": "Delete", "control": {"type": "pull"}, "action": {"type": "file.trash"}}]}})"))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        // Held (the summon's press) on the pull slice, straight down.
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640), Q_ARG(qreal, 400 + 120));
+        QCOMPARE(pie->property("aimedIndex").toInt(), 1);
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("photos.zip"));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("Release early to cancel"));
+        QCOMPARE(pie->property("hubAccessibleDescription").toString(), QStringLiteral("Release early to cancel"));
+        // Not held: an aimed pull slice reads as any slice.
+        QMetaObject::invokeMethod(pie, "pointerReleased", Q_ARG(qreal, 640), Q_ARG(qreal, 400 + 120));
+        QVERIFY(pie->property("open").toBool()); // a release only aims a pull slice
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Delete"));
     }
 
     // A badge (plate nt-history): in the slice map, drawn on the slice, and

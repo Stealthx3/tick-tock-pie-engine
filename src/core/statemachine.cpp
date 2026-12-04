@@ -298,7 +298,7 @@ void PieStateMachine::pointerMoved(Point p)
     }
     // A hub that leads home reads "Home" while the pointer is over it.
     const PieGeometry &g = m_levels.back().geometry;
-    const bool leadsHome = !m_isHome || m_levels.size() > 1;
+    const bool leadsHome = !m_isHome || m_levels.size() > 1 || hubLeadsBack();
     const bool hubAimed = t.kind == Target::Kind::Hub && leadsHome && (!g.hollow || distance(g.center, p) <= g.homeDotRadius);
     if (hubAimed != m_hubAimed) {
         m_hubAimed = hubAimed;
@@ -466,6 +466,12 @@ void PieStateMachine::home()
     if (!m_isHome) {
         if (m_cb.homeRequested) {
             m_cb.homeRequested();
+        }
+        return;
+    }
+    if (hubLeadsBack()) {
+        if (m_cb.backRequested) {
+            m_cb.backRequested();
         }
         return;
     }
@@ -858,9 +864,18 @@ void PieStateMachine::truncateTo(std::size_t level)
     notify();
 }
 
+void PieStateMachine::setBackTarget(const std::string &target)
+{
+    if (target != m_backTarget) {
+        m_backTarget = target;
+        notify();
+    }
+}
+
 void PieStateMachine::close(CloseReason reason)
 {
     m_open = false;
+    m_backTarget.clear(); // a later summon never inherits it
     m_pressed = false;
     m_aimed.reset();
     m_backAimed = false;

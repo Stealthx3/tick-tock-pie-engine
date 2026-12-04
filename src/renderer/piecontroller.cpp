@@ -87,6 +87,10 @@ PieController::PieController(QObject *parent)
         const Point c = m_engine.rootCenter();
         Q_EMIT homeRequested(c.x, c.y);
     };
+    cb.backRequested = [this] {
+        const Point c = m_engine.rootCenter();
+        Q_EMIT backRequested(c.x, c.y);
+    };
     m_engine.setCallbacks(std::move(cb));
 }
 
@@ -331,9 +335,28 @@ QVariantMap PieController::metrics() const
             {QStringLiteral("minZoom"), m.minZoom},
             {QStringLiteral("maxZoom"), m.maxZoom}};
 }
+namespace
+{
+bool isPull(const MenuItem *item)
+{
+    return item && item->control.type == ControlType::Pull;
+}
+} // namespace
+
 QString PieController::hubLabel() const
 {
-    if (m_engine.hubAimed()) {
+    // A pull past the rim under way (plate ctl-pull): the hub names what it
+    // acts on, the pie's own name, with "release early to cancel" below.
+    if (isPull(m_engine.aimedItem()) && m_engine.held() && !m_engine.levels().empty()) {
+        return q(m_engine.levels().back().item->label);
+    }
+    // A pie of switches at rest (plate ctl-toggles): the hub counts what is
+    // on, "3 on" (artbook p. 42; wording decided 2026-12-01).
+    if (!m_engine.aimedItem() && !m_engine.hubAimed() && m_engine.hasFlipSlices() && !m_engine.controlActive()) {
+        const int on = int(m_engine.checkedCount());
+        return i18ncp("@label the hub of a pie of switches: how many of them are on", "%1 on", "%1 on", on);
+    }
+    if (m_engine.hubAimed() && !m_engine.hubLeadsBack()) {
         return i18nc("@label the hub while the pointer is over it: selecting it opens the home pie", "Home");
     }
     return q(m_engine.hubLabel());
@@ -342,33 +365,74 @@ bool PieController::hubAimed() const
 {
     return m_engine.hubAimed();
 }
+QString PieController::input() const
+{
+    return m_input;
+}
+void PieController::setInput(const QString &input)
+{
+    static const QStringList known = {QStringLiteral("mouse"), QStringLiteral("touchpad"), QStringLiteral("touch"),
+                                      QStringLiteral("pen"), QStringLiteral("keyboard"), QStringLiteral("controller")};
+    const QString in = known.contains(input) ? input : QStringLiteral("mouse");
+    if (in != m_input) {
+        m_input = in;
+        Q_EMIT changed();
+    }
+}
+QString PieController::backTarget() const
+{
+    return q(m_engine.backTarget());
+}
+void PieController::setBackTarget(const QString &target)
+{
+    m_engine.setBackTarget(target.toStdString());
+}
 QString PieController::hubDescription() const
 {
+    if (m_engine.hubLeadsBack() && !m_engine.aimedItem()) {
+        // The way back to what the home pie was opened from (plate hub-home).
+        return i18nc("@info the home pie's hub: the way back to what it was opened from", "← %1", backTarget());
+    }
     if (m_engine.hubAimed()) {
         return {};
     }
-    // The hub of a pie of flip slices counts what is on (artbook p. 42). The
-    // wording "N on" is kept and translated (decided 2026-12-01).
+    if (isPull(m_engine.aimedItem()) && m_engine.held()) {
+        return i18nc("@info the hub during a pull past the rim (a destructive action)", "Release early to cancel");
+    }
+    // A pie of switches at rest: the count is the hub's name ("3 on"), and
+    // the line below says how to flip one, in the words of the input in use
+    // (plate ctl-toggles; the maintainer, 2026-12-04).
     if (!m_engine.aimedItem() && m_engine.hasFlipSlices() && !m_engine.controlActive()) {
-        const int on = int(m_engine.checkedCount());
-        return i18ncp("@info the hub's line in a pie of switches: how many of them are on", "%1 on", "%1 on", on);
+        if (m_input == QLatin1String("touch") || m_input == QLatin1String("pen")) {
+            return i18nc("@info the hub of a pie of switches, on a touch screen or with a pen", "Tap to flip");
+        }
+        if (m_input == QLatin1String("keyboard")) {
+            return i18nc("@info the hub of a pie of switches, with the keyboard", "Press Enter to flip");
+        }
+        if (m_input == QLatin1String("controller")) {
+            return i18nc("@info the hub of a pie of switches, with a game controller", "Press A to flip");
+        }
+        return i18nc("@info the hub of a pie of switches, with a mouse or touchpad", "Click to flip");
     }
     return q(m_engine.hubDescription());
 }
 QString PieController::hubAccessibleDescription() const
 {
+    if (m_engine.hubLeadsBack() && !m_engine.aimedItem()) {
+        return i18nc("@info spoken: the home pie's hub leads back to what it was opened from", "Back to %1", backTarget());
+    }
     if (m_engine.hubAimed()) {
         return {};
     }
-    if (!m_engine.aimedItem() && m_engine.hasFlipSlices() && !m_engine.controlActive()) {
-        return hubDescription(); // "N on" reads as drawn
+    if ((isPull(m_engine.aimedItem()) && m_engine.held()) || (!m_engine.aimedItem() && m_engine.hasFlipSlices() && !m_engine.controlActive())) {
+        return hubDescription(); // as drawn
     }
     return q(m_engine.hubSpokenDescription());
 }
 QString PieController::hubIcon() const
 {
     if (m_engine.hubAimed()) {
-        return QStringLiteral("go-home");
+        return m_engine.hubLeadsBack() ? QStringLiteral("go-previous") : QStringLiteral("go-home");
     }
     const MenuItem *item = m_engine.aimedItem();
     return item ? q(item->icon) : QString();
