@@ -225,12 +225,16 @@ private Q_SLOTS:
         QCOMPARE(hitTest(g, pointAt(g.center, 160, 70)).slice, 3u);
     }
 
+    // Rule 2.23, counted as the node-chain plate (p. 19) draws it: the first
+    // pie and three levels of submenus are pies (Home, Apps, Files,
+    // Documents); below the third submenu level, a list.
     void moreThanEightOrDeeperThanThreeIsAList()
     {
+        QCOMPARE(m.maxPieDepth, 4u);
         QCOMPARE(int(layoutLevel(9, {}, {500, 500}, screen, 1.0, 0, 0, m).form), int(PieForm::List));
-        QCOMPARE(int(layoutLevel(4, {}, {500, 500}, screen, 1.0, 3, 0, m).form), int(PieForm::List));
-        QCOMPARE(int(layoutLevel(4, {}, {500, 500}, screen, 1.0, 2, 0, m).form), int(PieForm::Full));
-        const PieGeometry list = layoutLevel(5, {}, {500, 500}, screen, 1.0, 3, 0, m);
+        QCOMPARE(int(layoutLevel(4, {}, {500, 500}, screen, 1.0, 4, 0, m).form), int(PieForm::List));
+        QCOMPARE(int(layoutLevel(4, {}, {500, 500}, screen, 1.0, 3, 0, m).form), int(PieForm::Full));
+        const PieGeometry list = layoutLevel(5, {}, {500, 500}, screen, 1.0, 4, 0, m);
         QCOMPARE(hitTest(list, {510, 500 + m.listRowHeight * 2.5}).slice, 2u);
         QCOMPARE(int(hitTest(list, {490, 510}).kind), int(Hit::Kind::None));
     }
