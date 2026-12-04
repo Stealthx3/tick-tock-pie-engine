@@ -690,6 +690,42 @@ private Q_SLOTS:
         QVERIFY(!all(slice1, QStringLiteral("badge")).first()->isVisible());
     }
 
+    // The Table's walk: a mixed pie (some switches) counts nothing; the flip
+    // hint shows while a switch is aimed. Only a pie of switches says "N on".
+    void mixedPieCountsNothing()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                function summon(json) { return controller.summonJson(json, 640, 400, PieController.NodeChain, false, false) }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "w", "label": "Clock", "description": "Widget", "items": [
+            {"id": "configure", "label": "Configure…", "action": {"type": "t"}},
+            {"id": "lock", "label": "Lock in place", "control": {"type": "flip"}},
+            {"id": "overlay", "label": "Overlay only", "control": {"type": "flip"}, "description": "On the overlay"}]}})"))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Clock")); // no "0 on"
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("Widget"));
+        QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1)); // Configure…
+        QCOMPARE(pie->property("hubDescription").toString(), QString());
+        QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1)); // Lock in place: a switch
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Lock in place"));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("Click to flip"));
+        QCOMPARE(pie->property("hubAccessibleDescription").toString(), QStringLiteral("Click to flip"));
+        pie->setProperty("input", QStringLiteral("keyboard"));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("Press Enter to flip"));
+        QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1)); // a switch with its own line keeps it
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("On the overlay"));
+    }
+
     // The geometry and look split (docs/looks.md): PieView draws with the look
     // it is given, hands it the controller and the speed, and falls back to
     // PlaceholderLook; the look only reads, and the pointer is readable.

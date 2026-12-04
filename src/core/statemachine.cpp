@@ -833,6 +833,17 @@ std::size_t PieStateMachine::checkedCount() const
     }));
 }
 
+bool PieStateMachine::onlyFlipSlices() const
+{
+    if (!hasFlipSlices()) {
+        return false;
+    }
+    const auto &items = m_levels.back().item->items;
+    return std::all_of(items.begin(), items.end(), [](const MenuItem &c) {
+        return c.isFlip() || c.gap;
+    });
+}
+
 bool PieStateMachine::hasFlipSlices() const
 {
     if (m_levels.empty()) {
