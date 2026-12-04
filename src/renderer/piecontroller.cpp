@@ -595,6 +595,22 @@ bool PieController::setEnabled(const QStringList &path, bool enabled)
     return m_engine.setEnabled(p, enabled);
 }
 
+namespace
+{
+// Where the hub's text goes: the hub's centre, but in an edge or corner fan
+// half the hub's radius from the apex along the fan's centre line, so it
+// sits in the half of the hub that is on screen and clear of what covers
+// the fan's base, such as The Timepiece (plates ct-status, ct-trayapps).
+// PLACEHOLDER distance.
+Point hubText(const PieGeometry &g)
+{
+    if (g.form != PieForm::EdgeFan && g.form != PieForm::CornerFan) {
+        return g.center;
+    }
+    return pointAt(g.center, g.spanStart + g.span / 2, g.hubRadius * 0.5);
+}
+} // namespace
+
 QVariantList PieController::levels() const
 {
     QVariantList out;
@@ -671,6 +687,8 @@ QVariantList PieController::levels() const
                            {QStringLiteral("spanStart"), g.spanStart},
                            {QStringLiteral("span"), g.span},
                            {QStringLiteral("hubRadius"), g.hubRadius},
+                           {QStringLiteral("hubTextX"), hubText(g).x - m_screen.x()},
+                           {QStringLiteral("hubTextY"), hubText(g).y - m_screen.y()},
                            {QStringLiteral("hubless"), g.hubless},
                            {QStringLiteral("hollow"), g.hollow},
                            {QStringLiteral("homeDotRadius"), g.homeDotRadius},
