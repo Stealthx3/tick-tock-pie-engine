@@ -25,7 +25,7 @@ const QSet<QString> itemKeys = {QStringLiteral("id"),
                                 QStringLiteral("action"),
                                 QStringLiteral("items")};
 // Added in version 2: controls are slices (docs/menu-model.md, "Changes").
-const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked"), QStringLiteral("busy"), QStringLiteral("accessibleDescription"), QStringLiteral("gap")};
+const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked"), QStringLiteral("busy"), QStringLiteral("accessibleDescription"), QStringLiteral("gap"), QStringLiteral("badge")};
 
 std::string str(const QString &s)
 {
@@ -95,6 +95,14 @@ bool readItem(const QJsonObject &o, const std::string &path, int version, MenuIt
                 ok = false;
             } else {
                 item.accessibleDescription = str(v.toString());
+            }
+        }
+        if (const QJsonValue v = o.value(QStringLiteral("badge")); !v.isUndefined()) {
+            if (!v.isString() || v.toString().size() > 4) {
+                r.errors.push_back(path + ": \"badge\" must be a string of at most 4 characters");
+                ok = false;
+            } else {
+                item.badge = str(v.toString());
             }
         }
         if (const QJsonValue v = o.value(QStringLiteral("gap")); !v.isUndefined()) {
@@ -222,6 +230,9 @@ QJsonObject writeItem(const MenuItem &item)
     }
     if (item.busy) {
         o[QStringLiteral("busy")] = true;
+    }
+    if (!item.badge.empty()) {
+        o[QStringLiteral("badge")] = QString::fromStdString(item.badge);
     }
     if (item.accessibleDescription) {
         o[QStringLiteral("accessibleDescription")] = QString::fromStdString(*item.accessibleDescription);

@@ -739,6 +739,53 @@ private Q_SLOTS:
         QVERIFY(!network->isEnabled());
     }
 
+    // A badge (plate nt-history): in the slice map, drawn on the slice, and
+    // said after the slice's description.
+    void badgeOnASlice()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 800; height: 600; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonJson(json, 400, 300, PieController.NodeChain, false, false) }
+                PieController { id: pie; screen: Qt.rect(0, 0, 800, 600); rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "h", "label": "History", "items": [
+            {"id": "m", "label": "Messages", "description": "Sam: Dinner at 7?", "badge": "3", "action": {"type": "t"}}, {"id": "f", "label": "Files", "action": {"type": "t"}}]}})"))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        const QVariantList slices = pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList();
+        QCOMPARE(slices.at(0).toMap().value(QStringLiteral("badge")).toString(), QStringLiteral("3"));
+        QCOMPARE(slices.at(1).toMap().value(QStringLiteral("badge")).toString(), QString());
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        std::function<QList<QQuickItem *>(QQuickItem *, const QString &)> all = [&](QQuickItem *item, const QString &name) {
+            QList<QQuickItem *> found;
+            if (item->objectName() == name) {
+                found << item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                found << all(child, name);
+            }
+            return found;
+        };
+        QTRY_VERIFY(!all(window->contentItem(), QStringLiteral("slice0")).isEmpty());
+        QQuickItem *slice0 = all(window->contentItem(), QStringLiteral("slice0")).first();
+        const auto badges = all(slice0, QStringLiteral("badge"));
+        QCOMPARE(badges.size(), 1);
+        QVERIFY(badges.first()->isVisible());
+        QCOMPARE(QQmlProperty(slice0, QStringLiteral("Accessible.description"), qmlContext(slice0)).read().toString(), QStringLiteral("Sam: Dinner at 7?, 3"));
+        QQuickItem *slice1 = all(window->contentItem(), QStringLiteral("slice1")).first();
+        QVERIFY(!all(slice1, QStringLiteral("badge")).first()->isVisible());
+    }
+
     void pieViewHostsTheLookItIsGiven()
     {
         QQmlComponent component(&m_engine);

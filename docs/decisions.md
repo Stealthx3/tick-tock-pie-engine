@@ -5,6 +5,14 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-04: three answers from the artbook walk
+
+The engine's artbook walk (`docs/artbook-walk.md`) raised three questions; the maintainer answered:
+
+- **Child rings are a short arc outside the chosen slice,** as plates p. 20 and desktop-1 draw them, not full concentric rings. This supersedes the artbook text's "the same slices in the same directions" for child rings. *Built as:* `shapeAsArc()` (`geometry.h`), form `Arc`: a child ring keeps its radius band, and its slices take `Metrics::childArcSliceAngle` each (PLACEHOLDER 24°, measured on the plates), centred on the slice it came from, inside a fan's span. Directions outside the arc aim its nearer end (rule 1.12). A ring with as many slices as a whole circle holds stays whole.
+- **The way back from the home pie:** the home pie opened from a context pie's hub shows "← <target>" in its hub and returns to that context pie. It's in release 1. *Built as:* pending; the interface is agreed with home-search and context pies.
+- **The hub's second line** stays empty when the aimed slice has no description (today's behaviour).
+
 ## 2026-12-01, night: the pie navigation rule
 
 **Decision:** in the maintainer's words, "There should be two primary control paths for navigating pies: summon -> move to slice -> activate input (left click on a mouse, or the input equivalent) or (summon -> hold activate -> move to slice -> release). With the exception of the destructive slices, a movement on its own should NEVER activate a slice, no matter where the mouse is on the screen." It overrides anything conflicting: rule 1.9's crossing (a stroke opening a submenu past the rim), the motion studies' "chain" commit, decision 9 (hover opens submenus), and the one-straight-stroke default of decision 3.
