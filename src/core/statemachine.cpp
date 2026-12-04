@@ -81,6 +81,7 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
     m_open = true;
     m_aimed.reset();
     m_backAimed = false;
+    m_hubAimed = false;
     // Opening a control resets every held press (rule 2.7).
     m_pressed = buttonHeld && !root.inPlace;
     m_summonPress = m_pressed;
@@ -287,6 +288,14 @@ void PieStateMachine::pointerMoved(Point p)
         aimBack();
     } else {
         aim(t.kind == Target::Kind::Slice ? std::optional(t.index) : std::nullopt);
+    }
+    // A hub that leads home reads "Home" while the pointer is over it.
+    const PieGeometry &g = m_levels.back().geometry;
+    const bool leadsHome = !m_isHome || m_levels.size() > 1;
+    const bool hubAimed = t.kind == Target::Kind::Hub && leadsHome && (!g.hollow || distance(g.center, p) <= g.homeDotRadius);
+    if (hubAimed != m_hubAimed) {
+        m_hubAimed = hubAimed;
+        notify();
     }
 
     // Movement only aims (the maintainer's pie navigation rule, 2026-12-01):
@@ -587,6 +596,7 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
     m_levels.back().geometry = layoutFor(m_levels.size() - 1, next.openedAt);
     m_aimed.reset();
     m_backAimed = false;
+    m_hubAimed = false;
     // The stroke continues from the new hub: releasing there keeps it open.
     m_pressTarget = {Target::Kind::Hub, 0};
     m_summonPress = true;
@@ -605,6 +615,7 @@ void PieStateMachine::openInPlace(std::size_t slice)
     m_levels.back().geometry = layoutFor(m_levels.size() - 1, next.openedAt);
     m_aimed.reset();
     m_backAimed = false;
+    m_hubAimed = false;
     // Opening a control resets every held button, stroke or press (rule 2.7).
     m_pressed = false;
     m_summonPress = false;
@@ -829,6 +840,7 @@ void PieStateMachine::truncateTo(std::size_t level)
     m_levels.resize(level + 1);
     m_aimed.reset();
     m_backAimed = false;
+    m_hubAimed = false;
     // Back from a control restores the pie it replaced, aimed at the control's
     // slice (rule 2.7); from a submenu, aimed at where you came from.
     if (m_levels.back().item->items[reopened].enabled && choosable(m_levels.back().item->items[reopened])) {
@@ -845,6 +857,7 @@ void PieStateMachine::close(CloseReason reason)
     m_pressed = false;
     m_aimed.reset();
     m_backAimed = false;
+    m_hubAimed = false;
     if (m_cb.closed) {
         m_cb.closed(reason);
     }

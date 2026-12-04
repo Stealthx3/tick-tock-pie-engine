@@ -58,6 +58,14 @@ private Q_SLOTS:
         QVERIFY(ok.toBool());
         QVERIFY(pie->property("open").toBool());
         QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Windows"));
+        // Over the hub (artbook plate hub-home): it reads "Home", with no line
+        // of metadata, and says so to screen readers.
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 642), Q_ARG(qreal, 398));
+        QVERIFY(pie->property("hubAimed").toBool());
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Home"));
+        QCOMPARE(pie->property("hubIcon").toString(), QStringLiteral("go-home"));
+        QCOMPARE(pie->property("hubDescription").toString(), QString());
+        QCOMPARE(pie->property("hubAccessibleDescription").toString(), QString());
         QCOMPARE(pie->property("levels").toList().size(), 1);
 
         // Aim at slice 1 (Photos), 3 slices: 120 degrees, so to the lower right.

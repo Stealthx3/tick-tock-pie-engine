@@ -39,6 +39,7 @@ Everything on `PieController` that is a property or a notification. It may not c
 | `metrics` | The engine's sizes at zoom 1 (`radius`, `hubRadius`, `ringWidth`, ...). Constant; the laid-out `levels` already carry the sizes with zoom applied. |
 | `open`, `home`, `mode`, `zoom` | State of the pie. `zoom` starts at the pie's remembered zoom (`RememberedZoom`, docs/zoom.md), an accessibility setting, and may change while the pie is open when the user changes it elsewhere. A look scales with it and never overrides it. |
 | `hubLabel`, `hubDescription`, `hubAccessibleDescription` (what to announce), `hubIcon`, `aimedIndex` | What the hub reads (rule 1.3). |
+| `hubAimed` | The pointer is over a hub that leads home (artbook plate hub-home): `hubLabel` reads "Home" (translated), `hubIcon` is `go-home` and `hubDescription` is empty meanwhile. Light the hub as the plate does. Never on the home pie's top level; in a hollow ring only on the home dot. |
 | `pointer` | Where the pointer was last seen, in the levels' coordinates, for an aim hand that follows it. |
 | `changed()` | Anything above changed: aim, levels, zoom, mode. |
 | `restored()` | A control or reel in the pie's place closed back to the pie (Back, rule 2.7). Re-bloom the newest level: tick-tock-controls folds its own view at the same time. `PlaceholderLook` regrows it after 200 ms over 280 ms (looks spec, `effects.submenuBloom`, `parentRegrowDelayMs` and `parentRegrowMs`). |
