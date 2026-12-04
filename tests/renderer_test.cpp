@@ -67,6 +67,9 @@ private Q_SLOTS:
         QCOMPARE(pie->property("hubDescription").toString(), QString());
         QCOMPARE(pie->property("hubAccessibleDescription").toString(), QString());
         QCOMPARE(pie->property("levels").toList().size(), 1);
+        // A whole pie: the hub text at the hub's centre.
+        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("hubTextX")).toReal(), 640.0);
+        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("hubTextY")).toReal(), 400.0);
 
         // Aim at slice 1 (Photos), 3 slices: 120 degrees, so to the lower right.
         QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640 + 300), Q_ARG(qreal, 400 + 170));
@@ -301,6 +304,13 @@ private Q_SLOTS:
         QCOMPARE(level.value(QStringLiteral("x")).toDouble(), 640.0);
         QCOMPARE(level.value(QStringLiteral("y")).toDouble(), 770.0);
         QCOMPARE(level.value(QStringLiteral("form")).toInt(), 1); // EdgeFan
+        // Its hub text sits above the apex, in the hub's visible half (so
+        // The Timepiece at the fan's base doesn't cover it): along the fan's
+        // centre line, half the hub's radius out.
+        const qreal mid = (level.value(QStringLiteral("spanStart")).toReal() + level.value(QStringLiteral("span")).toReal() / 2) * M_PI / 180;
+        const qreal along = level.value(QStringLiteral("hubRadius")).toReal() * 0.5;
+        QCOMPARE(level.value(QStringLiteral("hubTextX")).toReal(), level.value(QStringLiteral("x")).toReal() + along * std::sin(mid));
+        QCOMPARE(level.value(QStringLiteral("hubTextY")).toReal(), level.value(QStringLiteral("y")).toReal() - along * std::cos(mid));
         // The fan's radius is what metrics says, times the zoom: what The
         // Timepiece checks before it summons (fit or flip).
         const QVariantMap metrics = pie->property("metrics").toMap();

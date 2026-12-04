@@ -462,7 +462,9 @@ Item {
             visible: !(hub.lv && hub.lv.hubless)
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
-            anchors.verticalCenterOffset: hub.lv && hub.lv.hollow ? parent.height * 0.3 : 0
+            // A fan's text sits in the visible half of its hub (hubTextX/Y).
+            anchors.horizontalCenterOffset: hub.lv ? (hub.lv.hubTextX ?? hub.lv.x) - hub.lv.x : 0
+            anchors.verticalCenterOffset: hub.lv && hub.lv.hollow ? parent.height * 0.3 : (hub.lv ? (hub.lv.hubTextY ?? hub.lv.y) - hub.lv.y : 0)
             width: parent.width * 0.8
             Text {
                 width: parent.width
