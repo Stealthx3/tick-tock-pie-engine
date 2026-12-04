@@ -95,7 +95,7 @@ public:
     Q_ENUM(Mode)
     enum CloseReason { Chosen, Cancelled, Dismissed };
     Q_ENUM(CloseReason)
-    enum Form { Full, EdgeFan, CornerFan, List, Reel, Control };
+    enum Form { Full, EdgeFan, CornerFan, List, Reel, Control, Arc };
     Q_ENUM(Form)
 
     explicit PieController(QObject *parent = nullptr);
