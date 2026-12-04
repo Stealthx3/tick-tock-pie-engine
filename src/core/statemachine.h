@@ -215,7 +215,9 @@ public:
     /// The pointer is over a hub that leads home (artbook plate hub-home: the
     /// hub swaps the pie's name for Home while hovered): any pie but the home
     /// pie at its top level, and in a hollow ring only the dot in the middle
-    /// (rule 2.32). Nothing is aimed meanwhile.
+    /// (rule 2.32). Nothing is aimed meanwhile. Only once the pointer has left
+    /// the hub since the level opened, so a pie summoned with the pointer in
+    /// its hub shows its title.
     bool hubAimed() const
     {
         return m_open && m_hubAimed;
@@ -287,6 +289,7 @@ private:
     std::optional<std::size_t> m_aimed;
     bool m_backAimed = false; ///< The newest level's Back slice is aimed (then m_aimed is empty).
     bool m_hubAimed = false; ///< The pointer is over a hub that leads home (hubAimed()).
+    bool m_hubArmed = false; ///< The pointer has left the newest level's hub since it opened.
     std::string m_backTarget; ///< setBackTarget(); cleared on close.
     void aimBack();
 
