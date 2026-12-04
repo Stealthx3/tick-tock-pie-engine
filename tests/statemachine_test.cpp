@@ -729,7 +729,7 @@ private Q_SLOTS:
         const PieGeometry ring = pie.levels().back().geometry;
         QCOMPARE(ring.form, PieForm::Arc);
         QCOMPARE(ring.center.x, base.center.x); // around the same hub
-        QCOMPARE(ring.innerRadius, base.radius); // outside the pie
+        QCOMPARE(ring.innerRadius, base.radius + pie.metrics().childRingGap); // just outside the pie
         const double w = pie.metrics().childArcSliceAngle;
         QCOMPARE(ring.span, 6 * w);
         QVERIFY(std::fabs(std::remainder((ring.spanStart + ring.span / 2) - base.slices[1].center, 360.0)) < 1e-9); // centred on it
@@ -750,7 +750,7 @@ private Q_SLOTS:
         QCOMPARE(pie.levels().size(), 3u);
         const PieGeometry &deeper = pie.levels().back().geometry;
         QCOMPARE(deeper.form, PieForm::Arc);
-        QCOMPARE(deeper.innerRadius, ring.radius);
+        QCOMPARE(deeper.innerRadius, ring.radius + pie.metrics().childRingGap);
         QVERIFY(std::fabs(std::remainder((deeper.spanStart + deeper.span / 2) - ring.slices[2].center, 360.0)) < 1e-9);
 
         // As many slices as a whole ring holds: it stays whole.

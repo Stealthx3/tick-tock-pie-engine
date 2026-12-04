@@ -115,11 +115,14 @@ PieGeometry layoutLevel(std::size_t count,
         g.hollow = surrounds->hollow;
         g.homeDotRadius = surrounds->homeDotRadius;
     }
-    g.innerRadius = ring == 0 ? g.hubRadius : (m.radius + m.ringWidth * double(ring - 1)) * zoom;
-    g.radius = (m.radius + m.ringWidth * double(ring)) * zoom;
+    // Child rings sit just outside the ring inside them, a small gap apart
+    // (as plates p. 20 and desktop-1 draw them).
+    const double outward = ring == 0 ? 0 : m.childRingGap + (m.ringWidth + m.childRingGap) * double(ring - 1);
+    g.innerRadius = ring == 0 ? g.hubRadius : (m.radius + outward) * zoom;
+    g.radius = ring == 0 ? m.radius * zoom : g.innerRadius + m.ringWidth * zoom;
     if (ring > 0 && surrounds && surrounds->hollow) {
         // Child rings around a hollow ring start at its rim, which may be wider.
-        g.innerRadius = surrounds->radius + m.ringWidth * double(ring - 1) * zoom;
+        g.innerRadius = surrounds->radius + outward * zoom;
         g.radius = g.innerRadius + m.ringWidth * zoom;
     }
 

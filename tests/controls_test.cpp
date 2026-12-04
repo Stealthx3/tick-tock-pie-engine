@@ -273,7 +273,7 @@ private Q_SLOTS:
         pie.step(1);
         pie.select();
         QCOMPARE(pie.levels().size(), std::size_t(3));
-        QCOMPARE(pie.levels().back().geometry.innerRadius, pie.metrics().radius); // first ring around it
+        QCOMPARE(pie.levels().back().geometry.innerRadius, pie.metrics().radius + pie.metrics().childRingGap); // first ring around it, just outside
         pie.back();
         pie.back();
         QVERIFY(pie.controlActive()); // back on the reel

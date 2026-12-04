@@ -71,6 +71,10 @@ struct Metrics {
     /// Degrees each slice of a child ring takes in its arc. PLACEHOLDER: about
     /// 24 on plates p. 20 and desktop-1 (four slices in about 95 to 100).
     double childArcSliceAngle = 24;
+    /// Space between a pie (or a child ring) and the child ring outside it, so
+    /// the ring clears the rim a look draws (themes: Ember's tick band reaches
+    /// 1.129 of the radius). PLACEHOLDER: 0.14 of the rim, as on the plates.
+    double childRingGap = 0.14 * 150;
     std::size_t maxSlices = 8; ///< Rule 2.21: more than eight become a reel.
     /// Levels drawn as pies: the first pie and three levels of submenus under
     /// it; below the third submenu level the rest opens as a list (rule 2.23).
