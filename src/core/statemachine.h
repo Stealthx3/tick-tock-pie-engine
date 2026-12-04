@@ -60,6 +60,11 @@ struct Callbacks {
     /// host should open the home pie in the same spot (rules 1.4, 1.5),
     /// calling summon() with rootCenter().
     std::function<void()> homeRequested;
+    /// A deliberate click on the hub of a home pie opened from a context
+    /// pie's hub, at its top level (setBackTarget()): the host should reopen
+    /// that context pie in the same spot (the maintainer, 2026-12-04; artbook
+    /// plate hub-home). Nothing is chosen and the pie stays open.
+    std::function<void()> backRequested;
     /// A flip slice was flipped (rules 2.12, 2.26); `checked` is its new state.
     /// The pie stays open unless a stroke ended on the slice.
     std::function<void(const std::vector<std::string> &path, const MenuItem &item, bool checked)> toggled;
@@ -211,6 +216,20 @@ public:
     {
         return m_open && m_hubAimed;
     }
+    /// The name of what the home pie was opened from ("trip-photos.zip"):
+    /// at the home pie's top level its hub then leads back there
+    /// (backRequested) instead of doing nothing. Cleared when the pie closes.
+    void setBackTarget(const std::string &target);
+    const std::string &backTarget() const
+    {
+        return m_backTarget;
+    }
+    /// The hub leads back to backTarget(): a home pie at its top level with
+    /// a back target.
+    bool hubLeadsBack() const
+    {
+        return m_open && m_isHome && m_levels.size() == 1 && !m_backTarget.empty();
+    }
     Point rootCenter() const;
     const Metrics &metrics() const
     {
@@ -264,6 +283,7 @@ private:
     std::optional<std::size_t> m_aimed;
     bool m_backAimed = false; ///< The newest level's Back slice is aimed (then m_aimed is empty).
     bool m_hubAimed = false; ///< The pointer is over a hub that leads home (hubAimed()).
+    std::string m_backTarget; ///< setBackTarget(); cleared on close.
     void aimBack();
 
     // The current stroke.

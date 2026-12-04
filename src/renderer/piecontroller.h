@@ -65,6 +65,13 @@ class PieController : public QObject
     /// hub (artbook plate hub-home). Never on the home pie's top level; in a
     /// hollow ring only on the home dot.
     Q_PROPERTY(bool hubAimed READ hubAimed NOTIFY changed)
+    /// What the home pie was opened from, e.g. "trip-photos.zip" (the
+    /// maintainer, 2026-12-04; artbook plate hub-home). The host sets it
+    /// before summoning the home pie from a context pie's hub. While it is set
+    /// and the home pie is at its top level, the hub's line at rest reads
+    /// "← <target>" and a hub click (or goHome) emits backRequested instead
+    /// of doing nothing. Cleared when the pie closes.
+    Q_PROPERTY(QString backTarget READ backTarget WRITE setBackTarget NOTIFY changed)
     /// One map per open level: center, form, radii, spans and its slices.
     Q_PROPERTY(QVariantList levels READ levels NOTIFY changed)
     /// The screen the pie is on, in the coordinates the intents use.
@@ -226,6 +233,8 @@ public:
     int aimedIndex() const;
     bool backAimed() const;
     bool hubAimed() const;
+    QString backTarget() const;
+    void setBackTarget(const QString &target);
     QVariantList levels() const;
     QRectF screen() const;
     qreal pixelsPerMillimetre() const;
@@ -255,6 +264,10 @@ Q_SIGNALS:
     void closed(CloseReason reason);
     /// A deliberate click on the hub of a pie that is not the home pie.
     void homeRequested(qreal x, qreal y);
+    /// The home pie's hub was clicked while it leads back (backTarget): the
+    /// host reopens that context pie at (x, y), the hub. Nothing is chosen;
+    /// the pie stays open until the reopened pie replaces it.
+    void backRequested(qreal x, qreal y);
     /// A control or reel in the pie's place closed back to the pie (Back,
     /// rule 2.7): controlActive went false and the pie is open again, aimed
     /// at the slice. Looks re-bloom the restored level (docs/looks.md);

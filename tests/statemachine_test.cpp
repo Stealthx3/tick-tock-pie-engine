@@ -714,6 +714,48 @@ private Q_SLOTS:
         QVERIFY(hollow.hubAimed());
     }
 
+    // The way back (the maintainer, 2026-12-04; plate hub-home): a home pie
+    // opened from a context pie's hub leads back there from its own hub.
+    void homeHubLeadsBackToItsContextPie()
+    {
+        const Point c{960, 540};
+        int back = 0, home = 0, activated = 0;
+        Callbacks cb;
+        cb.backRequested = [&] { ++back; };
+        cb.homeRequested = [&] { ++home; };
+        cb.activated = [&](const std::vector<std::string> &, const MenuItem &) { ++activated; };
+        PieStateMachine pie({}, cb);
+        pie.setBackTarget("trip-photos.zip");
+        pie.summon(testmenus::deep(4, 2), c, screen, Mode::NodeChain, true, false);
+        QVERIFY(pie.hubLeadsBack());
+        pie.pointerMoved(c);
+        QVERIFY(pie.hubAimed()); // lit: it leads somewhere now
+        pie.pointerPressed(c);
+        pie.pointerReleased(c);
+        QCOMPARE(back, 1);
+        QCOMPARE(home, 0);
+        QCOMPARE(activated, 0);
+        QVERIFY(pie.isOpen()); // the host replaces it
+        pie.home(); // the keyboard's way (goHome)
+        QCOMPARE(back, 2);
+        // In a submenu the hub leads to the home pie's top, as before.
+        pie.step(1);
+        pie.select();
+        QVERIFY(!pie.hubLeadsBack());
+        pie.home();
+        QCOMPARE(pie.levels().size(), 1u);
+        QCOMPARE(back, 2);
+        // Closing clears it: the next summon starts without it.
+        pie.dismiss();
+        QVERIFY(pie.backTarget().empty());
+        pie.summon(testmenus::deep(4, 2), c, screen, Mode::NodeChain, true, false);
+        QVERIFY(!pie.hubLeadsBack());
+        pie.pointerMoved(c);
+        QVERIFY(!pie.hubAimed()); // the home pie's own hub again
+        pie.home();
+        QCOMPARE(back, 2);
+    }
+
     void parentNodeClickReturnsToThatLevel()
     {
         PieStateMachine pie;

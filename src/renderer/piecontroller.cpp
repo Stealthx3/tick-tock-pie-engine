@@ -87,6 +87,10 @@ PieController::PieController(QObject *parent)
         const Point c = m_engine.rootCenter();
         Q_EMIT homeRequested(c.x, c.y);
     };
+    cb.backRequested = [this] {
+        const Point c = m_engine.rootCenter();
+        Q_EMIT backRequested(c.x, c.y);
+    };
     m_engine.setCallbacks(std::move(cb));
 }
 
@@ -333,7 +337,7 @@ QVariantMap PieController::metrics() const
 }
 QString PieController::hubLabel() const
 {
-    if (m_engine.hubAimed()) {
+    if (m_engine.hubAimed() && !m_engine.hubLeadsBack()) {
         return i18nc("@label the hub while the pointer is over it: selecting it opens the home pie", "Home");
     }
     return q(m_engine.hubLabel());
@@ -342,8 +346,20 @@ bool PieController::hubAimed() const
 {
     return m_engine.hubAimed();
 }
+QString PieController::backTarget() const
+{
+    return q(m_engine.backTarget());
+}
+void PieController::setBackTarget(const QString &target)
+{
+    m_engine.setBackTarget(target.toStdString());
+}
 QString PieController::hubDescription() const
 {
+    if (m_engine.hubLeadsBack() && !m_engine.aimedItem()) {
+        // The way back to what the home pie was opened from (plate hub-home).
+        return i18nc("@info the home pie's hub: the way back to what it was opened from", "← %1", backTarget());
+    }
     if (m_engine.hubAimed()) {
         return {};
     }
@@ -357,6 +373,9 @@ QString PieController::hubDescription() const
 }
 QString PieController::hubAccessibleDescription() const
 {
+    if (m_engine.hubLeadsBack() && !m_engine.aimedItem()) {
+        return i18nc("@info spoken: the home pie's hub leads back to what it was opened from", "Back to %1", backTarget());
+    }
     if (m_engine.hubAimed()) {
         return {};
     }
@@ -368,7 +387,7 @@ QString PieController::hubAccessibleDescription() const
 QString PieController::hubIcon() const
 {
     if (m_engine.hubAimed()) {
-        return QStringLiteral("go-home");
+        return m_engine.hubLeadsBack() ? QStringLiteral("go-previous") : QStringLiteral("go-home");
     }
     const MenuItem *item = m_engine.aimedItem();
     return item ? q(item->icon) : QString();

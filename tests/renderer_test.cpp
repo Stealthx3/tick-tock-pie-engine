@@ -550,6 +550,41 @@ private Q_SLOTS:
         QVERIFY(named(window->contentItem(), QStringLiteral("slice0"))->isVisible());
     }
 
+    // The way back from the home pie (decided 2026-12-04, plate hub-home).
+    void homePieLeadsBack()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                function summon(json) { controller.backTarget = "trip-photos.zip"; return controller.summonJson(json, 640, 400, PieController.NodeChain, true, false) }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QFile f(QStringLiteral(EXAMPLE_MENU));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(f.readAll()))));
+        QVERIFY(ok.toBool());
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("← trip-photos.zip"));
+        QCOMPARE(pie->property("hubAccessibleDescription").toString(), QStringLiteral("Back to trip-photos.zip"));
+        QSignalSpy back(pie, SIGNAL(backRequested(qreal, qreal)));
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640), Q_ARG(qreal, 400));
+        QVERIFY(pie->property("hubAimed").toBool());
+        QCOMPARE(pie->property("hubIcon").toString(), QStringLiteral("go-previous"));
+        QMetaObject::invokeMethod(pie, "pointerPressed", Q_ARG(qreal, 640), Q_ARG(qreal, 400));
+        QMetaObject::invokeMethod(pie, "pointerReleased", Q_ARG(qreal, 640), Q_ARG(qreal, 400));
+        QCOMPARE(back.size(), 1);
+        QCOMPARE(back.at(0).at(0).toReal(), 640.0);
+        QVERIFY(pie->property("open").toBool());
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QCOMPARE(pie->property("backTarget").toString(), QString()); // cleared on close
+    }
+
     // The geometry and look split (docs/looks.md): PieView draws with the look
     // it is given, hands it the controller and the speed, and falls back to
     // PlaceholderLook; the look only reads, and the pointer is readable.
