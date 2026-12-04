@@ -39,13 +39,62 @@ Item {
     }
     /// The look to draw with: a Component whose root item declares
     /// `required property PieController controller` and, optionally,
-    /// `property real motionScale` and `property QtObject speed`. Null means
+    /// `property real motionScale`, `property QtObject speed`, and for its
+    /// close motion `property int closeMs` (the longest it takes) and/or
+    /// `signal closeDone()` (emitted when it has played). Null means
     /// PlaceholderLook.
     property Component look: null
     /// The look item drawn now (for tests and hosts that inspect it).
     readonly property Item lookItem: _item
 
     property Item _item: null
+
+    /// True from the controller's closed() until the look's close motion has
+    /// played (Ember's close and selection flash, motion studies). Hosts keep
+    /// the pie's surface up meanwhile and hide it on closeFinished. The
+    /// session's one-pie rule is unaffected: the pie is already closed.
+    readonly property bool closing: _closing
+    /// The pie has closed and the look is done with it: hide or destroy the
+    /// surface now. `reason` is the controller's CloseReason. Not emitted when
+    /// the pie is summoned again before the motion ends.
+    signal closeFinished(int reason)
+    /// The longest a look may hold a closing pie on screen.
+    readonly property int maxCloseMs: 2000
+
+    property bool _closing: false
+    property int _closeReason: 0
+    function _finishClose() {
+        if (!_closing)
+            return;
+        _closing = false;
+        closeTimer.stop();
+        closeFinished(_closeReason);
+    }
+    Timer {
+        id: closeTimer
+        onTriggered: view._finishClose()
+    }
+    Connections {
+        target: view.controller
+        function onClosed(reason) {
+            view._closeReason = reason;
+            view._closing = true;
+            // The look says how long it may take (closeMs) and/or when it is
+            // done (closeDone()); a look with neither closes at once.
+            const look = view._item;
+            const declared = look && ("closeMs" in look) ? Math.max(0, look.closeMs) : -1;
+            const signals = look && typeof look.closeDone === "function";
+            closeTimer.interval = Math.min(view.maxCloseMs, declared >= 0 ? declared : (signals ? view.maxCloseMs : 0));
+            closeTimer.restart();
+        }
+        function onChanged() {
+            // Summoned again before the motion ended: the surface stays.
+            if (view._closing && view.controller.open) {
+                view._closing = false;
+                closeTimer.stop();
+            }
+        }
+    }
 
     function _reload() {
         if (_item)
@@ -69,6 +118,8 @@ Item {
             item.motionScale = Qt.binding(() => view.effectiveMotionScale);
         if ("speed" in item)
             item.speed = view.speed;
+        if (typeof item.closeDone === "function")
+            item.closeDone.connect(view._finishClose);
         _item = item;
     }
 

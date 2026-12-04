@@ -844,6 +844,94 @@ private Q_SLOTS:
         QVERIFY(!network->isEnabled());
     }
 
+    // Hosts wait for the look's close motion (the context-pies walk: Ember's
+    // close and selection flash were never seen): PieView.closing from
+    // closed() until the look is done, then closeFinished(reason).
+    void pieViewWaitsForTheCloseMotion()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Item {
+                width: 800; height: 600
+                property alias controller: pie
+                property alias view: pieView
+                property int finished: 0
+                property int lastReason: -1
+                property var lookKind: "placeholder"
+                function summon() {
+                    return pie.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 1,
+                        menu: { id: "r", label: "R", items: [{ id: "a", label: "A", action: { type: "t" } }] } }), 400, 300, PieController.NodeChain, false, false)
+                }
+                PieController { id: pie; screen: Qt.rect(0, 0, 800, 600); rememberZoom: false }
+                PieView {
+                    id: pieView; anchors.fill: parent; controller: pie
+                    onCloseFinished: (reason) => { parent.finished++; parent.lastReason = reason }
+                }
+                // A look that says when its motion is done (and how long it may take).
+                property Component signalling: Component {
+                    Item {
+                        required property PieController controller
+                        property int closeMs: 1500
+                        signal closeDone()
+                        Connections { target: controller; function onClosed(r) { done.start() } }
+                        Timer { id: done; interval: 150; onTriggered: closeDone() }
+                    }
+                }
+                // A look that only says how long its motion takes.
+                property Component timed: Component {
+                    Item { required property PieController controller; property int closeMs: 300 }
+                }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QObject *view = root->property("view").value<QObject *>();
+        const auto summon = [&] {
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok));
+            QVERIFY(ok.toBool());
+        };
+
+        // PlaceholderLook has no close motion: finished at once, on the next turn.
+        summon();
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QVERIFY(view->property("closing").toBool());
+        QVERIFY(!pie->property("open").toBool()); // the pie itself is closed already
+        QTRY_COMPARE(root->property("finished").toInt(), 1);
+        QCOMPARE(root->property("lastReason").toInt(), 2); // Dismissed
+        QVERIFY(!view->property("closing").toBool());
+
+        // A look that signals: waited for, not its whole closeMs.
+        view->setProperty("look", root->property("signalling"));
+        summon();
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QTest::qWait(60);
+        QCOMPARE(root->property("finished").toInt(), 1);
+        QVERIFY(view->property("closing").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(root->property("finished").toInt(), 2, 1000);
+
+        // A look that only declares closeMs: waited for that long.
+        view->setProperty("look", root->property("timed"));
+        summon();
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QTest::qWait(120);
+        QCOMPARE(root->property("finished").toInt(), 2);
+        QTRY_COMPARE_WITH_TIMEOUT(root->property("finished").toInt(), 3, 1500);
+
+        // Summoned again during the motion: no closeFinished, the surface stays.
+        summon();
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QTest::qWait(50);
+        summon();
+        QVERIFY(!view->property("closing").toBool());
+        QTest::qWait(500);
+        QCOMPARE(root->property("finished").toInt(), 3);
+        QVERIFY(pie->property("open").toBool());
+    }
+
     void pieViewHostsTheLookItIsGiven()
     {
         QQmlComponent component(&m_engine);
