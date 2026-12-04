@@ -87,6 +87,10 @@ struct MenuItem {
     /// skip it. No id or label needed; no action, items, control or shortcut.
     /// For layouts edited in System Settings (tick-tock-themes' pie layouts).
     bool gap = false;
+    /// Format version 2: a short mark on the slice, such as how many unread
+    /// notifications an app has (plate nt-history: "5"). Looks draw it as a
+    /// small badge on the slice's rim; empty: none. At most 4 characters.
+    std::string badge;
     std::vector<MenuItem> items;
 
     bool isSubmenu() const

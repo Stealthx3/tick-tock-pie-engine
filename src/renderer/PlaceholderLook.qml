@@ -162,7 +162,7 @@ Item {
             // opened it; parent nodes in a chain are left out.
             Accessible.role: Accessible.PopupMenu
             Accessible.name: modelData.label ?? ""
-            Accessible.description: modelData.accessibleDescription ?? modelData.description ?? ""
+            Accessible.description: [modelData.accessibleDescription ?? modelData.description ?? "", modelData.badge ?? ""].filter(t => t !== "").join(", ")
             Accessible.ignored: drawnElsewhere || asNode
 
             // Bloom out of the hub.
@@ -230,7 +230,7 @@ Item {
                     // Screen readers (docs/accessibility.md).
                     Accessible.role: modelData.back ? Accessible.Button : Accessible.MenuItem
                     Accessible.name: modelData.back ? qsTr("Back to %1").arg(modelData.label) : modelData.label
-                    Accessible.description: modelData.accessibleDescription ?? modelData.description ?? ""
+                    Accessible.description: [modelData.accessibleDescription ?? modelData.description ?? "", modelData.badge ?? ""].filter(t => t !== "").join(", ")
                     Accessible.checkable: modelData.flip === true
                     Accessible.checked: modelData.flip === true && modelData.checked === true
                     Accessible.selected: modelData.aimed === true
@@ -347,6 +347,25 @@ Item {
                         color: (slice.modelData.flip ? slice.shownChecked : slice.modelData.aimed) ? palette.highlightedText : palette.buttonText
                         font.pixelSize: Math.max(10, 13 * view.controller.zoom)
                     }
+                    // A badge on the slice's rim (plate nt-history): a small count.
+                    Rectangle {
+                        objectName: "badge"
+                        visible: (slice.modelData.badge ?? "") !== ""
+                        readonly property real r: slice.lv.radius - height * 0.7
+                        height: Math.max(14, 18 * view.controller.zoom)
+                        width: Math.max(height, badgeText.implicitWidth + 8)
+                        radius: height / 2
+                        color: palette.highlight
+                        x: slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2
+                        y: slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2
+                        Text {
+                            id: badgeText
+                            anchors.centerIn: parent
+                            text: slice.modelData.badge ?? ""
+                            color: palette.highlightedText
+                            font.pixelSize: parent.height * 0.65
+                        }
+                    }
                     // Still loading: a spinner where the icon would be, above the label.
                     Spinner {
                         objectName: "spinner"
@@ -377,7 +396,7 @@ Item {
                         // Screen readers: list rows follow the slice convention.
                         Accessible.role: Accessible.MenuItem
                         Accessible.name: modelData.label
-                        Accessible.description: modelData.accessibleDescription ?? modelData.description ?? ""
+                        Accessible.description: [modelData.accessibleDescription ?? modelData.description ?? "", modelData.badge ?? ""].filter(t => t !== "").join(", ")
                         Accessible.checkable: modelData.flip === true
                         Accessible.checked: modelData.flip === true && modelData.checked === true
                         Accessible.selected: modelData.aimed === true

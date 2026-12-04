@@ -555,6 +555,33 @@ private Q_SLOTS:
         QCOMPARE(pie.aimed().value_or(99), 0u); // the trailing gap too
     }
 
+    // A badge (format version 2): a short mark on the slice, such as an app's
+    // unread count on the history pie (plate nt-history).
+    void badges()
+    {
+        const MenuReadResult r = readMenu(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"h","label":"History","items":[
+            {"id":"messages","label":"Messages","badge":"3","action":{"type":"t"}},
+            {"id":"mail","label":"Mail","badge":"99+","action":{"type":"t"}},
+            {"id":"files","label":"Files","action":{"type":"t"}}]}})");
+        QVERIFY2(r.menu.has_value(), r.errors.empty() ? "" : r.errors.front().c_str());
+        QVERIFY(r.warnings.empty());
+        QCOMPARE(r.menu->root.items[0].badge, std::string("3"));
+        QCOMPARE(r.menu->root.items[1].badge, std::string("99+"));
+        QVERIFY(r.menu->root.items[2].badge.empty());
+        const MenuReadResult again = readMenu(writeMenu(*r.menu));
+        QVERIFY(again.menu.has_value());
+        QCOMPARE(*again.menu, *r.menu);
+        for (const char *bad : {R"({"id":"a","label":"A","badge":"12345","action":{"type":"t"}})", R"({"id":"a","label":"A","badge":3,"action":{"type":"t"}})",
+                                R"({"gap":true,"badge":"1"})"}) {
+            const std::string doc = std::string(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"r","label":"R","items":[)") + bad + "]}}";
+            QVERIFY2(!readMenu(doc).menu, bad);
+        }
+        const MenuReadResult v1 = readMenu(R"({"format":"org.ticktock.menu","version":1,"menu":{"id":"r","label":"R","items":[{"id":"a","label":"A","badge":"1","action":{"type":"t"}}]}})");
+        QVERIFY(v1.menu.has_value());
+        QVERIFY(v1.menu->root.items[0].badge.empty());
+        QCOMPARE(v1.warnings.size(), std::size_t(1));
+    }
+
     void heldFollowsThePress()
     {
         PieStateMachine pie;
