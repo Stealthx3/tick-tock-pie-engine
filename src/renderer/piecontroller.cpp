@@ -335,8 +335,27 @@ QVariantMap PieController::metrics() const
             {QStringLiteral("minZoom"), m.minZoom},
             {QStringLiteral("maxZoom"), m.maxZoom}};
 }
+namespace
+{
+bool isPull(const MenuItem *item)
+{
+    return item && item->control.type == ControlType::Pull;
+}
+} // namespace
+
 QString PieController::hubLabel() const
 {
+    // A pull past the rim under way (plate ctl-pull): the hub names what it
+    // acts on, the pie's own name, with "release early to cancel" below.
+    if (isPull(m_engine.aimedItem()) && m_engine.held() && !m_engine.levels().empty()) {
+        return q(m_engine.levels().back().item->label);
+    }
+    // A pie of switches at rest (plate ctl-toggles): the hub counts what is
+    // on, "3 on" (artbook p. 42; wording decided 2026-12-01).
+    if (!m_engine.aimedItem() && !m_engine.hubAimed() && m_engine.hasFlipSlices() && !m_engine.controlActive()) {
+        const int on = int(m_engine.checkedCount());
+        return i18ncp("@label the hub of a pie of switches: how many of them are on", "%1 on", "%1 on", on);
+    }
     if (m_engine.hubAimed() && !m_engine.hubLeadsBack()) {
         return i18nc("@label the hub while the pointer is over it: selecting it opens the home pie", "Home");
     }
@@ -363,11 +382,14 @@ QString PieController::hubDescription() const
     if (m_engine.hubAimed()) {
         return {};
     }
-    // The hub of a pie of flip slices counts what is on (artbook p. 42). The
-    // wording "N on" is kept and translated (decided 2026-12-01).
+    if (isPull(m_engine.aimedItem()) && m_engine.held()) {
+        return i18nc("@info the hub during a pull past the rim (a destructive action)", "Release early to cancel");
+    }
+    // A pie of switches at rest: the count is the hub's name ("3 on"); the
+    // line below waits for its wording (PLACEHOLDER: the plate's "tap to
+    // flip" is the phone's).
     if (!m_engine.aimedItem() && m_engine.hasFlipSlices() && !m_engine.controlActive()) {
-        const int on = int(m_engine.checkedCount());
-        return i18ncp("@info the hub's line in a pie of switches: how many of them are on", "%1 on", "%1 on", on);
+        return {};
     }
     return q(m_engine.hubDescription());
 }
@@ -379,8 +401,8 @@ QString PieController::hubAccessibleDescription() const
     if (m_engine.hubAimed()) {
         return {};
     }
-    if (!m_engine.aimedItem() && m_engine.hasFlipSlices() && !m_engine.controlActive()) {
-        return hubDescription(); // "N on" reads as drawn
+    if ((isPull(m_engine.aimedItem()) && m_engine.held()) || (!m_engine.aimedItem() && m_engine.hasFlipSlices() && !m_engine.controlActive())) {
+        return hubDescription(); // as drawn
     }
     return q(m_engine.hubSpokenDescription());
 }

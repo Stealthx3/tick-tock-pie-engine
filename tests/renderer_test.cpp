@@ -414,11 +414,12 @@ private Q_SLOTS:
         QVariant ok;
         QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json)));
         QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
-        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("2 on"));
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("2 on")); // plate ctl-toggles: the count is the hub's name
+        QCOMPARE(pie->property("hubDescription").toString(), QString());
         bool set = false;
         QMetaObject::invokeMethod(pie, "setChecked", Q_RETURN_ARG(bool, set), Q_ARG(QStringList, QStringList{QStringLiteral("bt")}), Q_ARG(bool, false));
         QVERIFY(set);
-        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("1 on"));
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("1 on"));
     }
 
     // Decision 46 (Timepiece): a busy item is dimmed in the slice map and the
@@ -583,6 +584,39 @@ private Q_SLOTS:
         QVERIFY(pie->property("open").toBool());
         QMetaObject::invokeMethod(pie, "dismiss");
         QCOMPARE(pie->property("backTarget").toString(), QString()); // cleared on close
+    }
+
+    // Plate ctl-pull: during a pull past the rim the hub names what it acts on
+    // (the pie's own name) and says "Release early to cancel".
+    void pullHubNamesItsTarget()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; controlsAvailable: true }
+                function summon(json) { return controller.summonJson(json, 640, 400, PieController.NodeChain, false, true) }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "f", "label": "photos.zip", "items": [
+            {"id": "open", "label": "Open", "action": {"type": "t"}},
+            {"id": "delete", "label": "Delete", "control": {"type": "pull"}, "action": {"type": "file.trash"}}]}})"))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        // Held (the summon's press) on the pull slice, straight down.
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640), Q_ARG(qreal, 400 + 120));
+        QCOMPARE(pie->property("aimedIndex").toInt(), 1);
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("photos.zip"));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("Release early to cancel"));
+        QCOMPARE(pie->property("hubAccessibleDescription").toString(), QStringLiteral("Release early to cancel"));
+        // Not held: an aimed pull slice reads as any slice.
+        QMetaObject::invokeMethod(pie, "pointerReleased", Q_ARG(qreal, 640), Q_ARG(qreal, 400 + 120));
+        QVERIFY(pie->property("open").toBool()); // a release only aims a pull slice
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Delete"));
     }
 
     // The geometry and look split (docs/looks.md): PieView draws with the look
