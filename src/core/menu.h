@@ -81,6 +81,12 @@ struct MenuItem {
     /// slice keeps its slot, shows a spinner instead of its icon, is dimmed
     /// and takes no aim; it cannot be chosen.
     bool busy = false;
+    /// Format version 2: an empty slot. The slice keeps its place and its
+    /// direction, so every other slice keeps its own (rule 2.30), but nothing
+    /// is drawn there, it takes no aim and is never chosen, and screen readers
+    /// skip it. No id or label needed; no action, items, control or shortcut.
+    /// For layouts edited in System Settings (tick-tock-themes' pie layouts).
+    bool gap = false;
     std::vector<MenuItem> items;
 
     bool isSubmenu() const

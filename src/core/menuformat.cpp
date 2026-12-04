@@ -25,7 +25,7 @@ const QSet<QString> itemKeys = {QStringLiteral("id"),
                                 QStringLiteral("action"),
                                 QStringLiteral("items")};
 // Added in version 2: controls are slices (docs/menu-model.md, "Changes").
-const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked"), QStringLiteral("busy"), QStringLiteral("accessibleDescription")};
+const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked"), QStringLiteral("busy"), QStringLiteral("accessibleDescription"), QStringLiteral("gap")};
 
 std::string str(const QString &s)
 {
@@ -97,6 +97,14 @@ bool readItem(const QJsonObject &o, const std::string &path, int version, MenuIt
                 item.accessibleDescription = str(v.toString());
             }
         }
+        if (const QJsonValue v = o.value(QStringLiteral("gap")); !v.isUndefined()) {
+            if (!v.isBool()) {
+                r.errors.push_back(path + ": \"gap\" must be true or false");
+                ok = false;
+            } else {
+                item.gap = v.toBool();
+            }
+        }
         if (const QJsonValue v = o.value(QStringLiteral("busy")); !v.isUndefined()) {
             if (!v.isBool()) {
                 r.errors.push_back(path + ": \"busy\" must be true or false");
@@ -159,6 +167,17 @@ bool readItem(const QJsonObject &o, const std::string &path, int version, MenuIt
 QJsonObject writeItem(const MenuItem &item)
 {
     QJsonObject o;
+    if (item.gap) {
+        // An empty slot: only what it is, and its id if it has one.
+        o[QStringLiteral("gap")] = true;
+        if (!item.id.empty()) {
+            o[QStringLiteral("id")] = QString::fromStdString(item.id);
+        }
+        if (!item.label.empty()) {
+            o[QStringLiteral("label")] = QString::fromStdString(item.label);
+        }
+        return o;
+    }
     o[QStringLiteral("id")] = QString::fromStdString(item.id);
     o[QStringLiteral("label")] = QString::fromStdString(item.label);
     if (!item.icon.empty()) {

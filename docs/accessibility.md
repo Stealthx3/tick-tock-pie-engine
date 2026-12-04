@@ -14,7 +14,7 @@ Decided 2026-12-01 (`docs/decisions.md`, 12): the engine sets the convention for
 | A slice or list row | `MenuItem` | the item's `label` | the item's spoken description: its `accessibleDescription` when it has one (empty says nothing), else its `description`, the live line ("56%", `setDescription`). The slice map's `accessibleDescription` is that text. | `selected` and `focused` while aimed; disabled while dimmed (`enabled: false`, rule 2.30); `checkable` and `checked` for flip slices (rule 2.26). |
 | The Back slice of a child pie (off for now, `docs/decisions.md`) | `Button` | "Back to *level*" (translated), *level* being where it goes | | `selected` and `focused` while aimed. |
 
-Submenu slices are plain menu items; the level they open is announced when it opens.
+Submenu slices are plain menu items; the level they open is announced when it opens. A gap (an empty slot, `gap: true`) is not exposed at all (`Accessible.ignored`), and it is never aimed, so never announced.
 
 ## Announcing the aim
 

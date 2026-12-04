@@ -493,6 +493,68 @@ private Q_SLOTS:
         QCOMPARE(pie.hubSpokenDescription(), std::string());
     }
 
+    // A gap (format version 2): an empty slot that keeps its direction, so
+    // every other slice keeps its own (rule 2.30); drawn as nothing, no aim,
+    // never chosen, silent to screen readers. For edited pie layouts.
+    void gapSlots()
+    {
+        const MenuReadResult r = readMenu(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"home","label":"Home","items":[
+            {"id":"apps","label":"Apps","action":{"type":"t"}},
+            {"gap":true},
+            {"id":"files","label":"Files","action":{"type":"t"}},
+            {"gap":true,"id":"spare"}]}})");
+        QVERIFY2(r.menu.has_value(), r.errors.empty() ? "" : r.errors.front().c_str());
+        QVERIFY(r.warnings.empty());
+        QVERIFY(r.menu->root.items[1].gap);
+        QVERIFY(r.menu->root.items[1].id.empty());
+        QCOMPARE(r.menu->root.items[3].id, std::string("spare"));
+        const MenuReadResult again = readMenu(writeMenu(*r.menu));
+        QVERIFY(again.menu.has_value());
+        QCOMPARE(*again.menu, *r.menu);
+        // A gap carries nothing to run or open; the root is never one.
+        for (const char *bad : {R"({"gap":true,"action":{"type":"t"}})", R"({"gap":true,"items":[{"id":"x","label":"X","action":{"type":"t"}}]})",
+                                R"({"gap":true,"control":{"type":"flip"}})", R"({"gap":"yes"})"}) {
+            const std::string doc = std::string(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"r","label":"R","items":[)") + bad + "]}}";
+            QVERIFY2(!readMenu(doc).menu, bad);
+        }
+        Menu rootGap;
+        rootGap.root.gap = true;
+        QVERIFY(!validate(rootGap).empty());
+        const MenuReadResult v1 = readMenu(R"({"format":"org.ticktock.menu","version":1,"menu":{"id":"r","label":"R","items":[{"id":"a","label":"A","gap":true,"action":{"type":"t"}}]}})");
+        QVERIFY(v1.menu.has_value());
+        QVERIFY(!v1.menu->root.items[0].gap);
+        QCOMPARE(v1.warnings.size(), std::size_t(1));
+
+        // In the pie: the same directions as four ordinary slices.
+        int activated = 0;
+        Callbacks cb;
+        cb.activated = [&](const std::vector<std::string> &, const MenuItem &) {
+            ++activated;
+        };
+        PieStateMachine pie({}, cb);
+        pie.summon(*r.menu, {960, 540}, {0, 0, 1920, 1080}, Mode::NodeChain, false);
+        const PieGeometry &g = pie.levels().front().geometry;
+        QCOMPARE(g.slices.size(), 4u);
+        for (std::size_t i = 0; i < 4; ++i) {
+            QCOMPARE(g.slices[i].center, 90.0 * double(i));
+        }
+        QVERIFY(!g.slices[1].enabled);
+        // No aim, no choice; stepping skips it.
+        const Point onGap = pointAt(g.center, g.slices[1].center, g.radius - 10);
+        pie.pointerMoved(onGap);
+        QVERIFY(!pie.aimed());
+        pie.pointerPressed(onGap);
+        pie.pointerReleased(onGap);
+        QCOMPARE(activated, 0);
+        QVERIFY(pie.isOpen());
+        pie.step(1);
+        QCOMPARE(pie.aimed().value_or(99), 0u);
+        pie.step(1);
+        QCOMPARE(pie.aimed().value_or(99), 2u);
+        pie.step(1);
+        QCOMPARE(pie.aimed().value_or(99), 0u); // the trailing gap too
+    }
+
     void heldFollowsThePress()
     {
         PieStateMachine pie;

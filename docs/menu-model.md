@@ -23,6 +23,7 @@ The model holds no geometry and no look: where slices point on screen, edge fans
 | `checked` | boolean | no (version 2), default `false` | Flip slices only: the switch is on (rules 2.12, 2.20, 2.26). |
 | `accessibleDescription` | string | no (version 2) | What a screen reader says in place of `description` where the drawn text does not read well, such as "…" for a value not known yet. Empty: say nothing. Absent: say `description`. Looks use it for the slice's accessible description and in the aim announcement (`docs/accessibility.md`). Asked for by The Timepiece. |
 | `busy` | boolean | no (version 2), default `false` | Still loading, such as a scan not in yet (the Timepiece's Wi-Fi list, decision 46). The item keeps its slot, shows a spinner instead of its icon, is dimmed, takes no aim and cannot be chosen. It needs no action: a placeholder such as "Searching…" is a busy item. |
+| `gap` | boolean | no (version 2), default `false` | An empty slot: the slice keeps its place and its direction, so every other slice keeps its own (rule 2.30), but nothing is drawn there, it takes no aim, is never chosen and is not exposed to screen readers. `{"gap": true}` needs no `id` or `label` (an `id`, if given, is still unique among its siblings) and may carry no `action`, `items`, `control`, `shortcut` or `checked`. The root is never a gap. For pie layouts edited in System Settings (tick-tock-themes, `docs/pie-layouts.md`, entry `empty`). |
 | `items` | array of items | no | Present and not empty: the item is a submenu. |
 
 ### Controls
@@ -118,3 +119,4 @@ Components can also build `Menu` values directly in code; `validate()` checks th
 | 2 | 2026-11-30 | No format change. Any menu can be summoned in the List form (rule 2.41; "The List form" above). |
 | 2 | 2026-12-01 | Additive: `busy` on items (a spinner, dimmed, not choosable), for lists still loading (decision 46). Version 1 documents read unchanged; a version 1 reader warns about `busy` and skips it. |
 | 2 | 2026-12-02 | Additive: `accessibleDescription` on items, the text a screen reader says in place of `description` (empty: nothing). A version 1 reader warns and skips it. `setDescription(path, text[, accessibleDescription])` sets both live; leaving the third out clears it. |
+| 2 | 2026-12-04 | Additive: `gap` items, empty slots that keep every other slice's direction (rule 2.30), for edited pie layouts. A version 1 reader warns about `gap` and skips it. |
