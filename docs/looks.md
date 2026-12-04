@@ -51,6 +51,13 @@ Everything on `PieController` that is a property or a notification. It may not c
 | `activated(path, actionType, actionArgs)`, `closed(reason)`, `homeRequested(x, y)` | Events a look may answer with motion or sound (a select chime, a close fold). |
 | Screen readers | Not a property: every look follows the slice convention in `docs/accessibility.md` (roles, names, states) and announces the aim as it changes (decided 2026-12-01). |
 
+## Closing: hosts wait for the look
+
+A pie closes in the engine at once (`closed(reason)`): what it chose has already run, and the one-pie rule's `org.ticktock.ActivePie` is released. The look's close motion (Ember's close, 220 ms, and the selection's rim flash, 320 ms; motion studies) plays after that, so the host must keep the pie's surface up until the look is done.
+
+- **Hosts:** hide or destroy the surface on `PieView.closeFinished(reason)`, never on `PieController.closed`. `PieView.closing` is true in between. Summoning again before then cancels it, and no `closeFinished` follows.
+- **Looks** with a close motion declare `property int closeMs` (the longest it takes) and/or `signal closeDone()` (emitted when it has played). PieView waits for `closeDone()` or `closeMs`, whichever comes first, and never longer than `PieView.maxCloseMs` (2000). A look with neither, such as `PlaceholderLook`, closes at once (next event-loop turn).
+
 ## Rules for looks
 
 - **Draw where the engine says.** Slices sit in their sectors (`from` to `to` around `center`), between `innerRadius` and `radius`; the hub has `hubRadius`. A look may draw any shape inside that (petals with gaps, buttons on an orbit, outlines), but the targets stay the engine's: they run from the hub to the screen edge whatever is drawn (rule 1.12).
