@@ -348,6 +348,12 @@ bool isPull(const MenuItem *item)
 }
 } // namespace
 
+bool PieController::hubIsApp() const
+{
+    const MenuItem *aimed = m_engine.aimedItem();
+    return aimed && aimed->kind == "app";
+}
+
 QString PieController::hubLabel() const
 {
     // A pull past the rim under way (plate ctl-pull): the hub names what it
@@ -727,6 +733,7 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("busy"), item.busy},
                                   {QStringLiteral("gap"), item.gap},
                                   {QStringLiteral("badge"), q(item.badge)},
+                                  {QStringLiteral("app"), item.kind == "app"},
                                   {QStringLiteral("aimed"), newest && m_engine.aimed() == s.index},
                                   {QStringLiteral("chosen"), !newest && levels[i + 1].chosenFromParent == s.index}};
         }
@@ -764,6 +771,7 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("busy"), false},
                                   {QStringLiteral("gap"), false},
                                   {QStringLiteral("badge"), QString()},
+                                  {QStringLiteral("app"), false},
                                   {QStringLiteral("aimed"), newest && m_engine.backAimed()},
                                   {QStringLiteral("chosen"), false}};
         }

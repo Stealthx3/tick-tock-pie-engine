@@ -62,6 +62,10 @@ class PieController : public QObject
     /// The key the open pie remembers its zoom under (empty when closed).
     Q_PROPERTY(QString activeZoomKey READ activeZoomKey NOTIFY changed)
     Q_PROPERTY(QString hubLabel READ hubLabel NOTIFY changed)
+    /// The aimed item is an app (`kind` "app"), on a slice or a reel: the hub
+    /// previews its icon, `hubIcon`, above its name (rule 1.3). Other items
+    /// show no icon in the hub.
+    Q_PROPERTY(bool hubIsApp READ hubIsApp NOTIFY changed)
     Q_PROPERTY(QString hubDescription READ hubDescription NOTIFY changed)
     /// What a screen reader says for the hub's line: the item's
     /// `accessibleDescription` when it has one, else hubDescription
@@ -246,6 +250,7 @@ public:
     void setZoomKey(const QString &key);
     QString activeZoomKey() const;
     QString hubLabel() const;
+    bool hubIsApp() const;
     QString hubDescription() const;
     QString hubAccessibleDescription() const;
     /// How to flip a switch, in the words of the input in use.
