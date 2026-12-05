@@ -29,7 +29,7 @@ const QSet<QString> itemKeys = {QStringLiteral("id"),
                                 QStringLiteral("action"),
                                 QStringLiteral("items")};
 // Added in version 2: controls are slices (docs/menu-model.md, "Changes").
-const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked"), QStringLiteral("busy"), QStringLiteral("accessibleDescription"), QStringLiteral("gap"), QStringLiteral("badge"), QStringLiteral("layouts")};
+const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked"), QStringLiteral("busy"), QStringLiteral("accessibleDescription"), QStringLiteral("gap"), QStringLiteral("badge"), QStringLiteral("layouts"), QStringLiteral("kind")};
 
 std::string str(const QString &s)
 {
@@ -107,6 +107,17 @@ bool readItem(const QJsonObject &o, const std::string &path, int version, MenuIt
                 ok = false;
             } else {
                 item.badge = str(v.toString());
+            }
+        }
+        if (const QJsonValue v = o.value(QStringLiteral("kind")); !v.isUndefined()) {
+            if (!v.isString()) {
+                r.errors.push_back(path + ": \"kind\" must be a string");
+                ok = false;
+            } else {
+                item.kind = str(v.toString());
+                if (!item.kind.empty() && item.kind != "app") {
+                    r.warnings.push_back(path + ": unknown kind \"" + item.kind + "\" kept, but means nothing");
+                }
             }
         }
         if (const QJsonValue v = o.value(QStringLiteral("layouts")); !v.isUndefined()) {
@@ -264,6 +275,9 @@ QJsonObject writeItem(const MenuItem &item)
     }
     if (!item.badge.empty()) {
         o[QStringLiteral("badge")] = QString::fromStdString(item.badge);
+    }
+    if (!item.kind.empty()) {
+        o[QStringLiteral("kind")] = QString::fromStdString(item.kind);
     }
     if (item.layouts.fan || item.layouts.corner) {
         QJsonObject l;

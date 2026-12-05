@@ -1011,6 +1011,43 @@ private Q_SLOTS:
         check(false); // about 38 px
     }
 
+    // Rule 1.3: an aimed app previews its icon in the hub; other items do not.
+    void hubPreviewsAnAimedApp()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonJson(json, 640, 400, PieController.NodeChain, false, false, "test") }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_hub_app.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        const QString json = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "r", "label": "Root", "items": [
+            {"id": "d", "label": "Dolphin", "icon": "org.kde.dolphin", "kind": "app", "action": {"type": "t"}},
+            {"id": "s", "label": "Settings", "icon": "configure", "action": {"type": "t"}}]}})");
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json)));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        const QVariantList slices = pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList();
+        QCOMPARE(slices.value(0).toMap().value(QStringLiteral("app")).toBool(), true);
+        QCOMPARE(slices.value(1).toMap().value(QStringLiteral("app")).toBool(), false);
+        QVERIFY(!pie->property("hubIsApp").toBool()); // nothing aimed
+        QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+        QVERIFY(pie->property("hubIsApp").toBool());
+        QCOMPARE(pie->property("hubIcon").toString(), QStringLiteral("org.kde.dolphin"));
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Dolphin"));
+        QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+        QVERIFY(!pie->property("hubIsApp").toBool());
+        QCOMPARE(pie->property("hubIcon").toString(), QString());
+    }
+
     void restoredPieReblooms()
     {
         QQmlComponent component(&m_engine);

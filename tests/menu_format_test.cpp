@@ -15,6 +15,22 @@ class MenuFormatTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void kindRoundTrip()
+    {
+        const std::string json = R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "r", "label": "R", "items": [
+            {"id": "a", "label": "Dolphin", "icon": "org.kde.dolphin", "kind": "app", "action": {"type": "t"}},
+            {"id": "b", "label": "B", "kind": "planet", "action": {"type": "t"}},
+            {"id": "c", "label": "C", "action": {"type": "t"}}]}})";
+        const MenuReadResult r = readMenu(json);
+        QVERIFY(r.menu);
+        QCOMPARE(r.warnings.size(), 1u); // "planet"
+        QCOMPARE(r.menu->root.items[0].kind, std::string("app"));
+        QCOMPARE(r.menu->root.items[2].kind, std::string());
+        QCOMPARE(readMenu(writeMenu(*r.menu)).menu, r.menu);
+        QVERIFY(!readMenu(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "r", "label": "R", "items": [
+            {"id": "a", "label": "A", "kind": true, "action": {"type": "t"}}]}})").menu);
+    }
+
     void formLayoutsRoundTrip()
     {
         const std::string json = R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "home", "label": "Home",

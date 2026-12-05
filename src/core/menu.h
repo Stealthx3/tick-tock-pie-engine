@@ -91,6 +91,12 @@ struct MenuItem {
     /// notifications an app has (plate nt-history: "5"). Looks draw it as a
     /// small badge on the slice's rim; empty: none. At most 4 characters.
     std::string badge;
+    /// Format version 2: what the item stands for, where looks treat it
+    /// differently. "app": an application (an app slice, a favourite, a tray
+    /// app), whose icon the hub previews above its name while it is aimed
+    /// (rule 1.3). Empty: an ordinary item. Other values are kept but mean
+    /// nothing yet.
+    std::string kind;
     /// Format version 2, submenus (and the root) only: the order of this
     /// level's slots when it opens as an edge fan (`fan`) or a corner fan
     /// (`corner`), each as entries "item:<id>" (a child by its id) or "empty"
