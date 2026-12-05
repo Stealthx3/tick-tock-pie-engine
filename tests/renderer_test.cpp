@@ -780,7 +780,8 @@ private Q_SLOTS:
                 property alias controller: pie
                 function summon(json) { return pie.summonJson(json, 640, 400, PieController.NodeChain, false, false, "test") }
                 PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
-                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+                PieView { id: view; anchors.fill: parent; controller: pie; motionScale: 0 }
+                property alias view: view
             }
         )", QUrl(QStringLiteral("file:///renderer_icons.qml")));
         QScopedPointer<QObject> root(component.create());
@@ -834,6 +835,19 @@ private Q_SLOTS:
             QVERIFY(!(l->isVisible() && l->property("text").toString() == QLatin1String("Picture")));
         }
         QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Picture"));
+        // slicesContentHidden (the pie-to-search morph): no icons or labels,
+        // but the slices themselves (wedges, borders) are still drawn.
+        auto *view = root->property("view").value<QObject *>();
+        QVERIFY(view && view->setProperty("slicesContentHidden", true));
+        for (QQuickItem *i : icons) {
+            QVERIFY(!i->isVisible());
+        }
+        for (QQuickItem *l : labels) {
+            QVERIFY(!l->isVisible());
+        }
+        QVERIFY(picture->parentItem()->isVisible()); // the slice, with its wedge
+        view->setProperty("slicesContentHidden", false);
+        QVERIFY(picture->isVisible());
     }
 
     // Icons too small to read (an eight-slice corner fan) show magnified on a

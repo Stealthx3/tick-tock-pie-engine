@@ -20,6 +20,12 @@ Item {
     /// effect, overriding the setting (tests use 0). 1 is Standard, today's
     /// feel; 0 turns animation off.
     property real motionScale: -1
+    /// The host hides what is on the slices (icons, labels, chevrons, badges,
+    /// spinners, the preview pill) while it draws copies of them elsewhere,
+    /// e.g. home-search's pie-to-search morph flying the icons into its list.
+    /// The disc, slice borders, rim, ticks and hub stay, so the host can
+    /// fade them with the view's opacity. Passed to a look that declares it.
+    property bool slicesContentHidden: false
     /// The factor for every effect now: the override, or AllEffects.
     readonly property real effectiveMotionScale: motionScale >= 0 ? motionScale : AnimationSpeed.allEffects
     /// One factor per pie effect (shell settings list): `opening`, `closing`,
@@ -116,6 +122,8 @@ Item {
         item.height = Qt.binding(() => view.height);
         if ("motionScale" in item)
             item.motionScale = Qt.binding(() => view.effectiveMotionScale);
+        if ("slicesContentHidden" in item)
+            item.slicesContentHidden = Qt.binding(() => view.slicesContentHidden);
         if ("speed" in item)
             item.speed = view.speed;
         if (typeof item.closeDone === "function")

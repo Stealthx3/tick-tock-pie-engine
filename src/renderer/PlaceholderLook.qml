@@ -33,6 +33,10 @@ Item {
     /// Per pie effect (PieView.speed, docs/animation-speed.md); without it,
     /// every effect follows motionScale.
     property QtObject speed: null
+    /// PieView.slicesContentHidden: the slices' icons, labels (with their
+    /// chevrons), badges, spinners and the preview pill are not drawn; the
+    /// wedges, their borders and the hub are (docs/looks.md).
+    property bool slicesContentHidden: false
     function factor(effect) { return speed ? speed[effect] : motionScale }
 
     readonly property int bloomMs: 280 * factor("opening")
@@ -351,7 +355,7 @@ Item {
                         id: sliceIcon
                         objectName: "sliceIcon"
                         name: slice.modelData.icon ?? ""
-                        visible: valid
+                        visible: valid && !view.slicesContentHidden
                         readonly property real r: slice.modelData.iconRadius ?? 0
                         width: Math.min(slice.modelData.iconSize ?? 0, 32 * view.controller.zoom)
                         height: width
@@ -364,7 +368,7 @@ Item {
                     Rectangle {
                         id: iconPreview
                         objectName: "iconPreview"
-                        readonly property bool shown: slice.modelData.aimed === true && slice.modelData.iconSmall === true && sliceIcon.valid
+                        readonly property bool shown: slice.modelData.aimed === true && slice.modelData.iconSmall === true && sliceIcon.valid && !view.slicesContentHidden
                         readonly property real margin: 6
                         width: (slice.modelData.previewSize ?? 0) + 2 * margin
                         height: width
@@ -387,7 +391,7 @@ Item {
                     }
                     Text {
                         objectName: "sliceLabel"
-                        visible: !sliceIcon.valid
+                        visible: !sliceIcon.valid && !view.slicesContentHidden
                         readonly property real r: (Math.max(slice.lv.innerRadius, slice.lv.hubRadius) + slice.lv.radius) / 2
                         x: slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2
                         y: slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2
@@ -407,7 +411,7 @@ Item {
                     // A badge on the slice's rim (plate nt-history): a small count.
                     Rectangle {
                         objectName: "badge"
-                        visible: (slice.modelData.badge ?? "") !== ""
+                        visible: (slice.modelData.badge ?? "") !== "" && !view.slicesContentHidden
                         readonly property real r: slice.lv.radius - height * 0.7
                         height: Math.max(14, 18 * view.controller.zoom)
                         width: Math.max(height, badgeText.implicitWidth + 8)
@@ -427,7 +431,7 @@ Item {
                     // Still loading: a spinner where the icon would be, above the label.
                     Spinner {
                         objectName: "spinner"
-                        visible: slice.modelData.busy === true
+                        visible: slice.modelData.busy === true && !view.slicesContentHidden
                         readonly property real r: (Math.max(slice.lv.innerRadius, slice.lv.hubRadius) + slice.lv.radius) / 2
                         width: Math.max(12, 18 * view.controller.zoom)
                         height: width
@@ -467,6 +471,7 @@ Item {
                         border.color: palette.mid
                         opacity: modelData.enabled ? 1 : 0.35
                         Text {
+                            visible: !view.slicesContentHidden
                             anchors.fill: parent
                             anchors.leftMargin: 8
                             verticalAlignment: Text.AlignVCenter
@@ -476,7 +481,7 @@ Item {
                         }
                         Spinner {
                             objectName: "spinner"
-                            visible: parent.modelData.busy === true
+                            visible: parent.modelData.busy === true && !view.slicesContentHidden
                             color: palette.text
                             anchors.right: parent.right
                             anchors.rightMargin: 8
