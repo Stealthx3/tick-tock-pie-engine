@@ -1,5 +1,9 @@
 # Status
 
+## Since the exit check (2026-12-04 to 2026-12-05)
+
+Merged: per-form layouts, the recall zoom key, item kind "app", the person's icon overrides (`applyPieLayouts`), and an anti-aliasing sweep (#70). Open: `PieView.slicesContentHidden` (looks contract, optional) for home-search's pie-to-search morph; tick-tock-themes' ThemedLook should honour it (told through tick-tock-shell).
+
 ## Exit check pre-run (2026-12-04)
 
 See `docs/exit-check.md`: every "Done when" check passes on the Dell; one new test (child-ring arcs reach the edge); hand checks H1 and H2 for the Dell sheet. Fixed: `renderer.pieview` was flaky on the Dell: other sessions' pies on the shared session bus closed its pies. It now runs under `dbus-run-session`. Next: the label and icon-fit change (no label under an aimed icon).
