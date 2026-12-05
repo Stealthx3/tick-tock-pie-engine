@@ -354,11 +354,6 @@ bool PieController::hubIsApp() const
     return aimed && aimed->kind == "app";
 }
 
-QString PieController::hubIcon() const
-{
-    return hubIsApp() ? q(m_engine.aimedItem()->icon) : QString();
-}
-
 QString PieController::hubLabel() const
 {
     // A pull past the rim under way (plate ctl-pull): the hub names what it
