@@ -846,8 +846,21 @@ private Q_SLOTS:
             QVERIFY(!l->isVisible());
         }
         QVERIFY(picture->parentItem()->isVisible()); // the slice, with its wedge
+        // The hub keeps its disc, without its text and icon.
+        QQuickItem *hubContent = nullptr;
+        std::function<void(QQuickItem *)> findHub = [&](QQuickItem *item) {
+            if (item->objectName() == QLatin1String("hubContent")) {
+                hubContent = item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                findHub(child);
+            }
+        };
+        findHub(window->contentItem());
+        QVERIFY(hubContent && !hubContent->isVisible() && hubContent->parentItem()->isVisible());
         view->setProperty("slicesContentHidden", false);
         QVERIFY(picture->isVisible());
+        QVERIFY(hubContent->isVisible());
     }
 
     // Icons too small to read (an eight-slice corner fan) show magnified on a
