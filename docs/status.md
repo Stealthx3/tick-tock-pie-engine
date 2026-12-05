@@ -1,5 +1,9 @@
 # Status
 
+## Exit check pre-run (2026-12-04)
+
+See `docs/exit-check.md`: every "Done when" check passes on the Dell; one new test (child-ring arcs reach the edge); hand checks H1 and H2 for the Dell sheet. Open: `renderer.pieview` `restoredPieReblooms` is flaky (1 in 5): a level delegate is sometimes rebuilt after Back. Next: the label and icon-fit change (no label under an aimed icon).
+
 ## Check first: the pointer position at the moment Meta is pressed (answered 2026-11-29)
 
 **Result: solved without a KWin plugin.** A KWin *script* (JavaScript, packaged, no compiled code) registers Meta as a global shortcut. When it fires, the script reads `workspace.cursorPos` and calls the pie host over D-Bus with that position, so the host knows where the pointer was when Meta was pressed, before the pie surface exists. Measured in a headless nested KWin (Plasma 6.8.3 and 6.6.7): the pie opened at exactly the pointer, 0 ms after the call arrived. The script and host are tick-tock-input's `tick-tock-first-test` (`src/host/firsttest/`).
