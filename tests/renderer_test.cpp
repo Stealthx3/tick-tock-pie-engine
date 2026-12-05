@@ -834,6 +834,19 @@ private Q_SLOTS:
             QVERIFY(!(l->isVisible() && l->property("text").toString() == QLatin1String("Picture")));
         }
         QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Picture"));
+        // slicesContentHidden (the pie-to-search morph): no icons or labels,
+        // but the slices themselves (wedges, borders) are still drawn.
+        QQuickItem *view = window->contentItem()->findChild<QQuickItem *>(QString(), Qt::FindDirectChildrenOnly);
+        QVERIFY(view && view->setProperty("slicesContentHidden", true));
+        for (QQuickItem *i : icons) {
+            QVERIFY(!i->isVisible());
+        }
+        for (QQuickItem *l : labels) {
+            QVERIFY(!l->isVisible());
+        }
+        QVERIFY(picture->parentItem()->isVisible()); // the slice, with its wedge
+        view->setProperty("slicesContentHidden", false);
+        QVERIFY(picture->isVisible());
     }
 
     // Icons too small to read (an eight-slice corner fan) show magnified on a
