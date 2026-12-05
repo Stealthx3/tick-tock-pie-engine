@@ -166,6 +166,10 @@ public:
     /// the aimed name goes on a plate past the apex (rule 4.2); `deadRadius`
     /// is the dead zone around the apex at zoom 1 (negative: the hub radius).
     /// Pies opened from The Timepiece use it (rules 4.2, 4.13 to 4.15).
+    /// `anchorRadius` (px, not scaled by the pie's zoom; negative: none): the
+    /// host widget at the apex, such as the clock. It is then the dead zone,
+    /// in place of `deadRadius`, and the slices reach in under it with no gap,
+    /// from the apex (`slicesUnderAnchor`) or from its edge (Anchor::anchorRadius).
     Q_INVOKABLE bool summonFanJson(const QString &json,
                                    qreal x,
                                    qreal y,
@@ -176,7 +180,9 @@ public:
                                    Mode mode,
                                    bool isHome,
                                    bool buttonHeld = false,
-                                   const QString &zoomKey = QString());
+                                   const QString &zoomKey = QString(),
+                                   qreal anchorRadius = -1,
+                                   bool slicesUnderAnchor = true);
 
     /// For QML: a menu document opened as a hollow ring (rule 2.32) around
     /// content that must stay in view, the rectangle (x, y, width, height):

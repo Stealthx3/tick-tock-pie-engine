@@ -921,6 +921,46 @@ private Q_SLOTS:
         }
     }
 
+    // A clock-launched fan: summonFanJson's anchorRadius reaches the levels
+    // data; the slices start at the apex, the clock is the dead zone, at any
+    // pie zoom (the maintainer, 2026-12-04).
+    void fanUnderTheClock()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json, under) { return pie.summonFanJson(json, 640, 799, PieController.EdgeFan, 270, true, 30, PieController.NodeChain, true, false, "", 70, under) }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_clock.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QFile f(QStringLiteral(EXAMPLE_MENU));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString json = QString::fromUtf8(f.readAll());
+        for (bool under : {true, false}) {
+            QVariant ok;
+            QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json), Q_ARG(QVariant, under)));
+            QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+            for (int step : {0, 1, -2}) { // zoom 1, then larger, then smaller
+                if (step) {
+                    QMetaObject::invokeMethod(pie, "zoomBy", Q_ARG(int, step));
+                }
+                const QVariantMap level = pie->property("levels").toList().value(0).toMap();
+                QCOMPARE(level.value(QStringLiteral("anchorRadius")).toDouble(), 70.0);
+                QCOMPARE(level.value(QStringLiteral("hubRadius")).toDouble(), 70.0);
+                QCOMPARE(level.value(QStringLiteral("innerRadius")).toDouble(), under ? 0.0 : 70.0);
+            }
+            QMetaObject::invokeMethod(pie, "dismiss");
+        }
+    }
+
     void restoredPieReblooms()
     {
         QQmlComponent component(&m_engine);

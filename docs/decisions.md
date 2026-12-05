@@ -5,6 +5,12 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-04, night: slices reach under the clock
+
+The maintainer, relayed by the integration session, quoted: "I was seeing an empty space where the hub used to be. For a clock-launched home pie, the slices should always extend all the way behind the clock, no matter what zoom the pie is set to."
+
+**Built as:** `Anchor::anchorRadius` (px, not scaled by pie zoom) and `slicesUnderAnchor` (default true); `summonFanJson(…, anchorRadius, slicesUnderAnchor)`. The clock's area is the dead zone, so aiming starts at its edge. The fill starts at the apex (`innerRadius` 0). The rim stays at least half a band past the clock (PLACEHOLDER). Levels carry `anchorRadius`.
+
 ## 2026-12-04, evening: a magnified preview for small icons
 
 The maintainer, relayed by the integration session, quoted: "Accept small icons, but if the icons get too small to see clearly a magnified preview pill should appear on the outside edge of the slice, large enough to understand what it is." Details from the integration session: the aimed slice only, with the aim highlight's timing; threshold 16 px × zoom, preview 28 px × zoom, both theme-tunable; the pill stays on screen.

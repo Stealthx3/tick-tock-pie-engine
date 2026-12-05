@@ -124,6 +124,16 @@ struct Anchor {
     /// Radius of the dead zone around the apex at zoom 1, where the host's
     /// widget sits; negative: Metrics::hubRadius.
     double deadRadius = -1;
+    /// The host's widget at the apex (the clock), as a radius in px that holds
+    /// at every pie zoom (it is not scaled by it); negative: none. When set it
+    /// replaces `deadRadius`: the dead zone is exactly the widget, so aiming
+    /// starts at its edge, and the slices' fill reaches in under it with no
+    /// gap (the maintainer, 2026-12-04). The rim stays at least half a band
+    /// past it (PLACEHOLDER), so a large widget never swallows the slices.
+    double anchorRadius = -1;
+    /// With `anchorRadius`: the slices start at the apex, under the widget
+    /// (inner radius 0); false: at the widget's edge.
+    bool slicesUnderAnchor = true;
 
     /// A hollow ring (rule 2.32), with form Full: a whole ring around content
     /// that must stay in view (a thumbnail, a file icon, a text selection, a
@@ -160,6 +170,10 @@ struct PieGeometry {
     bool hollow = false; ///< A hollow ring (rule 2.32): the hub is an open viewport onto the content; draw no hub disc.
     double homeDotRadius = 0; ///< Hollow rings: the dot in the middle that leads home; the rest of the opening only takes no aim.
     double innerRadius = 0; ///< Where this level's band starts (hub rim, or the ring inside it).
+    /// A fan anchored with Anchor::anchorRadius (and the child rings around
+    /// it): the host widget's radius, which is also the dead zone; 0 otherwise.
+    /// The band may start under it (`innerRadius` 0); nothing is aimed there.
+    double anchorRadius = 0;
     double radius = 0; ///< Where its band ends (the drawn rim).
     double rowHeight = 0; ///< Lists only.
     double width = 0; ///< Lists only.
