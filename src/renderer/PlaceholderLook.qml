@@ -334,7 +334,25 @@ Item {
                             }
                         }
                     }
+                    // The icon first (rule 1.13), fitted to the slice's sector
+                    // so it is never clipped in a narrow fan or a child-ring arc
+                    // (iconSize from the engine); the label only as the fallback
+                    // (rule 1.14). No name under an aimed icon: the hub names
+                    // it (decided 2026-12-04).
+                    PieIcon {
+                        id: sliceIcon
+                        objectName: "sliceIcon"
+                        name: slice.modelData.icon ?? ""
+                        visible: valid
+                        readonly property real r: slice.modelData.iconRadius ?? 0
+                        width: Math.min(slice.modelData.iconSize ?? 0, 32 * view.controller.zoom)
+                        height: width
+                        x: slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2
+                        y: slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2
+                    }
                     Text {
+                        objectName: "sliceLabel"
+                        visible: !sliceIcon.valid
                         readonly property real r: (slice.lv.innerRadius + slice.lv.radius) / 2
                         x: slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2
                         y: slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2
