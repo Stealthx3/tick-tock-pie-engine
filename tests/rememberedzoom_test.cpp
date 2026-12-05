@@ -113,7 +113,7 @@ private Q_SLOTS:
     void keysAreDeclaredInTheKcfg()
     {
         const QStringList declared = m_store->property("declaredKeys").toStringList();
-        QCOMPARE(declared.size(), 16);
+        QCOMPARE(declared.size(), 17);
         QVERIFY(declared.contains(u"home"_s));
         QVERIFY(declared.contains(u"timepiece/clock"_s));
 
