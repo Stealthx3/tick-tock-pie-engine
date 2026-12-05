@@ -91,6 +91,18 @@ struct MenuItem {
     /// notifications an app has (plate nt-history: "5"). Looks draw it as a
     /// small badge on the slice's rim; empty: none. At most 4 characters.
     std::string badge;
+    /// Format version 2, submenus (and the root) only: the order of this
+    /// level's slots when it opens as an edge fan (`fan`) or a corner fan
+    /// (`corner`), each as entries "item:<id>" (a child by its id) or "empty"
+    /// (a gap), along the fan's sweep from its counter-clockwise end. Absent:
+    /// the corner follows the fan, the fan follows `items` (tick-tock-themes,
+    /// docs/pie-layouts.md "Forms"; slotOrder()).
+    struct FormLayouts {
+        std::optional<std::vector<std::string>> fan;
+        std::optional<std::vector<std::string>> corner;
+        bool operator==(const FormLayouts &) const = default;
+    };
+    FormLayouts layouts;
     std::vector<MenuItem> items;
 
     bool isSubmenu() const
@@ -107,6 +119,15 @@ struct MenuItem {
     }
     bool operator==(const MenuItem &) const = default;
 };
+
+/// The slots of `level` in a fan form (corner: a corner fan, else an edge
+/// fan): each slot the index of one of its items, or nothing for a gap,
+/// counted along the sweep from the fan's counter-clockwise end. Uses
+/// `layouts.corner`, else `layouts.fan`; nothing when neither is set or the
+/// list names no item, meaning the items in their own order. An entry that
+/// names no item, or one already placed, keeps its slot as a gap; an item no
+/// entry names is not on that form's pie (docs/menu-model.md).
+std::optional<std::vector<std::optional<std::size_t>>> slotOrder(const MenuItem &level, bool corner);
 
 /// A whole menu: its root names what the pie was summoned on (rule 1.3), and
 /// the root's items are the first level of slices, clockwise from the top.

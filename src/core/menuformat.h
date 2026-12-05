@@ -32,4 +32,17 @@ MenuReadResult readMenu(const std::string &json);
 /// Writes a menu document at MenuFormatVersion. Indented when `pretty`.
 std::string writeMenu(const Menu &menu, bool pretty = true);
 
+/// For a static pie whose slices are edited in System Settings (tick-tock-
+/// themes, docs/pie-layouts.md): fills `layouts` on the menu's root and its
+/// submenus, so the engine shows the person's order in whichever form the pie
+/// opens. For each level it takes the stored `[Layouts]` entry of ticktockrc
+/// ("<pie id>@fan", "<pie id>@corner"; a submenu "<pie id>.<submenu id>@fan"),
+/// else, for the root, the descriptor's `layoutFan` and `layoutCorner`
+/// (tick-tock/pies/<pie id>.json). The engine then falls back the rest of the
+/// way: a corner fan follows the fan, a fan follows the items' own order,
+/// which the owner builds from "<pie id>" as before. Empty files mean the
+/// standard places (the first ticktockrc in the XDG config dirs that has the
+/// key; the descriptor in the XDG data dirs). Reads only; changes nothing else.
+void applyPieLayouts(Menu &menu, const std::string &pieId, const std::string &configFile = {}, const std::string &descriptorFile = {});
+
 } // namespace ticktock::pieengine

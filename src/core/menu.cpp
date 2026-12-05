@@ -105,6 +105,36 @@ std::optional<ControlType> controlTypeFromName(const std::string &name)
     return std::nullopt;
 }
 
+std::optional<std::vector<std::optional<std::size_t>>> slotOrder(const MenuItem &level, bool corner)
+{
+    const auto &list = corner && level.layouts.corner ? level.layouts.corner : level.layouts.fan;
+    if (!list) {
+        return std::nullopt;
+    }
+    std::vector<std::optional<std::size_t>> slots;
+    std::vector<bool> placed(level.items.size(), false);
+    bool any = false;
+    for (const std::string &entry : *list) {
+        std::optional<std::size_t> slot;
+        if (entry.rfind("item:", 0) == 0) {
+            const std::string id = entry.substr(5);
+            for (std::size_t i = 0; i < level.items.size(); ++i) {
+                if (!level.items[i].gap && level.items[i].id == id && !placed[i]) {
+                    slot = i;
+                    placed[i] = true;
+                    any = true;
+                    break;
+                }
+            }
+        }
+        slots.push_back(slot);
+    }
+    if (!any) {
+        return std::nullopt;
+    }
+    return slots;
+}
+
 std::vector<std::string> validate(const Menu &menu)
 {
     std::vector<std::string> problems;
