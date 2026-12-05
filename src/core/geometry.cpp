@@ -108,20 +108,33 @@ PieGeometry layoutLevel(std::size_t count,
     if (anchored && anchor->deadRadius >= 0) {
         g.hubRadius = anchor->deadRadius * zoom;
     }
+    const bool underWidget = anchored && anchor->anchorRadius >= 0;
+    if (underWidget) {
+        g.hubRadius = anchor->anchorRadius;
+        g.anchorRadius = anchor->anchorRadius;
+    }
     if (ring > 0 && surrounds && surrounds->form != PieForm::List) {
         // A ring around a hubless fan keeps its dead zone and its plate.
         g.hubRadius = surrounds->hubRadius;
         g.hubless = surrounds->hubless;
         g.hollow = surrounds->hollow;
         g.homeDotRadius = surrounds->homeDotRadius;
+        g.anchorRadius = surrounds->anchorRadius;
     }
     // Child rings sit just outside the ring inside them, a small gap apart
     // (as plates p. 20 and desktop-1 draw them).
     const double outward = ring == 0 ? 0 : m.childRingGap + (m.ringWidth + m.childRingGap) * double(ring - 1);
     g.innerRadius = ring == 0 ? g.hubRadius : (m.radius + outward) * zoom;
     g.radius = ring == 0 ? m.radius * zoom : g.innerRadius + m.ringWidth * zoom;
-    if (ring > 0 && surrounds && surrounds->hollow) {
-        // Child rings around a hollow ring start at its rim, which may be wider.
+    if (underWidget) {
+        // Slices from the apex (or the widget's edge), and at least half a
+        // band of them past the widget.
+        g.innerRadius = anchor->slicesUnderAnchor ? 0 : g.hubRadius;
+        g.radius = std::max(g.radius, g.hubRadius + 0.5 * (m.radius - m.hubRadius) * zoom);
+    }
+    if (ring > 0 && surrounds && (surrounds->hollow || surrounds->anchorRadius > 0)) {
+        // Child rings around a hollow ring, or a fan around a host widget,
+        // start at its rim, which may be wider.
         g.innerRadius = surrounds->radius + outward * zoom;
         g.radius = g.innerRadius + m.ringWidth * zoom;
     }
@@ -333,7 +346,9 @@ IconBox iconBox(const PieGeometry &g, const SliceGeometry &s)
     // The largest circle in the sector, centred on its direction: it must
     // clear the inner and outer rims and both sides; an upright square
     // inscribed in it fits the sector whatever the direction.
-    const double inner = g.innerRadius;
+    // Past the dead zone: a band that starts under a host widget (Anchor::
+    // anchorRadius) shows its icons beyond the widget.
+    const double inner = std::max(g.innerRadius, g.hubRadius);
     const double outer = g.radius;
     const double half = std::min(90.0, (s.to - s.from) / 2) * degToRad;
     const double sinHalf = std::sin(half);

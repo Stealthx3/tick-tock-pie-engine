@@ -381,10 +381,10 @@ Item {
                     Text {
                         objectName: "sliceLabel"
                         visible: !sliceIcon.valid
-                        readonly property real r: (slice.lv.innerRadius + slice.lv.radius) / 2
+                        readonly property real r: (Math.max(slice.lv.innerRadius, slice.lv.hubRadius) + slice.lv.radius) / 2
                         x: slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2
                         y: slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2
-                        width: Math.max(40, (slice.lv.radius - slice.lv.innerRadius) * 1.1)
+                        width: Math.max(40, (slice.lv.radius - Math.max(slice.lv.innerRadius, slice.lv.hubRadius)) * 1.1)
                         horizontalAlignment: Text.AlignHCenter
                         // Break only between words; a word too long for the
                         // slice shrinks, then elides, never splits.
@@ -420,7 +420,7 @@ Item {
                     Spinner {
                         objectName: "spinner"
                         visible: slice.modelData.busy === true
-                        readonly property real r: (slice.lv.innerRadius + slice.lv.radius) / 2
+                        readonly property real r: (Math.max(slice.lv.innerRadius, slice.lv.hubRadius) + slice.lv.radius) / 2
                         width: Math.max(12, 18 * view.controller.zoom)
                         height: width
                         x: slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2

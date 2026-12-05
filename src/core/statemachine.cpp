@@ -64,6 +64,7 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
     if (anchor) {
         anchor->spanStart = finiteOr(anchor->spanStart, 0);
         anchor->deadRadius = finiteOr(anchor->deadRadius, -1);
+        anchor->anchorRadius = finiteOr(anchor->anchorRadius, -1);
         anchor->target = sane(anchor->target);
     }
     m_form = form;

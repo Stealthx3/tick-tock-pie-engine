@@ -313,6 +313,65 @@ private Q_SLOTS:
     // the apex stays exactly where the host put it, even right at the screen
     // edge, in the form and direction the host asked for, with no hub drawn
     // and a dead zone of the host's size; its sectors still reach the edge.
+    // A clock-launched fan (the maintainer, 2026-12-04): with the clock's
+    // radius passed in px, the slices reach in under the clock with no gap at
+    // every pie zoom, the clock's area stays the dead zone, aiming starts at
+    // its edge, and icons sit past it.
+    void slicesReachUnderTheAnchor_data()
+    {
+        QTest::addColumn<double>("zoom");
+        QTest::addColumn<double>("clock");
+        QTest::addColumn<int>("form");
+        for (double z : {0.5, 1.0, 2.0}) {
+            for (double r : {20.0, 54.0, 90.0, 160.0}) {
+                QTest::addRow("zoom %.1f, clock %.0f px, edge fan", z, r) << z << r << int(PieForm::EdgeFan);
+                QTest::addRow("zoom %.1f, clock %.0f px, corner fan", z, r) << z << r << int(PieForm::CornerFan);
+            }
+        }
+    }
+
+    void slicesReachUnderTheAnchor()
+    {
+        QFETCH(double, zoom);
+        QFETCH(double, clock);
+        QFETCH(int, form);
+        const bool corner = form == int(PieForm::CornerFan);
+        const Point apex = corner ? Point{1919, 1079} : Point{960, 1079};
+        Anchor a;
+        a.form = PieForm(form);
+        a.spanStart = 270; // up and left from the corner, left-up-right on the edge
+        a.deadRadius = 30; // replaced by anchorRadius
+        a.anchorRadius = clock;
+        PieGeometry g = layoutLevel(8, {}, apex, screen, zoom, 0, 0, m, nullptr, &a);
+        QCOMPARE(g.innerRadius, 0.0); // no gap: the fill starts at the apex
+        QCOMPARE(g.hubRadius, clock); // the dead zone is the clock, at any zoom
+        QCOMPARE(g.anchorRadius, clock);
+        QVERIFY(g.radius >= clock + 0.5 * (m.radius - m.hubRadius) * zoom - 1e-9);
+        for (const SliceGeometry &sl : g.slices) {
+            QCOMPARE(int(hitTest(g, pointAt(apex, sl.center, clock - 0.5)).kind), int(Hit::Kind::Hub));
+            const Hit past = hitTest(g, pointAt(apex, sl.center, clock + 0.5));
+            QCOMPARE(int(past.kind), int(Hit::Kind::Slice));
+            QCOMPARE(past.slice, sl.index);
+            const IconBox box = iconBox(g, sl);
+            QVERIFY(box.side > 0);
+            QVERIFY(box.distance - box.side / std::sqrt(2.0) >= clock - 1e-9); // the icon is past the clock
+        }
+        expectSectorsReachEdge(g);
+        // At the clock's edge instead.
+        a.slicesUnderAnchor = false;
+        g = layoutLevel(8, {}, apex, screen, zoom, 0, 0, m, nullptr, &a);
+        QCOMPARE(g.innerRadius, clock);
+        // A child ring around it starts past its rim and keeps the dead zone.
+        const PieGeometry ring = layoutLevel(5, {}, {0, 0}, screen, zoom, 1, 1, m, &g);
+        QVERIFY(ring.innerRadius > g.radius);
+        QCOMPARE(ring.hubRadius, clock);
+        // Without anchorRadius, nothing changes.
+        a.anchorRadius = -1;
+        g = layoutLevel(8, {}, apex, screen, zoom, 0, 0, m, nullptr, &a);
+        QCOMPARE(g.innerRadius, 30 * zoom);
+        QCOMPARE(g.anchorRadius, 0.0);
+    }
+
     void anchoredFans_data()
     {
         QTest::addColumn<double>("x");

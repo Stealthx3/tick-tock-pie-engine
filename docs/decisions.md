@@ -17,6 +17,12 @@ The maintainer, relayed by the integration session, quoted: "Remove the text lab
 
 **Built as:** each slice map carries its icon box (`iconX`, `iconY`, `iconRadius`, `iconSize`; core `iconBox()`), the largest upright square inside the slice's annular sector; `PieIcon` draws an icon name or file; PlaceholderLook shows the icon at no more than `iconSize` and the label only when there is no icon (`docs/looks.md`). ThemedLook is changed by tick-tock-themes.
 
+## 2026-12-04, night: slices reach under the clock
+
+The maintainer, relayed by the integration session, quoted: "I was seeing an empty space where the hub used to be. For a clock-launched home pie, the slices should always extend all the way behind the clock, no matter what zoom the pie is set to."
+
+**Built as:** `Anchor::anchorRadius` (px, not scaled by pie zoom) and `slicesUnderAnchor` (default true); `summonFanJson(…, anchorRadius, slicesUnderAnchor)`. The clock's area is the dead zone, so aiming starts at its edge. The fill starts at the apex (`innerRadius` 0). The rim stays at least half a band past the clock (PLACEHOLDER). Levels carry `anchorRadius`.
+
 ## 2026-12-04, later: answers to the forwarded walk items
 
 - **A notification's Dismiss is destructive:** it becomes a pull past the rim, tinted like Delete (plate nt-pie, with decision 17). *Built as:* nothing new in the engine; notifications gives it `control: {"type": "pull"}`.
