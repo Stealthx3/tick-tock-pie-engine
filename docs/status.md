@@ -2,7 +2,7 @@
 
 ## Exit check pre-run (2026-12-04)
 
-See `docs/exit-check.md`: every "Done when" check passes on the Dell; one new test (child-ring arcs reach the edge); hand checks H1 and H2 for the Dell sheet. Open: `renderer.pieview` `restoredPieReblooms` is flaky (1 in 5): a level delegate is sometimes rebuilt after Back. Next: the label and icon-fit change (no label under an aimed icon).
+See `docs/exit-check.md`: every "Done when" check passes on the Dell; one new test (child-ring arcs reach the edge); hand checks H1 and H2 for the Dell sheet. Fixed: `renderer.pieview` was flaky on the Dell: other sessions' pies on the shared session bus closed its pies. It now runs under `dbus-run-session`. Next: the label and icon-fit change (no label under an aimed icon).
 
 ## Check first: the pointer position at the moment Meta is pressed (answered 2026-11-29)
 

@@ -5,7 +5,7 @@
 
 The "Done when" in plan section 5.1 is: every slice can be hit anywhere in its sector out to the screen edge; a stroke gives the same result as a node chain and as child rings at every zoom; the state machine's tables for Back, hub-to-home and dismissing pass [CS p. 29]. "Check first" is the pointer position at the moment Meta is pressed.
 
-Ran: the full suite on the Dell, main at f4e972d: 11/11 pass. Branch `exit-check` (main plus the new arc test): 11/11 in 4 of 5 runs; see row 9.
+Ran: the full suite on the Dell, main at f4e972d: 11/11 pass. Branch `exit-check` (main plus the new arc test): see row 9.
 
 | # | Check | Proven by | Result |
 |---|-------|-----------|--------|
@@ -17,7 +17,7 @@ Ran: the full suite on the Dell, main at f4e972d: 11/11 pass. Branch `exit-check
 | 6 | Back table | `core.statemachine` `backTable` | pass |
 | 7 | Hub-to-home table (including the hub that leads back to its context pie) | `core.statemachine` `hubToHomeTable`, `hubAimedWhereItLeadsHome`, `homeHubLeadsBackToItsContextPie` | pass |
 | 8 | Dismiss table, and the held-summon release cases (slice chooses; hub without leaving stays open; out and back cancels) | `core.statemachine` `dismissTable`, `heldSummonReleaseCases`, `movementAloneNeverSelects` | pass |
-| 9 | The same through the renderer (QML look, offscreen) | `renderer.pieview` | pass, but flaky: 1 failure in 5 Dell runs in `restoredPieReblooms` (line 828), which read a deleted `level0` item after Back. The level delegate was occasionally rebuilt while it grew back, which the test assumes never happens. To investigate (a rebuild would be a visible second bloom) |
+| 9 | The same through the renderer (QML look, offscreen) | `renderer.pieview` | pass. Found and fixed here: `restoredPieReblooms` failed 2 in 6 Dell runs. The test's pies claimed the one-pie name on the Dell's shared session bus, so a pie from another session's tests closed them mid-test. The test now runs on a bus of its own (`dbus-run-session`, as `renderer.one-pie` already did) |
 | 10 | Targets reach the screen edge with a real mouse (motion studies "Targets reach the screen edge", "Flick far out and let go") | Hand check, steps below | Hand check |
 | 11 | Check first: pointer position at the moment Meta is pressed, before the pie surface exists | Answered 2026-11-29 (`docs/status.md`): a KWin script reads `workspace.cursorPos` on Meta and passes it over D-Bus; measured in headless nested KWin (6.8.3, 6.6.7), the pie opened exactly at the pointer. Still open on real hardware: Meta in a full login session, where plasmashell also takes Meta | pass (nested); hand check H2 |
 
