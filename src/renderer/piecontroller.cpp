@@ -678,10 +678,11 @@ QVariantList PieController::levels() const
         return out;
     }
     const auto &levels = m_engine.levels();
-    // The preview pill: the icon plus a 6 px margin, 6 px past the rim (times
-    // zoom). PLACEHOLDER margins.
-    const double previewMargin = 6 * zoom();
-    const auto previewPill = [&] { return m_previewIconSize * zoom() + 2 * previewMargin; };
+    // The preview pill: the icon plus a 6 px margin, 6 px past the rim, in
+    // on-screen px whatever the zoom: it is there to make a small icon
+    // readable (corrected 2026-12-04). PLACEHOLDER margins.
+    const double previewMargin = 6;
+    const auto previewPill = [&] { return m_previewIconSize + 2 * previewMargin; };
     const auto previewGap = [&] { return previewMargin; };
     QStringList path; // ids from the root's first level down to this level
     for (std::size_t i = 0; i < levels.size(); ++i) {
@@ -710,8 +711,8 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("iconY"), box.center.y},
                                   {QStringLiteral("iconRadius"), box.distance},
                                   {QStringLiteral("iconSize"), box.side},
-                                  {QStringLiteral("iconSmall"), box.side > 0 && box.side < m_minIconSize * zoom()},
-                                  {QStringLiteral("previewSize"), m_previewIconSize * zoom()},
+                                  {QStringLiteral("iconSmall"), box.side > 0 && box.side < m_minIconSize},
+                                  {QStringLiteral("previewSize"), m_previewIconSize},
                                   {QStringLiteral("previewX"), preview.x},
                                   {QStringLiteral("previewY"), preview.y},
                                   {QStringLiteral("shortcut"), q(item.shortcut)},
@@ -747,8 +748,8 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("iconY"), backBox.center.y},
                                   {QStringLiteral("iconRadius"), backBox.distance},
                                   {QStringLiteral("iconSize"), backBox.side},
-                                  {QStringLiteral("iconSmall"), backBox.side > 0 && backBox.side < m_minIconSize * zoom()},
-                                  {QStringLiteral("previewSize"), m_previewIconSize * zoom()},
+                                  {QStringLiteral("iconSmall"), backBox.side > 0 && backBox.side < m_minIconSize},
+                                  {QStringLiteral("previewSize"), m_previewIconSize},
                                   {QStringLiteral("previewX"), backPreview.x},
                                   {QStringLiteral("previewY"), backPreview.y},
                                   {QStringLiteral("shortcut"), QString()},
