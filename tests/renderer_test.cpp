@@ -836,6 +836,88 @@ private Q_SLOTS:
         QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Picture"));
     }
 
+    // Icons too small to read (an eight-slice corner fan) show magnified on a
+    // pill past the rim, for the aimed slice only, wholly on screen and clear
+    // of the hub (decided 2026-12-04).
+    void smallIconsPreviewTheAimedSlice()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString png = dir.filePath(QStringLiteral("icon.png"));
+        QImage image(32, 32, QImage::Format_ARGB32);
+        image.fill(Qt::blue);
+        QVERIFY(image.save(png));
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonJson(json, 4, 796, PieController.NodeChain, false, false, "test") }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_preview.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QString items;
+        for (int i = 0; i < 8; ++i) {
+            items += QStringLiteral(R"(%1{"id": "i%2", "label": "Item %2", "icon": "%3", "action": {"type": "t"}})").arg(i ? QStringLiteral(",") : QString()).arg(i).arg(png);
+        }
+        const QString json = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 1, "menu": {"id": "r", "label": "Root", "items": [%1]}})").arg(items);
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json)));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        const QVariantMap level = pie->property("levels").toList().value(0).toMap();
+        QCOMPARE(level.value(QStringLiteral("form")).toInt(), 2); // CornerFan
+        const QVariantList slices = level.value(QStringLiteral("slices")).toList();
+        QCOMPARE(slices.size(), 8);
+        for (const QVariant &v : slices) {
+            QVERIFY2(v.toMap().value(QStringLiteral("iconSmall")).toBool(),
+                     qPrintable(QString::number(v.toMap().value(QStringLiteral("iconSize")).toDouble())));
+        }
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        QList<QQuickItem *> pills;
+        std::function<void(QQuickItem *)> walk = [&](QQuickItem *item) {
+            if (item->objectName() == QLatin1String("iconPreview")) {
+                pills << item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                walk(child);
+            }
+        };
+        walk(window->contentItem());
+        QCOMPARE(pills.size(), 8);
+        auto shownCount = [&] {
+            int n = 0;
+            for (QQuickItem *p : pills) {
+                n += p->property("shown").toBool() ? 1 : 0;
+            }
+            return n;
+        };
+        QCOMPARE(shownCount(), 0); // nothing aimed, no preview
+        const QPointF hub(level.value(QStringLiteral("x")).toDouble(), level.value(QStringLiteral("y")).toDouble());
+        const double hubRadius = level.value(QStringLiteral("hubRadius")).toDouble();
+        for (int k = 0; k < 8; ++k) {
+            QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+            QCOMPARE(shownCount(), 1); // the aimed slice only
+            QQuickItem *pill = nullptr;
+            for (QQuickItem *p : pills) {
+                if (p->property("shown").toBool()) {
+                    pill = p;
+                }
+            }
+            QTRY_COMPARE(pill->opacity(), 1.0);
+            const QRectF r(pill->mapToScene(QPointF(0, 0)), QSizeF(pill->width(), pill->height()));
+            QVERIFY(r.width() >= 28);
+            QVERIFY2(QRectF(0, 0, 1280, 800).contains(r), qPrintable(QStringLiteral("slice %1 pill off screen").arg(k)));
+            const QPointF c = r.center();
+            QVERIFY(std::hypot(c.x() - hub.x(), c.y() - hub.y()) - r.width() / 2 >= hubRadius);
+        }
+    }
+
     void restoredPieReblooms()
     {
         QQmlComponent component(&m_engine);

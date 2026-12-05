@@ -5,6 +5,12 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-04, evening: a magnified preview for small icons
+
+The maintainer, relayed by the integration session, quoted: "Accept small icons, but if the icons get too small to see clearly a magnified preview pill should appear on the outside edge of the slice, large enough to understand what it is." Details from the integration session: the aimed slice only, with the aim highlight's timing; threshold 16 px × zoom, preview 28 px × zoom, both theme-tunable; the pill stays on screen.
+
+**Built as:** slice map fields `iconSmall`, `previewX`, `previewY`, `previewSize`; `PieController.minIconSize` and `previewIconSize`; PlaceholderLook draws the pill (`docs/looks.md`).
+
 ## 2026-12-04, evening: icons, not labels, in slices
 
 The maintainer, relayed by the integration session, quoted: "Remove the text labels that show up under icons when highlighting them in the pie slices. Leave them present in the hub when highlighted, and as the fallback. Ensure that icon scaling is such so that they dynamically scale so that they are not cut off within skinnier slices."

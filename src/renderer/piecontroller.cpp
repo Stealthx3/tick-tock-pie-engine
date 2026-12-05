@@ -7,6 +7,7 @@
 #include "contextmenuguard.h"
 #include "rememberedzoom.h"
 
+#include <algorithm>
 #include <KLocalizedString>
 #include <menuformat.h>
 
@@ -379,6 +380,22 @@ void PieController::setInput(const QString &input)
         Q_EMIT changed();
     }
 }
+void PieController::setMinIconSize(qreal size)
+{
+    if (size > 0 && size != m_minIconSize) {
+        m_minIconSize = size;
+        Q_EMIT changed();
+    }
+}
+
+void PieController::setPreviewIconSize(qreal size)
+{
+    if (size > 0 && size != m_previewIconSize) {
+        m_previewIconSize = size;
+        Q_EMIT changed();
+    }
+}
+
 QString PieController::backTarget() const
 {
     return q(m_engine.backTarget());
@@ -629,6 +646,18 @@ IconBox iconBoxOf(const PieGeometry &g, const SliceGeometry &s)
     return g.form == PieForm::List ? IconBox{} : iconBox(g, s);
 }
 
+// Where a too-small icon's magnified preview goes (decided 2026-12-04): a
+// pill of side `pill` just past the rim on the slice's centre line, moved
+// inward as far as it must to stay wholly on screen.
+Point previewAt(const PieGeometry &g, const SliceGeometry &s, double pill, double gap, const QRectF &screen)
+{
+    Point p = pointAt(g.center, s.center, g.radius + gap + pill / 2);
+    const double half = pill / 2;
+    p.x = std::clamp(p.x, screen.left() + half, std::max(screen.left() + half, screen.right() - half));
+    p.y = std::clamp(p.y, screen.top() + half, std::max(screen.top() + half, screen.bottom() - half));
+    return p;
+}
+
 Point hubText(const PieGeometry &g)
 {
     if (g.form != PieForm::EdgeFan && g.form != PieForm::CornerFan) {
@@ -645,6 +674,11 @@ QVariantList PieController::levels() const
         return out;
     }
     const auto &levels = m_engine.levels();
+    // The preview pill: the icon plus a 6 px margin, 6 px past the rim (times
+    // zoom). PLACEHOLDER margins.
+    const double previewMargin = 6 * zoom();
+    const auto previewPill = [&] { return m_previewIconSize * zoom() + 2 * previewMargin; };
+    const auto previewGap = [&] { return previewMargin; };
     QStringList path; // ids from the root's first level down to this level
     for (std::size_t i = 0; i < levels.size(); ++i) {
         const Level &l = levels[i];
@@ -660,6 +694,7 @@ QVariantList PieController::levels() const
         for (const SliceGeometry &s : g.slices) {
             const MenuItem &item = l.item->items[s.index];
             const IconBox box = iconBoxOf(g, s);
+            const Point preview = previewAt(g, s, previewPill(), previewGap(), m_screen);
             slices << QVariantMap{{QStringLiteral("index"), int(s.index)},
                                   {QStringLiteral("from"), s.from},
                                   {QStringLiteral("to"), s.to},
@@ -671,6 +706,10 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("iconY"), box.center.y},
                                   {QStringLiteral("iconRadius"), box.distance},
                                   {QStringLiteral("iconSize"), box.side},
+                                  {QStringLiteral("iconSmall"), box.side > 0 && box.side < m_minIconSize * zoom()},
+                                  {QStringLiteral("previewSize"), m_previewIconSize * zoom()},
+                                  {QStringLiteral("previewX"), preview.x},
+                                  {QStringLiteral("previewY"), preview.y},
                                   {QStringLiteral("shortcut"), q(item.shortcut)},
                                   {QStringLiteral("submenu"), item.isSubmenu()},
                                   {QStringLiteral("id"), q(item.id)},
@@ -691,6 +730,7 @@ QVariantList PieController::levels() const
             // true, index -1, named after the level it goes back to.
             const MenuItem &to = *levels[i - 1].item;
             const IconBox backBox = iconBoxOf(g, g.back);
+            const Point backPreview = previewAt(g, g.back, previewPill(), previewGap(), m_screen);
             slices << QVariantMap{{QStringLiteral("index"), -1},
                                   {QStringLiteral("back"), true},
                                   {QStringLiteral("from"), g.back.from},
@@ -703,6 +743,10 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("iconY"), backBox.center.y},
                                   {QStringLiteral("iconRadius"), backBox.distance},
                                   {QStringLiteral("iconSize"), backBox.side},
+                                  {QStringLiteral("iconSmall"), backBox.side > 0 && backBox.side < m_minIconSize * zoom()},
+                                  {QStringLiteral("previewSize"), m_previewIconSize * zoom()},
+                                  {QStringLiteral("previewX"), backPreview.x},
+                                  {QStringLiteral("previewY"), backPreview.y},
                                   {QStringLiteral("shortcut"), QString()},
                                   {QStringLiteral("submenu"), false},
                                   {QStringLiteral("id"), QString()},

@@ -29,6 +29,13 @@ class PieController : public QObject
     /// PieInputArea) sets it as the active input changes; anything else reads
     /// as "mouse".
     Q_PROPERTY(QString input READ input WRITE setInput NOTIFY changed)
+    /// Below this icon side (px, times zoom) a slice's icon is too small to
+    /// read: its map says `iconSmall` and the look shows a magnified preview of
+    /// the aimed slice past the rim (decided 2026-12-04). A theme may tune it.
+    /// PLACEHOLDER 16.
+    Q_PROPERTY(qreal minIconSize READ minIconSize WRITE setMinIconSize NOTIFY changed)
+    /// The icon side in that preview (px, times zoom). PLACEHOLDER 28.
+    Q_PROPERTY(qreal previewIconSize READ previewIconSize WRITE setPreviewIconSize NOTIFY changed)
     Q_PROPERTY(qreal zoom READ zoom NOTIFY changed)
     /// The open menu was summoned in the List form (summonJson's "list"):
     /// every level is a list (rule 2.41).
@@ -245,6 +252,10 @@ public:
     bool hubAimed() const;
     QString input() const;
     void setInput(const QString &input);
+    qreal minIconSize() const { return m_minIconSize; }
+    void setMinIconSize(qreal size);
+    qreal previewIconSize() const { return m_previewIconSize; }
+    void setPreviewIconSize(qreal size);
     QString backTarget() const;
     void setBackTarget(const QString &target);
     QVariantList levels() const;
@@ -292,6 +303,8 @@ private:
     ticktock::pieengine::PieStateMachine m_engine;
     QRectF m_screen{0, 0, 1920, 1080};
     QString m_input = QStringLiteral("mouse");
+    qreal m_minIconSize = 16;
+    qreal m_previewIconSize = 28;
     /// Set by the host; 0: read from the screen (updateDensity()).
     qreal m_hostPixelsPerMm = 0;
     /// Reads the density for m_screen into the engine.
