@@ -226,6 +226,8 @@ Item {
                     // A gap (an empty slot, rule 2.30) keeps its sector but
                     // draws nothing and is not exposed to screen readers.
                     visible: slice.modelData.gap !== true
+                    // The aimed slice above its neighbours, for its preview pill.
+                    z: slice.modelData.aimed === true ? 1 : 0
                     Accessible.ignored: slice.modelData.gap === true
                     // Screen readers (docs/accessibility.md).
                     Accessible.role: modelData.back ? Accessible.Button : Accessible.MenuItem
@@ -349,6 +351,32 @@ Item {
                         height: width
                         x: slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2
                         y: slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2
+                    }
+                    // An icon too small to read (iconSmall) shows magnified on a
+                    // pill past the rim while its slice is aimed, with the aim
+                    // fill's timing (decided 2026-12-04).
+                    Rectangle {
+                        id: iconPreview
+                        objectName: "iconPreview"
+                        readonly property bool shown: slice.modelData.aimed === true && slice.modelData.iconSmall === true && sliceIcon.valid
+                        readonly property real margin: 6 * view.controller.zoom
+                        width: (slice.modelData.previewSize ?? 0) + 2 * margin
+                        height: width
+                        radius: width / 2
+                        x: (slice.modelData.previewX ?? 0) - width / 2
+                        y: (slice.modelData.previewY ?? 0) - height / 2
+                        color: palette.base
+                        border.color: palette.highlight
+                        border.width: 2
+                        visible: opacity > 0
+                        opacity: shown ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: iconPreview.shown ? view.fillMs : view.drainMs } }
+                        PieIcon {
+                            anchors.centerIn: parent
+                            width: slice.modelData.previewSize ?? 0
+                            height: width
+                            name: sliceIcon.name
+                        }
                     }
                     Text {
                         objectName: "sliceLabel"
