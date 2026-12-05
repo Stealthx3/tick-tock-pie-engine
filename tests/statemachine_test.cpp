@@ -186,12 +186,13 @@ private Q_SLOTS:
         PieStateMachine pie;
         pie.summon(menu, {960, 1075}, screen, Mode::ChildRing, false, false);
         const PieGeometry base = pie.levels().back().geometry;
-        pie.step(1); // slot 0: item 2, on the left
-        QCOMPARE(pie.aimed().value_or(99), 2u);
+        pie.step(2); // the middle slot: item 0, straight up (as given it would be on the left)
+        QCOMPARE(pie.aimed().value_or(99), 0u);
+        QVERIFY(std::fabs(std::remainder(sliceFor(base, 0)->center, 360.0)) < 1e-9);
         pie.select();
         QCOMPARE(pie.levels().size(), 2u);
         const PieGeometry &ring = pie.levels().back().geometry;
-        QVERIFY(std::fabs(std::remainder(ring.spanStart + ring.span / 2 - sliceFor(base, 2)->center, 360.0)) < 1e-9);
+        QVERIFY(std::fabs(std::remainder(ring.spanStart + ring.span / 2 - sliceFor(base, 0)->center, 360.0)) < 1e-9);
     }
 
     void sameStrokeEveryModeEveryZoom_data()
