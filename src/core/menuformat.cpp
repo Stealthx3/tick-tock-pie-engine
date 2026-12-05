@@ -382,38 +382,79 @@ std::vector<std::string> kconfigList(const QString &value)
     return out;
 }
 
-// The [Layouts] group of one KConfig file: key to raw value.
-QHash<QString, QString> readLayoutsGroup(const QString &file)
+// One KConfig value, not a list: KConfig's escapes undone.
+QString kconfigValue(const QString &value)
 {
-    QHash<QString, QString> keys;
+    QString out;
+    for (qsizetype i = 0; i < value.size(); ++i) {
+        const QChar c = value.at(i);
+        if (c == QLatin1Char('\\') && i + 1 < value.size()) {
+            const QChar n = value.at(++i);
+            out += n == QLatin1Char('s') ? QStringLiteral(" ") : n == QLatin1Char('t') ? QStringLiteral("\t") : n == QLatin1Char('n') ? QStringLiteral("\n") : QString(n);
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+// The [Layouts] and [Icons][...] groups of one KConfig file, by group (as
+// written between the outer brackets: "Layouts", "Icons][home"), then key to
+// raw value.
+using Groups = QHash<QString, QHash<QString, QString>>;
+Groups readGroups(const QString &file)
+{
+    Groups groups;
     QFile f(file);
     if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        return keys;
+        return groups;
     }
-    bool inGroup = false;
+    QString group;
+    bool wanted = false;
     while (!f.atEnd()) {
         const QString line = QString::fromUtf8(f.readLine()).trimmed();
-        if (line.startsWith(QLatin1Char('['))) {
-            inGroup = line == QLatin1String("[Layouts]");
+        if (line.startsWith(QLatin1Char('[')) && line.endsWith(QLatin1Char(']'))) {
+            group = line.mid(1, line.size() - 2);
+            wanted = group == QLatin1String("Layouts") || group.startsWith(QLatin1String("Icons]["));
             continue;
         }
         const qsizetype eq = line.indexOf(QLatin1Char('='));
-        if (!inGroup || line.startsWith(QLatin1Char('#')) || eq <= 0) {
+        if (!wanted || line.startsWith(QLatin1Char('#')) || eq <= 0) {
             continue;
         }
         const QString key = line.left(eq).trimmed();
-        if (!key.contains(QLatin1Char('['))) { // No locale or flagged keys.
-            keys.insert(key, line.mid(eq + 1).trimmed());
+        if (!key.endsWith(QLatin1Char(']'))) { // No locale or flagged keys.
+            groups[group].insert(key, line.mid(eq + 1).trimmed());
         }
     }
-    return keys;
+    return groups;
 }
 
-void applyLevel(MenuItem &level, const std::string &key, const std::vector<QHash<QString, QString>> &configs, const QJsonObject *descriptor)
+void applyLevel(MenuItem &level, const std::string &key, const std::vector<Groups> &configs, const QJsonObject *descriptor)
 {
+    // The person's icons (tick-tock-themes, [Icons][<pie id>]): by the item's
+    // id, which for an app or folder slot is its whole layout entry.
+    const QString iconGroup = QLatin1String("Icons][") + QString::fromStdString(key);
+    for (MenuItem &child : level.items) {
+        if (child.gap || child.id.empty()) {
+            continue;
+        }
+        const QString id = QString::fromStdString(child.id);
+        for (const Groups &c : configs) { // the user's file first
+            const auto g = c.constFind(iconGroup);
+            if (g != c.constEnd() && g->contains(id)) {
+                const QString icon = kconfigValue(g->value(id));
+                if (!icon.isEmpty()) {
+                    child.icon = icon.toStdString();
+                }
+                break;
+            }
+        }
+    }
     const auto stored = [&](const char *form) -> std::optional<std::vector<std::string>> {
         const QString k = QString::fromStdString(key) + QLatin1Char('@') + QLatin1String(form);
-        for (const auto &c : configs) { // the user's file first
+        for (const Groups &all : configs) { // the user's file first
+            const QHash<QString, QString> c = all.value(QStringLiteral("Layouts"));
             if (c.contains(k)) {
                 std::vector<std::string> list = kconfigList(c.value(k));
                 return list.empty() ? std::nullopt : std::optional(list);
@@ -451,11 +492,11 @@ void applyLevel(MenuItem &level, const std::string &key, const std::vector<QHash
 
 void applyPieLayouts(Menu &menu, const std::string &pieId, const std::string &configFile, const std::string &descriptorFile)
 {
-    std::vector<QHash<QString, QString>> configs;
+    std::vector<Groups> configs;
     const QStringList files = configFile.empty() ? QStandardPaths::locateAll(QStandardPaths::GenericConfigLocation, QStringLiteral("ticktockrc"))
                                                  : QStringList{QString::fromStdString(configFile)};
     for (const QString &f : files) {
-        configs.push_back(readLayoutsGroup(f));
+        configs.push_back(readGroups(f));
     }
     const QString path = descriptorFile.empty()
         ? QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("tick-tock/pies/%1.json").arg(QString::fromStdString(pieId)))

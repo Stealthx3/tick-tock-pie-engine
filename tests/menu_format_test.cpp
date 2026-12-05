@@ -48,6 +48,49 @@ private Q_SLOTS:
 
     // Owners' helper: the stored order, else the descriptor's default, for
     // each form; submenus by their dotted key.
+    // The person's icons ([Icons][<pie id>], tick-tock-themes): by item id,
+    // the whole entry for an app slot, a submenu under its dotted key; the
+    // other items keep their own icon.
+    void applyPieLayoutsSetsIconOverrides()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString rc = dir.filePath(QStringLiteral("ticktockrc"));
+        QFile f(rc);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("[Icons][home]\nsettings=preferences-system-symbolic\napp:org.kde.dolphin=/usr/share/pixmaps/my\\sicon.png\n"
+                "\n[Icons][home.sub]\nx0=starred\n\n[Icons][other]\nfiles=nope\n\n[Layouts]\nhome@fan=item:settings\n");
+        f.close();
+        Menu menu;
+        menu.root.id = "home";
+        menu.root.label = "Home";
+        MenuItem settings, dolphin, files, sub;
+        settings.id = "settings";
+        settings.label = "Settings";
+        settings.icon = "configure";
+        settings.action.type = "t";
+        dolphin.id = "app:org.kde.dolphin";
+        dolphin.label = "Dolphin";
+        dolphin.icon = "org.kde.dolphin";
+        dolphin.kind = "app";
+        dolphin.action.type = "t";
+        files = settings;
+        files.id = "files";
+        files.icon = "folder";
+        sub.id = "sub";
+        sub.label = "Sub";
+        sub.items = testmenus::leaves("x", 2);
+        sub.items[1].icon = "own";
+        menu.root.items = {settings, dolphin, files, sub};
+        applyPieLayouts(menu, "home", rc.toStdString(), dir.filePath(QStringLiteral("none.json")).toStdString());
+        QCOMPARE(menu.root.items[0].icon, std::string("preferences-system-symbolic")); // a top-level item
+        QCOMPARE(menu.root.items[1].icon, std::string("/usr/share/pixmaps/my icon.png")); // an app slot, by its entry; a path
+        QCOMPARE(menu.root.items[2].icon, std::string("folder")); // no key: its own
+        QCOMPARE(menu.root.items[3].items[0].icon, std::string("starred")); // a submenu item
+        QCOMPARE(menu.root.items[3].items[1].icon, std::string("own"));
+        QCOMPARE(*menu.root.layouts.fan, std::vector<std::string>{"item:settings"}); // layouts still read
+    }
+
     void applyPieLayoutsReadsSettingsAndDescriptor()
     {
         QTemporaryDir dir;

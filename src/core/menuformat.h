@@ -42,7 +42,12 @@ std::string writeMenu(const Menu &menu, bool pretty = true);
 /// way: a corner fan follows the fan, a fan follows the items' own order,
 /// which the owner builds from "<pie id>" as before. Empty files mean the
 /// standard places (the first ticktockrc in the XDG config dirs that has the
-/// key; the descriptor in the XDG data dirs). Reads only; changes nothing else.
+/// key; the descriptor in the XDG data dirs). It first sets the icons the
+/// person chose (`[Icons][<pie id>]`, a submenu `[Icons][<pie id>.<submenu
+/// id>]`: item id = icon name or absolute image path; an app or folder slot is
+/// keyed by its whole layout entry, so give such items that entry as id).
+/// Call it whenever the menu is built, so changes written with
+/// KConfig::Notify show at the next summon. Reads only; changes nothing else.
 void applyPieLayouts(Menu &menu, const std::string &pieId, const std::string &configFile = {}, const std::string &descriptorFile = {});
 
 } // namespace ticktock::pieengine
