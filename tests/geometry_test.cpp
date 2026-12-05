@@ -249,6 +249,30 @@ private Q_SLOTS:
         QVERIFY(ring.radius > root.radius);
     }
 
+    // Exit check (plan 5.1): a child ring's arc slices also reach the screen
+    // edge at every zoom, around any slice of the pie they came from.
+    void childArcSectorsReachTheScreenEdge_data()
+    {
+        QTest::addColumn<double>("zoom");
+        QTest::addColumn<int>("from");
+        for (double z : {0.5, 1.0, 2.0}) {
+            for (int k : {0, 3, 6}) {
+                QTest::addRow("zoom %.1f, around slice %d", z, k) << z << k;
+            }
+        }
+    }
+
+    void childArcSectorsReachTheScreenEdge()
+    {
+        QFETCH(double, zoom);
+        QFETCH(int, from);
+        const PieGeometry root = layoutLevel(8, {}, {960, 540}, screen, zoom, 0, 0, m);
+        PieGeometry ring = layoutLevel(5, {}, {0, 0}, screen, zoom, 1, 1, m, &root);
+        shapeAsArc(ring, root.slices[std::size_t(from)].center, root, m);
+        QCOMPARE(int(ring.form), int(PieForm::Arc));
+        expectSectorsReachEdge(ring);
+    }
+
     // A fan placed by its host (pies opened from The Timepiece, rule 4.2):
     // the apex stays exactly where the host put it, even right at the screen
     // edge, in the form and direction the host asked for, with no hub drawn

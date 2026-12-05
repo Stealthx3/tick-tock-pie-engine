@@ -26,9 +26,18 @@ target_compile_definitions(tick-tock-pie-engine.core.robustness PRIVATE
 # The renderer: PieView and PieController from the built QML module.
 if(TICKTOCK_BUILD_RENDERER)
     find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Quick)
-    ecm_add_test(renderer_test.cpp
-        TEST_NAME tick-tock-pie-engine.renderer.pieview
-        LINK_LIBRARIES Qt6::Quick Qt6::Test)
+    # On a session bus of its own where dbus-run-session is there: its pies
+    # claim the one-pie name (docs/one-pie.md), and a pie from another
+    # process on a shared bus would close them mid-test.
+    add_executable(tick-tock-pie-engine.renderer.pieview renderer_test.cpp)
+    target_link_libraries(tick-tock-pie-engine.renderer.pieview PRIVATE Qt6::Quick Qt6::Test)
+    find_program(DBUS_RUN_SESSION dbus-run-session)
+    if(DBUS_RUN_SESSION)
+        add_test(NAME tick-tock-pie-engine.renderer.pieview
+            COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:tick-tock-pie-engine.renderer.pieview>)
+    else()
+        add_test(NAME tick-tock-pie-engine.renderer.pieview COMMAND tick-tock-pie-engine.renderer.pieview)
+    endif()
     target_compile_definitions(tick-tock-pie-engine.renderer.pieview PRIVATE
         QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin"
         EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json"
