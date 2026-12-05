@@ -21,9 +21,10 @@ Item {
     /// feel; 0 turns animation off.
     property real motionScale: -1
     /// The host hides what is on the slices (icons, labels, chevrons, badges,
-    /// spinners, the preview pill) while it draws copies of them elsewhere,
-    /// e.g. home-search's pie-to-search morph flying the icons into its list.
-    /// The disc, slice borders, rim, ticks and hub stay, so the host can
+    /// spinners, the preview pill) and the hub's text and icon while it draws
+    /// copies of them elsewhere, e.g. home-search's pie-to-search morph flying
+    /// the icons into its list as the hub becomes its search field. The disc,
+    /// slice borders, rim, ticks and the hub's disc stay, so the host can
     /// fade them with the view's opacity. Passed to a look that declares it.
     property bool slicesContentHidden: false
     /// The factor for every effect now: the override, or AllEffects.

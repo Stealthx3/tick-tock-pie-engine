@@ -34,8 +34,9 @@ Item {
     /// every effect follows motionScale.
     property QtObject speed: null
     /// PieView.slicesContentHidden: the slices' icons, labels (with their
-    /// chevrons), badges, spinners and the preview pill are not drawn; the
-    /// wedges, their borders and the hub are (docs/looks.md).
+    /// chevrons), badges, spinners and the preview pill are not drawn, nor
+    /// the hub's text and icon (or the plate's); the wedges, their borders
+    /// and the hub's disc are (docs/looks.md).
     property bool slicesContentHidden: false
     function factor(effect) { return speed ? speed[effect] : motionScale }
 
@@ -523,9 +524,10 @@ Item {
             color: palette.highlight
         }
         Column {
+            objectName: "hubContent"
             // PLACEHOLDER: a hollow ring's hub text sits low in the opening;
             // with a plate (hubless) it is on the plate instead.
-            visible: !(hub.lv && hub.lv.hubless)
+            visible: !(hub.lv && hub.lv.hubless) && !view.slicesContentHidden
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.verticalCenter: parent.verticalCenter
             // A fan's text sits in the visible half of its hub (hubTextX/Y).
@@ -588,6 +590,7 @@ Item {
         border.width: 1
         Column {
             id: plateColumn
+            visible: !view.slicesContentHidden
             anchors.centerIn: parent
             PieIcon {
                 objectName: "plateIcon"
