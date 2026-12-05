@@ -855,7 +855,10 @@ private Q_SLOTS:
                 width: 1280; height: 800; visible: true
                 property alias controller: pie
                 function summon(json) { return pie.summonJson(json, 4, 796, PieController.NodeChain, false, false, "test") }
-                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                // The engine's own metrics fit 18.9 px icons in this fan; a
+                // theme with a narrower band reaches ~10 px. Tuned up here as a
+                // theme would, so the icons count as small.
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; minIconSize: 24 }
                 PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
             }
         )", QUrl(QStringLiteral("file:///renderer_preview.qml")));
