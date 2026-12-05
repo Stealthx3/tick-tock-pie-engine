@@ -25,6 +25,7 @@ The model holds no geometry and no look: where slices point on screen, edge fans
 | `busy` | boolean | no (version 2), default `false` | Still loading, such as a scan not in yet (the Timepiece's Wi-Fi list, decision 46). The item keeps its slot, shows a spinner instead of its icon, is dimmed, takes no aim and cannot be chosen. It needs no action: a placeholder such as "Searching…" is a busy item. |
 | `gap` | boolean | no (version 2), default `false` | An empty slot: the slice keeps its place and its direction, so every other slice keeps its own (rule 2.30), but nothing is drawn there, it takes no aim, is never chosen and is not exposed to screen readers. `{"gap": true}` needs no `id` or `label` (an `id`, if given, is still unique among its siblings) and may carry no `action`, `items`, `control`, `shortcut` or `checked`. The root is never a gap. For pie layouts edited in System Settings (tick-tock-themes, `docs/pie-layouts.md`, entry `empty`). |
 | `badge` | string, at most 4 characters | no (version 2) | A short mark on the slice, such as how many unread notifications an app has (plate nt-history: "5", "99+"). Looks draw it as a small badge on the slice's rim and say it after the slice's description. A gap has none. |
+| `layouts` | object | no (version 2), submenus and the root | This level's slot order in the fan forms: `fan` (an edge fan) and `corner` (a corner fan), each an array of entries, `"item:<id>"` (a child by its `id`) or `"empty"` (a slot that stays empty), listed along the fan's sweep from its counter-clockwise end (a bottom-edge fan: left to right, 9 o'clock to 3 o'clock). See "Layouts per form" below. |
 | `items` | array of items | no | Present and not empty: the item is a submenu. |
 
 ### Controls
@@ -110,6 +111,18 @@ if (!result.menu) { /* result.errors */ }
 
 Components can also build `Menu` values directly in code; `validate()` checks the same rules.
 
+## Layouts per form
+
+A pie's slices may be arranged differently in each form it opens in (tick-tock-themes, `docs/pie-layouts.md`, "Forms"; the Full pie, Fan and Half-fan tabs of System Settings → Pies). The form is decided when the pie opens, by the edge and corner rule (rule 1.6) or by the host's anchor, so the menu carries the fan orders and the engine picks:
+
+- a full pie (and a list, reel or control) shows `items` in their own order;
+- an edge fan shows `layouts.fan`; without it, `items` in their own order;
+- a corner fan shows `layouts.corner`; without it, `layouts.fan`; without that, `items` in their own order.
+
+Entry k is slot k along the sweep from the fan's counter-clockwise end: an edge fan on the bottom edge runs from 9 o'clock to 3, on the left edge from 12 to 6, on the top edge from 3 to 9; a corner fan likewise from its counter-clockwise end (bottom-left: 12 to 3). `"empty"`, an id no child has, a gap child, or a child named twice keeps its slot empty: its sector stays, nothing is drawn there and nothing is aimed. A child that no entry names is not on that form's pie, and its shortcut does nothing there. A list that names no child counts as absent. Slices keep their item's index, so `chooseItem`, `setDescription` and the level maps (`index`) mean the same item in every form; keys step along the drawn order. A list with more than eight slots is shown as given (rule 2.21).
+
+Owners whose pies are edited in System Settings fill `layouts` with `applyPieLayouts(menu, pieId)` (`menuformat.h`): for each level it takes the stored `[Layouts]` key of ticktockrc (`<pie id>@fan`, `<pie id>@corner`, a submenu `<pie id>.<submenu id>@fan`), else, for the root, the descriptor's `layoutFan` and `layoutCorner` (`tick-tock/pies/<pie id>.json`). The engine does the rest of the fallbacks above. The full pie's own order (`<pie id>`, the descriptor's `layout`) is still the owner's to build into `items`.
+
 ## Changes
 
 | Version | Date | Change |
@@ -122,3 +135,4 @@ Components can also build `Menu` values directly in code; `validate()` checks th
 | 2 | 2026-12-02 | Additive: `accessibleDescription` on items, the text a screen reader says in place of `description` (empty: nothing). A version 1 reader warns and skips it. `setDescription(path, text[, accessibleDescription])` sets both live; leaving the third out clears it. |
 | 2 | 2026-12-04 | Additive: `gap` items, empty slots that keep every other slice's direction (rule 2.30), for edited pie layouts. A version 1 reader warns about `gap` and skips it. |
 | 2 | 2026-12-04 | Additive: `badge` on items, a short mark drawn on the slice's rim (plate nt-history). A version 1 reader warns and skips it. |
+| 2 | 2026-12-04 | Additive: `layouts` on submenus and the root (`fan`, `corner`): the slot order when the level opens as an edge or corner fan ("Layouts per form"). A version 1 reader warns and skips it. `applyPieLayouts()` fills it from ticktockrc and the pie's descriptor. |

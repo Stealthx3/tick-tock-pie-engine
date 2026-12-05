@@ -159,12 +159,28 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
         PieGeometry ring = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, i - base, m_metrics, &m_levels[base].geometry);
         const PieGeometry &from = m_levels[i - 1].geometry;
         const std::size_t chosen = m_levels[i].chosenFromParent;
-        if (chosen < from.slices.size()) {
-            shapeAsArc(ring, from.slices[chosen].center, m_levels[base].geometry, m_metrics);
+        if (const SliceGeometry *s = sliceFor(from, chosen)) {
+            shapeAsArc(ring, s->center, m_levels[base].geometry, m_metrics);
         }
         return ring;
     }
-    PieGeometry g = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, i == 0 && m_anchor ? &*m_anchor : nullptr);
+    const Anchor *anchor = i == 0 && m_anchor ? &*m_anchor : nullptr;
+    PieGeometry g = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor);
+    // A fan in its own order (tick-tock-themes' layouts per form): the form
+    // is known only now, from where the pie opens or from the host's anchor.
+    if (g.form == PieForm::EdgeFan || g.form == PieForm::CornerFan) {
+        if (const auto order = slotOrder(item, g.form == PieForm::CornerFan)) {
+            std::vector<bool> slotEnabled;
+            for (const auto &slot : *order) {
+                slotEnabled.push_back(slot && enabled[*slot]);
+            }
+            PieGeometry arranged = layoutLevel(order->size(), slotEnabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor);
+            if (arranged.form == g.form) { // More slots could make it a list: then as given.
+                arrangeSlices(arranged, *order);
+                g = std::move(arranged);
+            }
+        }
+    }
     // A child pie in a node chain: a slice pointing back at the previous node
     // is offset (decided 2026-12-01, 32). The Back slice is off for now.
     const Level *parent = i > 0 ? &m_levels[i - 1] : nullptr;
@@ -225,7 +241,8 @@ void PieStateMachine::relayout()
             // Coming from child rings: place the level past its parent's rim
             // in the direction it was chosen (PLACEHOLDER).
             const PieGeometry &parent = m_levels[i - 1].geometry;
-            const double angle = parent.slices.empty() ? 0 : parent.slices[m_levels[i].chosenFromParent].center;
+            const SliceGeometry *from = sliceFor(parent, m_levels[i].chosenFromParent);
+            const double angle = from ? from->center : 0;
             at = pointAt(parent.center, angle, parent.radius + m_metrics.commitDistancePx());
         }
         m_levels[i].geometry = layoutFor(i, at);
@@ -415,19 +432,37 @@ void PieStateMachine::step(int delta)
     if (!m_open || delta == 0 || controlActive() || m_levels.back().item->items.empty()) {
         return;
     }
+    // In the order the slots are drawn: a fan may show its items in its own
+    // order (slotOrder()); lists, reels and controls in item order.
     const auto &items = m_levels.back().item->items;
-    const auto n = int(items.size());
-    int i = m_aimed ? int(*m_aimed) : (delta > 0 ? -1 : 0);
+    std::vector<std::size_t> slots;
+    for (const SliceGeometry &sl : m_levels.back().geometry.slices) {
+        if (sl.index < items.size()) {
+            slots.push_back(sl.index);
+        }
+    }
+    if (slots.empty()) {
+        for (std::size_t k = 0; k < items.size(); ++k) {
+            slots.push_back(k);
+        }
+    }
+    const auto n = int(slots.size());
+    int i = delta > 0 ? -1 : 0;
+    if (m_aimed) {
+        const auto at = std::find(slots.begin(), slots.end(), *m_aimed);
+        i = at == slots.end() ? i : int(at - slots.begin());
+    }
     const int dir = delta > 0 ? 1 : -1;
     for (int steps = 0; steps < std::abs(delta); ++steps) {
         for (int tries = 0; tries < n; ++tries) {
             i = ((i + dir) % n + n) % n;
-            if (items[std::size_t(i)].enabled && choosable(items[std::size_t(i)])) {
+            const MenuItem &it = items[slots[std::size_t(i)]];
+            if (it.enabled && choosable(it)) {
                 break;
             }
         }
     }
-    aim(std::size_t(i));
+    aim(slots[std::size_t(i)]);
 }
 
 void PieStateMachine::select()
@@ -446,7 +481,9 @@ bool PieStateMachine::quickSelect(const std::string &shortcut)
     }
     const auto &items = m_levels.back().item->items;
     for (std::size_t i = 0; i < items.size(); ++i) {
-        if (items[i].shortcut == shortcut && items[i].enabled && choosable(items[i])) {
+        const PieGeometry &g = m_levels.back().geometry;
+        const bool onPie = g.form == PieForm::Reel || g.form == PieForm::Control || sliceFor(g, i); // not on this form's pie: no
+        if (onPie && items[i].shortcut == shortcut && items[i].enabled && choosable(items[i])) {
             aim(i);
             choose(i, std::nullopt, false);
             return true;
@@ -604,7 +641,8 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
         } else if (parent.form == PieForm::List) {
             next.openedAt = {parent.center.x + parent.width, parent.center.y + parent.rowHeight * double(slice)};
         } else {
-            next.openedAt = pointAt(parent.center, parent.slices[slice].center, parent.radius + m_metrics.commitDistancePx());
+            const SliceGeometry *from = sliceFor(parent, slice);
+            next.openedAt = pointAt(parent.center, from ? from->center : 0, parent.radius + m_metrics.commitDistancePx());
         }
     } else if (parent.form == PieForm::List) {
         // Child rings reach no further than the third level; below it a list

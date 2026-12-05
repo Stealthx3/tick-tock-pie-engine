@@ -6,10 +6,14 @@
 
 #include "menuformat.h"
 
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QHash>
 #include <QSet>
+#include <QStandardPaths>
+#include <QStringList>
 
 namespace ticktock::pieengine
 {
@@ -25,7 +29,7 @@ const QSet<QString> itemKeys = {QStringLiteral("id"),
                                 QStringLiteral("action"),
                                 QStringLiteral("items")};
 // Added in version 2: controls are slices (docs/menu-model.md, "Changes").
-const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked"), QStringLiteral("busy"), QStringLiteral("accessibleDescription"), QStringLiteral("gap"), QStringLiteral("badge")};
+const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked"), QStringLiteral("busy"), QStringLiteral("accessibleDescription"), QStringLiteral("gap"), QStringLiteral("badge"), QStringLiteral("layouts")};
 
 std::string str(const QString &s)
 {
@@ -103,6 +107,33 @@ bool readItem(const QJsonObject &o, const std::string &path, int version, MenuIt
                 ok = false;
             } else {
                 item.badge = str(v.toString());
+            }
+        }
+        if (const QJsonValue v = o.value(QStringLiteral("layouts")); !v.isUndefined()) {
+            if (!v.isObject()) {
+                r.errors.push_back(path + ": \"layouts\" must be an object");
+                ok = false;
+            } else {
+                const QJsonObject l = v.toObject();
+                for (auto it = l.begin(); it != l.end(); ++it) {
+                    const bool fan = it.key() == QLatin1String("fan");
+                    if (!fan && it.key() != QLatin1String("corner")) {
+                        r.warnings.push_back(path + ": unknown layout \"" + str(it.key()) + "\" ignored");
+                        continue;
+                    }
+                    std::vector<std::string> entries;
+                    bool strings = it.value().isArray();
+                    for (const QJsonValue &e : it.value().toArray()) {
+                        strings = strings && e.isString();
+                        entries.push_back(str(e.toString()));
+                    }
+                    if (!strings) {
+                        r.errors.push_back(path + ": layout \"" + str(it.key()) + "\" must be an array of strings");
+                        ok = false;
+                    } else {
+                        (fan ? item.layouts.fan : item.layouts.corner) = entries;
+                    }
+                }
             }
         }
         if (const QJsonValue v = o.value(QStringLiteral("gap")); !v.isUndefined()) {
@@ -234,6 +265,19 @@ QJsonObject writeItem(const MenuItem &item)
     if (!item.badge.empty()) {
         o[QStringLiteral("badge")] = QString::fromStdString(item.badge);
     }
+    if (item.layouts.fan || item.layouts.corner) {
+        QJsonObject l;
+        for (const auto &[key, list] : {std::pair{QStringLiteral("fan"), &item.layouts.fan}, std::pair{QStringLiteral("corner"), &item.layouts.corner}}) {
+            if (*list) {
+                QJsonArray a;
+                for (const std::string &e : **list) {
+                    a.append(QString::fromStdString(e));
+                }
+                l[key] = a;
+            }
+        }
+        o[QStringLiteral("layouts")] = l;
+    }
     if (item.accessibleDescription) {
         o[QStringLiteral("accessibleDescription")] = QString::fromStdString(*item.accessibleDescription);
     }
@@ -296,6 +340,117 @@ std::string writeMenu(const Menu &menu, bool pretty)
                           {QStringLiteral("version"), MenuFormatVersion},
                           {QStringLiteral("menu"), writeItem(menu.root)}};
     return QJsonDocument(top).toJson(pretty ? QJsonDocument::Indented : QJsonDocument::Compact).toStdString();
+}
+
+namespace
+{
+// One list value as KConfig writes it: comma separated, "\\," a comma in an
+// entry, and KConfig's escapes (backslash, s, t, n after a backslash).
+std::vector<std::string> kconfigList(const QString &value)
+{
+    std::vector<std::string> out;
+    QString cur;
+    for (int i = 0; i < value.size(); ++i) {
+        const QChar c = value.at(i);
+        if (c == QLatin1Char('\\') && i + 1 < value.size()) {
+            const QChar n = value.at(++i);
+            cur += n == QLatin1Char('s') ? QStringLiteral(" ") : n == QLatin1Char('t') ? QStringLiteral("\t") : n == QLatin1Char('n') ? QStringLiteral("\n") : QString(n);
+        } else if (c == QLatin1Char(',')) {
+            out.push_back(cur.toStdString());
+            cur.clear();
+        } else {
+            cur += c;
+        }
+    }
+    if (!cur.isEmpty() || !out.empty()) {
+        out.push_back(cur.toStdString());
+    }
+    return out;
+}
+
+// The [Layouts] group of one KConfig file: key to raw value.
+QHash<QString, QString> readLayoutsGroup(const QString &file)
+{
+    QHash<QString, QString> keys;
+    QFile f(file);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        return keys;
+    }
+    bool inGroup = false;
+    while (!f.atEnd()) {
+        const QString line = QString::fromUtf8(f.readLine()).trimmed();
+        if (line.startsWith(QLatin1Char('['))) {
+            inGroup = line == QLatin1String("[Layouts]");
+            continue;
+        }
+        const qsizetype eq = line.indexOf(QLatin1Char('='));
+        if (!inGroup || line.startsWith(QLatin1Char('#')) || eq <= 0) {
+            continue;
+        }
+        const QString key = line.left(eq).trimmed();
+        if (!key.contains(QLatin1Char('['))) { // No locale or flagged keys.
+            keys.insert(key, line.mid(eq + 1).trimmed());
+        }
+    }
+    return keys;
+}
+
+void applyLevel(MenuItem &level, const std::string &key, const std::vector<QHash<QString, QString>> &configs, const QJsonObject *descriptor)
+{
+    const auto stored = [&](const char *form) -> std::optional<std::vector<std::string>> {
+        const QString k = QString::fromStdString(key) + QLatin1Char('@') + QLatin1String(form);
+        for (const auto &c : configs) { // the user's file first
+            if (c.contains(k)) {
+                std::vector<std::string> list = kconfigList(c.value(k));
+                return list.empty() ? std::nullopt : std::optional(list);
+            }
+        }
+        return std::nullopt;
+    };
+    const auto byDefault = [&](const char *field) -> std::optional<std::vector<std::string>> {
+        if (!descriptor || !descriptor->value(QLatin1String(field)).isArray()) {
+            return std::nullopt;
+        }
+        std::vector<std::string> list;
+        for (const QJsonValue &e : descriptor->value(QLatin1String(field)).toArray()) {
+            list.push_back(e.toString().toStdString());
+        }
+        return list.empty() ? std::nullopt : std::optional(list);
+    };
+    if (auto fan = stored("fan")) {
+        level.layouts.fan = fan;
+    } else if (auto d = byDefault("layoutFan")) {
+        level.layouts.fan = d;
+    }
+    if (auto corner = stored("corner")) {
+        level.layouts.corner = corner;
+    } else if (auto d = byDefault("layoutCorner")) {
+        level.layouts.corner = d;
+    }
+    for (MenuItem &child : level.items) {
+        if (child.isSubmenu() && !child.id.empty()) {
+            applyLevel(child, key + "." + child.id, configs, nullptr);
+        }
+    }
+}
+} // namespace
+
+void applyPieLayouts(Menu &menu, const std::string &pieId, const std::string &configFile, const std::string &descriptorFile)
+{
+    std::vector<QHash<QString, QString>> configs;
+    const QStringList files = configFile.empty() ? QStandardPaths::locateAll(QStandardPaths::GenericConfigLocation, QStringLiteral("ticktockrc"))
+                                                 : QStringList{QString::fromStdString(configFile)};
+    for (const QString &f : files) {
+        configs.push_back(readLayoutsGroup(f));
+    }
+    const QString path = descriptorFile.empty()
+        ? QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("tick-tock/pies/%1.json").arg(QString::fromStdString(pieId)))
+        : QString::fromStdString(descriptorFile);
+    QJsonObject descriptor;
+    if (QFile f(path); !path.isEmpty() && f.open(QIODevice::ReadOnly)) {
+        descriptor = QJsonDocument::fromJson(f.readAll()).object();
+    }
+    applyLevel(menu.root, pieId, configs, descriptor.isEmpty() ? nullptr : &descriptor);
 }
 
 } // namespace ticktock::pieengine

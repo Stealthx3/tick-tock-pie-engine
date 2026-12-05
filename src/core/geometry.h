@@ -183,6 +183,9 @@ struct PieGeometry {
     /// `index` is the level's item count: it is no item.
     bool hasBack = false;
     SliceGeometry back;
+    /// Some slots hold no slice (arrangeSlices()): a direction into one aims
+    /// nothing, as a gap does.
+    bool hasEmptySlots = false;
 };
 
 /// Direction from `from` to `to`, clockwise from 12 o'clock.
@@ -259,6 +262,13 @@ struct Hit {
 /// fan's span goes to the nearer end slice. Lists hit by row. Reels and
 /// controls hit nothing here: their own input mapping does (rule 2.7).
 Hit hitTest(const PieGeometry &level, Point p);
+
+/// A level laid out with one slot per entry of `order` (slotOrder() in
+/// menu.h) shows item order[k] in slot k: each slice's `index` becomes that
+/// item's, and a slot with no item keeps its sector but holds no slice.
+void arrangeSlices(PieGeometry &g, const std::vector<std::optional<std::size_t>> &order);
+/// The slice showing item `index`, or nothing.
+const SliceGeometry *sliceFor(const PieGeometry &g, std::size_t index);
 
 /// Where a slice's icon goes: the largest upright square that fits wholly
 /// inside the slice's annular sector (between `innerRadius` and `radius`),

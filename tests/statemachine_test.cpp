@@ -109,6 +109,92 @@ class StateMachineTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    // A layout per form (tick-tock-themes' Fan and Half-fan tabs): opened as
+    // an edge fan, the level shows its `layouts.fan` order along the sweep
+    // from the counter-clockwise end; a corner fan its `layouts.corner`, else
+    // the fan's; a full pie its items as given. "empty" keeps a slot nobody
+    // can aim.
+    void formLayouts_data()
+    {
+        QTest::addColumn<double>("x");
+        QTest::addColumn<double>("y");
+        QTest::addColumn<int>("form");
+        QTest::addColumn<double>("start"); // the counter-clockwise end
+        QTest::addColumn<bool>("cornerList");
+        QTest::newRow("bottom edge: 9 to 3 o'clock") << 960.0 << 1075.0 << int(PieForm::EdgeFan) << 270.0 << false;
+        QTest::newRow("left edge: 12 to 6 o'clock") << 5.0 << 540.0 << int(PieForm::EdgeFan) << 0.0 << false;
+        QTest::newRow("bottom-left corner, own list") << 5.0 << 1075.0 << int(PieForm::CornerFan) << 0.0 << true;
+        QTest::newRow("bottom-left corner, the fan's list") << 5.0 << 1075.0 << int(PieForm::CornerFan) << 0.0 << false;
+    }
+
+    void formLayouts()
+    {
+        QFETCH(double, x);
+        QFETCH(double, y);
+        QFETCH(int, form);
+        QFETCH(double, start);
+        QFETCH(bool, cornerList);
+        Menu menu = testmenus::flat(4); // ids "0" to "3"
+        menu.root.layouts.fan = std::vector<std::string>{"item:2", "empty", "item:0", "item:nothing", "item:1", "item:2"};
+        if (cornerList) {
+            menu.root.layouts.corner = std::vector<std::string>{"item:3", "item:1"};
+        }
+        const std::vector<int> expected = cornerList ? std::vector<int>{3, 1} : std::vector<int>{2, -1, 0, -1, 1, -1};
+        PieStateMachine pie;
+        pie.summon(menu, {x, y}, screen, Mode::NodeChain, false, false);
+        const PieGeometry &g = pie.levels().back().geometry;
+        QCOMPARE(int(g.form), form);
+        QCOMPARE(g.spanStart, start);
+        const double width = g.span / double(expected.size());
+        std::vector<std::size_t> stepped;
+        for (std::size_t k = 0; k < expected.size(); ++k) {
+            // Slot k along the sweep from the counter-clockwise end.
+            pie.pointerMoved(pointAt(g.center, start + width * (double(k) + 0.5), g.radius - 5));
+            if (expected[k] < 0) {
+                QVERIFY2(!pie.aimed(), qPrintable(QStringLiteral("slot %1 should be empty").arg(k)));
+            } else {
+                QCOMPARE(pie.aimed().value_or(99), std::size_t(expected[k]));
+                stepped.push_back(std::size_t(expected[k]));
+            }
+        }
+        // Keys step along the same order, past the empty slots.
+        PieStateMachine keys;
+        keys.summon(menu, {x, y}, screen, Mode::NodeChain, false, false);
+        for (std::size_t want : stepped) {
+            keys.step(1);
+            QCOMPARE(keys.aimed().value_or(99), want);
+        }
+        // Item "3" is on no fan list: not on the edge fan, and its shortcut
+        // does nothing there.
+        if (!cornerList) {
+            QVERIFY(!sliceFor(g, 3));
+        }
+        // In the middle of the screen: a full pie, its items as given.
+        PieStateMachine full;
+        full.summon(menu, {960, 540}, screen, Mode::NodeChain, false, false);
+        QCOMPARE(int(full.levels().back().geometry.form), int(PieForm::Full));
+        for (std::size_t k = 0; k < 4; ++k) {
+            QCOMPARE(full.levels().back().geometry.slices[k].index, k);
+        }
+    }
+
+    // A child ring opened from a slice of an arranged fan centres on that slice.
+    void formLayoutChildRing()
+    {
+        Menu menu = testmenus::deep(3, 2);
+        menu.root.layouts.fan = std::vector<std::string>{"item:2", "item:0", "item:1"};
+        PieStateMachine pie;
+        pie.summon(menu, {960, 1075}, screen, Mode::ChildRing, false, false);
+        const PieGeometry base = pie.levels().back().geometry;
+        pie.step(2); // the middle slot: item 0, straight up (as given it would be on the left)
+        QCOMPARE(pie.aimed().value_or(99), 0u);
+        QVERIFY(std::fabs(std::remainder(sliceFor(base, 0)->center, 360.0)) < 1e-9);
+        pie.select();
+        QCOMPARE(pie.levels().size(), 2u);
+        const PieGeometry &ring = pie.levels().back().geometry;
+        QVERIFY(std::fabs(std::remainder(ring.spanStart + ring.span / 2 - sliceFor(base, 0)->center, 360.0)) < 1e-9);
+    }
+
     void sameStrokeEveryModeEveryZoom_data()
     {
         QTest::addColumn<double>("zoom");

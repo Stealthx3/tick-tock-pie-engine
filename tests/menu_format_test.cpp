@@ -5,6 +5,7 @@
 #include "testmenus.h"
 
 #include <QFile>
+#include <QTemporaryDir>
 #include <QTest>
 
 using namespace ticktock::pieengine;
@@ -14,6 +15,56 @@ class MenuFormatTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    void formLayoutsRoundTrip()
+    {
+        const std::string json = R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "home", "label": "Home",
+            "layouts": {"fan": ["item:b", "empty", "item:a"], "corner": ["item:a"], "spiral": []},
+            "items": [{"id": "a", "label": "A", "action": {"type": "t"}}, {"id": "b", "label": "B", "action": {"type": "t"}}]}})";
+        const MenuReadResult r = readMenu(json);
+        QVERIFY(r.menu);
+        QCOMPARE(r.warnings.size(), 1u); // "spiral"
+        QCOMPARE(*r.menu->root.layouts.fan, (std::vector<std::string>{"item:b", "empty", "item:a"}));
+        QCOMPARE(*r.menu->root.layouts.corner, (std::vector<std::string>{"item:a"}));
+        QCOMPARE(readMenu(writeMenu(*r.menu)).menu, r.menu);
+        QVERIFY(!readMenu(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "h", "label": "H", "layouts": {"fan": [1]},
+            "items": [{"id": "a", "label": "A", "action": {"type": "t"}}]}})").menu);
+    }
+
+    // Owners' helper: the stored order, else the descriptor's default, for
+    // each form; submenus by their dotted key.
+    void applyPieLayoutsReadsSettingsAndDescriptor()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString rc = dir.filePath(QStringLiteral("ticktockrc"));
+        const QString descriptor = dir.filePath(QStringLiteral("home.json"));
+        QFile f(rc);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("[General]\nhome@fan=item:nope\n\n[Layouts]\nhome=item:a,item:b\nhome@fan=item:b,empty,item:a\n"
+                "home.sub@corner=item:y\\,z,item:x\nhome@corner[de]=item:a\n");
+        f.close();
+        QFile d(descriptor);
+        QVERIFY(d.open(QIODevice::WriteOnly));
+        d.write(R"({"format": "org.ticktock.pie-descriptor", "version": 1, "id": "home", "layoutFan": ["item:a"], "layoutCorner": ["item:b", "item:a"]})");
+        d.close();
+        Menu menu = testmenus::flat(2);
+        menu.root.id = "home";
+        MenuItem sub;
+        sub.id = "sub";
+        sub.label = "Sub";
+        sub.items = testmenus::leaves("x", 1);
+        menu.root.items.push_back(sub);
+        applyPieLayouts(menu, "home", rc.toStdString(), descriptor.toStdString());
+        QCOMPARE(*menu.root.layouts.fan, (std::vector<std::string>{"item:b", "empty", "item:a"})); // stored wins
+        QCOMPARE(*menu.root.layouts.corner, (std::vector<std::string>{"item:b", "item:a"})); // the descriptor's
+        QVERIFY(!menu.root.items[2].layouts.fan); // nothing stored, and descriptors are for the root
+        QCOMPARE(*menu.root.items[2].layouts.corner, (std::vector<std::string>{"item:y,z", "item:x"}));
+        // Nothing anywhere: nothing set, so the engine uses the items' order.
+        Menu plain = testmenus::flat(2);
+        applyPieLayouts(plain, "flat", dir.filePath(QStringLiteral("none")).toStdString(), dir.filePath(QStringLiteral("none.json")).toStdString());
+        QVERIFY(!plain.root.layouts.fan && !plain.root.layouts.corner);
+    }
+
     void roundTrip()
     {
         Menu menu = testmenus::deep(3, 2);

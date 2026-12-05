@@ -364,6 +364,31 @@ IconBox iconBox(const PieGeometry &g, const SliceGeometry &s)
     return box;
 }
 
+void arrangeSlices(PieGeometry &g, const std::vector<std::optional<std::size_t>> &order)
+{
+    std::vector<SliceGeometry> kept;
+    for (std::size_t k = 0; k < g.slices.size() && k < order.size(); ++k) {
+        if (order[k]) {
+            SliceGeometry s = g.slices[k];
+            s.index = *order[k];
+            kept.push_back(s);
+        } else {
+            g.hasEmptySlots = true;
+        }
+    }
+    g.slices = std::move(kept);
+}
+
+const SliceGeometry *sliceFor(const PieGeometry &g, std::size_t index)
+{
+    for (const SliceGeometry &s : g.slices) {
+        if (s.index == index) {
+            return &s;
+        }
+    }
+    return nullptr;
+}
+
 Hit hitTest(const PieGeometry &g, Point p)
 {
     if (g.form == PieForm::Reel || g.form == PieForm::Control) {
@@ -403,6 +428,9 @@ Hit hitTest(const PieGeometry &g, Point p)
         if (inSector(s)) {
             return {Hit::Kind::Slice, s.index};
         }
+    }
+    if (g.hasEmptySlots && (g.span >= 360 || norm(a - g.spanStart) < g.span)) {
+        return {}; // an empty slot
     }
     // Outside a fan's span: the nearer end slice.
     const SliceGeometry &first = g.slices.front(), &last = g.slices.back();
