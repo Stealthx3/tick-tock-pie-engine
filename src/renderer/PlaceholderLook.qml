@@ -59,6 +59,8 @@ Item {
 
     component Spinner: Item {
         id: spinner
+        // It turns about its centre (the default transformOrigin).
+        antialiasing: true
         property color color: palette.buttonText
         Shape {
             anchors.fill: parent
@@ -112,6 +114,7 @@ Item {
             readonly property var to: view.levelsNow[index + 1] ?? view.noLevel
             visible: !from.hidden && !to.hidden && !to.inPlace
             anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
             ShapePath {
                 strokeColor: palette.mid
                 strokeWidth: 2
@@ -209,6 +212,7 @@ Item {
                 width: level.modelData.nodeRadius * 2
                 height: width
                 radius: width / 2
+                antialiasing: true
                 color: palette.button
                 border.color: palette.highlight
                 border.width: 2
@@ -239,6 +243,8 @@ Item {
                     Accessible.focused: modelData.aimed === true
                     enabled: modelData.enabled
                     anchors.fill: parent
+                    // Turned over in 3D by a flip (turn, below).
+                    antialiasing: true
                     opacity: modelData.enabled ? 1 : 0.35 // dimmed in place (rule 2.30)
 
                     // Where the slice is drawn: its direction and width, which
@@ -363,6 +369,7 @@ Item {
                         width: (slice.modelData.previewSize ?? 0) + 2 * margin
                         height: width
                         radius: width / 2
+                        antialiasing: true
                         x: (slice.modelData.previewX ?? 0) - width / 2
                         y: (slice.modelData.previewY ?? 0) - height / 2
                         color: palette.base
@@ -405,6 +412,7 @@ Item {
                         height: Math.max(14, 18 * view.controller.zoom)
                         width: Math.max(height, badgeText.implicitWidth + 8)
                         radius: height / 2
+                        antialiasing: true
                         color: palette.highlight
                         x: slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2
                         y: slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2
@@ -454,6 +462,7 @@ Item {
                         enabled: modelData.enabled
                         width: level.modelData.width
                         height: level.modelData.rowHeight
+                        antialiasing: true
                         color: modelData.aimed ? palette.highlight : palette.base
                         border.color: palette.mid
                         opacity: modelData.enabled ? 1 : 0.35
@@ -492,6 +501,7 @@ Item {
         width: lv ? lv.hubRadius * 2 : 0
         height: width
         radius: width / 2
+        antialiasing: true
         // A hollow ring (rule 2.32): the opening is a viewport onto the
         // content, so no disc is drawn; only the dot that leads home.
         color: lv && lv.hollow ? "transparent" : palette.window
@@ -504,6 +514,7 @@ Item {
             width: hub.lv ? hub.lv.homeDotRadius * 2 : 0
             height: width
             radius: width / 2
+            antialiasing: true
             color: palette.highlight
         }
         Column {
@@ -566,6 +577,7 @@ Item {
         width: Math.max(plateText.implicitWidth, plateDescription.implicitWidth) + 16
         height: plateColumn.implicitHeight + 8
         radius: 6
+        antialiasing: true
         color: palette.window
         border.color: palette.highlight
         border.width: 1
