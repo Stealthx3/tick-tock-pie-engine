@@ -7,7 +7,7 @@ Decisions for this component taken by the maintainer (relayed by the integration
 
 ## 2026-12-04, evening: a magnified preview for small icons
 
-The maintainer, relayed by the integration session, quoted: "Accept small icons, but if the icons get too small to see clearly a magnified preview pill should appear on the outside edge of the slice, large enough to understand what it is." Details from the integration session: the aimed slice only, with the aim highlight's timing; threshold 16 px × zoom, preview 28 px × zoom, both theme-tunable; the pill stays on screen.
+The maintainer, relayed by the integration session, quoted: "Accept small icons, but if the icons get too small to see clearly a magnified preview pill should appear on the outside edge of the slice, large enough to understand what it is." Details from the integration session: the aimed slice only, with the aim highlight's timing; threshold 16 px × zoom, preview 28 px × zoom, both theme-tunable; the pill stays on screen. Corrected the same day by the integration session after the maintainer saw the pill on a large pie and not on a small one: both sizes are fixed on-screen px, not scaled by zoom; `iconSmall` compares the icon's on-screen side with 16 px.
 
 **Built as:** slice map fields `iconSmall`, `previewX`, `previewY`, `previewSize`; `PieController.minIconSize` and `previewIconSize`; PlaceholderLook draws the pill (`docs/looks.md`).
 

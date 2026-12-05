@@ -961,6 +961,56 @@ private Q_SLOTS:
         }
     }
 
+    // The preview's sizes are on-screen px, not scaled by zoom: a small pie's
+    // icons are the small ones, a large pie's are not, and the preview icon
+    // stays 28 px (corrected 2026-12-04).
+    void previewSizesAreOnScreen()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonJson(json, 4, 796, PieController.NodeChain, false, false, "test") }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_preview_zoom.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QString items;
+        for (int i = 0; i < 8; ++i) {
+            items += QStringLiteral(R"(%1{"id": "i%2", "label": "Item %2", "icon": "folder", "action": {"type": "t"}})").arg(i ? QStringLiteral(",") : QString()).arg(i);
+        }
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok),
+                                          Q_ARG(QVariant, QStringLiteral(R"({"format": "org.ticktock.menu", "version": 1, "menu": {"id": "r", "label": "Root", "items": [%1]}})").arg(items))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        auto check = [&](bool expectSmall) {
+            const QVariantList slices = pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList();
+            for (const QVariant &v : slices) {
+                const QVariantMap s = v.toMap();
+                const double side = s.value(QStringLiteral("iconSize")).toDouble();
+                QCOMPARE(s.value(QStringLiteral("iconSmall")).toBool(), side < 16);
+                QCOMPARE(s.value(QStringLiteral("iconSmall")).toBool(), expectSmall);
+                QCOMPARE(s.value(QStringLiteral("previewSize")).toDouble(), 28.0);
+            }
+        };
+        for (int i = 0; i < 20 && pie->property("zoom").toDouble() > 0.5 + 1e-9; ++i) {
+            QMetaObject::invokeMethod(pie, "zoomBy", Q_ARG(int, -1));
+        }
+        QCOMPARE(pie->property("zoom").toDouble(), 0.5);
+        check(true); // about 9.5 px: too small to read
+        for (int i = 0; i < 40 && pie->property("zoom").toDouble() < 2.0 - 1e-9; ++i) {
+            QMetaObject::invokeMethod(pie, "zoomBy", Q_ARG(int, 1));
+        }
+        QCOMPARE(pie->property("zoom").toDouble(), 2.0);
+        check(false); // about 38 px
+    }
+
     void restoredPieReblooms()
     {
         QQmlComponent component(&m_engine);

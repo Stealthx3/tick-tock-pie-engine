@@ -29,12 +29,12 @@ class PieController : public QObject
     /// PieInputArea) sets it as the active input changes; anything else reads
     /// as "mouse".
     Q_PROPERTY(QString input READ input WRITE setInput NOTIFY changed)
-    /// Below this icon side (px, times zoom) a slice's icon is too small to
+    /// Below this on-screen icon side (px, not scaled by zoom) a slice's icon is too small to
     /// read: its map says `iconSmall` and the look shows a magnified preview of
     /// the aimed slice past the rim (decided 2026-12-04). A theme may tune it.
     /// PLACEHOLDER 16.
     Q_PROPERTY(qreal minIconSize READ minIconSize WRITE setMinIconSize NOTIFY changed)
-    /// The icon side in that preview (px, times zoom). PLACEHOLDER 28.
+    /// The icon side in that preview, in on-screen px (not scaled by zoom). PLACEHOLDER 28.
     Q_PROPERTY(qreal previewIconSize READ previewIconSize WRITE setPreviewIconSize NOTIFY changed)
     Q_PROPERTY(qreal zoom READ zoom NOTIFY changed)
     /// The open menu was summoned in the List form (summonJson's "list"):
