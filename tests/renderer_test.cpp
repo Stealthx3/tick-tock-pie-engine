@@ -16,6 +16,8 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
+#include <QImage>
+#include <QTemporaryDir>
 
 #include <cmath>
 
@@ -759,6 +761,81 @@ private Q_SLOTS:
     // restored(), and PlaceholderLook re-blooms the pie (after 200 ms, over
     // 280 ms) while tick-tock-controls folds its own view. A control that
     // finishes closes the pie: no restore.
+    // Icons first, fitted to their sector; the label only for a slice with no
+    // icon, aimed or not; the hub names the aimed slice (decided 2026-12-04).
+    void iconsReplaceLabels()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString png = dir.filePath(QStringLiteral("icon.png"));
+        QImage image(32, 32, QImage::Format_ARGB32);
+        image.fill(Qt::red);
+        QVERIFY(image.save(png));
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonJson(json, 640, 400, PieController.NodeChain, false, false, "test") }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_icons.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        const QString json = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 1, "menu": {"id": "r", "label": "Root", "items": [
+            {"id": "p", "label": "Picture", "icon": "%1", "action": {"type": "t"}},
+            {"id": "w", "label": "Words", "action": {"type": "t"}},
+            {"id": "n", "label": "Nowhere", "icon": "tick-tock-no-such-icon", "action": {"type": "t"}}]}})").arg(png);
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json)));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        QList<QQuickItem *> icons, labels;
+        std::function<void(QQuickItem *)> walk = [&](QQuickItem *item) {
+            if (item->objectName() == QLatin1String("sliceIcon")) {
+                icons << item;
+            } else if (item->objectName() == QLatin1String("sliceLabel")) {
+                labels << item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                walk(child);
+            }
+        };
+        walk(window->contentItem());
+        QCOMPARE(icons.size(), 3);
+        QCOMPARE(labels.size(), 3);
+        const QVariantList slices = pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList();
+        QStringList shown;
+        for (QQuickItem *l : labels) {
+            if (l->isVisible()) {
+                shown << l->property("text").toString();
+            }
+        }
+        shown.sort();
+        QCOMPARE(shown, (QStringList{QStringLiteral("Nowhere"), QStringLiteral("Words")})); // no label for the icon
+        QQuickItem *picture = nullptr;
+        for (QQuickItem *i : icons) {
+            if (i->property("name").toString() == png) {
+                picture = i;
+            }
+        }
+        QVERIFY(picture && picture->isVisible() && picture->property("valid").toBool());
+        const double fit = slices.value(0).toMap().value(QStringLiteral("iconSize")).toDouble();
+        QVERIFY(fit > 0);
+        QVERIFY(picture->width() > 0 && picture->width() <= fit + 1e-9);
+        // Aimed: still no label under the icon; the hub has the name.
+        QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+        QVERIFY(picture->isVisible());
+        for (QQuickItem *l : labels) {
+            QVERIFY(!(l->isVisible() && l->property("text").toString() == QLatin1String("Picture")));
+        }
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Picture"));
+    }
+
     void restoredPieReblooms()
     {
         QQmlComponent component(&m_engine);

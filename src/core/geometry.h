@@ -246,4 +246,16 @@ struct Hit {
 /// controls hit nothing here: their own input mapping does (rule 2.7).
 Hit hitTest(const PieGeometry &level, Point p);
 
+/// Where a slice's icon goes: the largest upright square that fits wholly
+/// inside the slice's annular sector (between `innerRadius` and `radius`),
+/// centred on the slice's direction, so an icon is never clipped in a narrow
+/// fan or a child-ring arc (decided 2026-12-04). `distance` is from the level's
+/// centre; a look caps `side` at its own icon size and keeps the centre.
+struct IconBox {
+    Point center;
+    double distance = 0;
+    double side = 0;
+};
+IconBox iconBox(const PieGeometry &level, const SliceGeometry &slice);
+
 } // namespace ticktock::pieengine

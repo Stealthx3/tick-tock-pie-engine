@@ -5,6 +5,12 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-04, evening: icons, not labels, in slices
+
+The maintainer, relayed by the integration session, quoted: "Remove the text labels that show up under icons when highlighting them in the pie slices. Leave them present in the hub when highlighted, and as the fallback. Ensure that icon scaling is such so that they dynamically scale so that they are not cut off within skinnier slices."
+
+**Built as:** each slice map carries its icon box (`iconX`, `iconY`, `iconRadius`, `iconSize`; core `iconBox()`), the largest upright square inside the slice's annular sector; `PieIcon` draws an icon name or file; PlaceholderLook shows the icon at no more than `iconSize` and the label only when there is no icon (`docs/looks.md`). ThemedLook is changed by tick-tock-themes.
+
 ## 2026-12-04, later: answers to the forwarded walk items
 
 - **A notification's Dismiss is destructive:** it becomes a pull past the rim, tinted like Delete (plate nt-pie, with decision 17). *Built as:* nothing new in the engine; notifications gives it `control: {"type": "pull"}`.

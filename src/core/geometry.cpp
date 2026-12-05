@@ -328,6 +328,27 @@ Point platePosition(const PieGeometry &g, double gap)
     return pointAt(g.center, norm(g.spanStart + g.span / 2), g.radius + gap);
 }
 
+IconBox iconBox(const PieGeometry &g, const SliceGeometry &s)
+{
+    // The largest circle in the sector, centred on its direction: it must
+    // clear the inner and outer rims and both sides; an upright square
+    // inscribed in it fits the sector whatever the direction.
+    const double inner = g.innerRadius;
+    const double outer = g.radius;
+    const double half = std::min(90.0, (s.to - s.from) / 2) * degToRad;
+    const double sinHalf = std::sin(half);
+    double rho = std::min((outer - inner) / 2, outer * sinHalf / (1 + sinHalf));
+    rho = std::max(0.0, rho);
+    // As near the middle of the band as the sides allow.
+    double d = std::max((inner + outer) / 2, sinHalf > 0 ? rho / sinHalf : outer);
+    d = std::min(d, outer - rho);
+    IconBox box;
+    box.distance = d;
+    box.center = pointAt(g.center, s.center, d);
+    box.side = rho * std::sqrt(2.0);
+    return box;
+}
+
 Hit hitTest(const PieGeometry &g, Point p)
 {
     if (g.form == PieForm::Reel || g.form == PieForm::Control) {

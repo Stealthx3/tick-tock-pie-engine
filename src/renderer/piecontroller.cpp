@@ -623,6 +623,12 @@ namespace
 // sits in the half of the hub that is on screen and clear of what covers
 // the fan's base, such as The Timepiece (plates ct-status, ct-trayapps).
 // PLACEHOLDER distance.
+// A slice's icon box (geometry.h); none in a list, whose rows hold their own.
+IconBox iconBoxOf(const PieGeometry &g, const SliceGeometry &s)
+{
+    return g.form == PieForm::List ? IconBox{} : iconBox(g, s);
+}
+
 Point hubText(const PieGeometry &g)
 {
     if (g.form != PieForm::EdgeFan && g.form != PieForm::CornerFan) {
@@ -653,6 +659,7 @@ QVariantList PieController::levels() const
         QVariantList slices;
         for (const SliceGeometry &s : g.slices) {
             const MenuItem &item = l.item->items[s.index];
+            const IconBox box = iconBoxOf(g, s);
             slices << QVariantMap{{QStringLiteral("index"), int(s.index)},
                                   {QStringLiteral("from"), s.from},
                                   {QStringLiteral("to"), s.to},
@@ -660,6 +667,10 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("enabled"), s.enabled},
                                   {QStringLiteral("label"), q(item.label)},
                                   {QStringLiteral("icon"), q(item.icon)},
+                                  {QStringLiteral("iconX"), box.center.x},
+                                  {QStringLiteral("iconY"), box.center.y},
+                                  {QStringLiteral("iconRadius"), box.distance},
+                                  {QStringLiteral("iconSize"), box.side},
                                   {QStringLiteral("shortcut"), q(item.shortcut)},
                                   {QStringLiteral("submenu"), item.isSubmenu()},
                                   {QStringLiteral("id"), q(item.id)},
@@ -679,6 +690,7 @@ QVariantList PieController::levels() const
             // The Back slice (decided 2026-12-01): last in the list, `back`
             // true, index -1, named after the level it goes back to.
             const MenuItem &to = *levels[i - 1].item;
+            const IconBox backBox = iconBoxOf(g, g.back);
             slices << QVariantMap{{QStringLiteral("index"), -1},
                                   {QStringLiteral("back"), true},
                                   {QStringLiteral("from"), g.back.from},
@@ -687,6 +699,10 @@ QVariantList PieController::levels() const
                                   {QStringLiteral("enabled"), true},
                                   {QStringLiteral("label"), q(to.label)},
                                   {QStringLiteral("icon"), q(to.icon)},
+                                  {QStringLiteral("iconX"), backBox.center.x},
+                                  {QStringLiteral("iconY"), backBox.center.y},
+                                  {QStringLiteral("iconRadius"), backBox.distance},
+                                  {QStringLiteral("iconSize"), backBox.side},
                                   {QStringLiteral("shortcut"), QString()},
                                   {QStringLiteral("submenu"), false},
                                   {QStringLiteral("id"), QString()},

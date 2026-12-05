@@ -273,6 +273,42 @@ private Q_SLOTS:
         expectSectorsReachEdge(ring);
     }
 
+    // A slice's icon box lies wholly inside its annular sector, in full pies,
+    // fans and child-ring arcs, at every zoom (decided 2026-12-04).
+    void iconBoxFitsTheSector()
+    {
+        auto inside = [](const PieGeometry &g, const SliceGeometry &sl, Point p) {
+            const double d = std::hypot(p.x - g.center.x, p.y - g.center.y);
+            const double a = std::remainder(angleOf(g.center, p) - (sl.from + sl.to) / 2, 360.0);
+            return d >= g.innerRadius - 1e-6 && d <= g.radius + 1e-6 && std::fabs(a) <= (sl.to - sl.from) / 2 + 1e-6;
+        };
+        std::vector<PieGeometry> levels;
+        for (double z : {0.5, 1.0, 2.0}) {
+            for (int n : {1, 2, 3, 8}) {
+                levels.push_back(layoutLevel(std::size_t(n), {}, {960, 540}, screen, z, 0, 0, m));
+            }
+            levels.push_back(layoutLevel(8, {}, {960, 1075}, screen, z, 0, 0, m)); // edge fan
+            levels.push_back(layoutLevel(8, {}, {5, 1075}, screen, z, 0, 0, m)); // corner fan
+            const PieGeometry root = levels[levels.size() - 3];
+            PieGeometry ring = layoutLevel(6, {}, {0, 0}, screen, z, 1, 1, m, &root);
+            shapeAsArc(ring, root.slices[2].center, root, m);
+            levels.push_back(ring);
+        }
+        for (const PieGeometry &g : levels) {
+            for (const SliceGeometry &sl : g.slices) {
+                const IconBox box = iconBox(g, sl);
+                QVERIFY(box.side > 4);
+                const double h = box.side / 2;
+                for (double dx : {-h, 0.0, h}) {
+                    for (double dy : {-h, 0.0, h}) {
+                        QVERIFY2(inside(g, sl, {box.center.x + dx, box.center.y + dy}),
+                                 qPrintable(QStringLiteral("form %1, slice %2 of %3").arg(int(g.form)).arg(sl.index).arg(g.slices.size())));
+                    }
+                }
+            }
+        }
+    }
+
     // A fan placed by its host (pies opened from The Timepiece, rule 4.2):
     // the apex stays exactly where the host put it, even right at the screen
     // edge, in the form and direction the host asked for, with no hub drawn

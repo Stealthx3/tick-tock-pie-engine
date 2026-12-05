@@ -10,6 +10,7 @@ target_sources(TickTockPieEngineQml PRIVATE
     animationspeed.cpp animationspeed.h
     contextmenuguard.cpp contextmenuguard.h
     piecontroller.cpp piecontroller.h
+    pieicon.cpp pieicon.h
     rememberedzoom.cpp rememberedzoom.h
 )
 # The engine's settings, generated from ticktock-pie.kcfg (KConfigXT,
