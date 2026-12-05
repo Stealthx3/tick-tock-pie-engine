@@ -10,6 +10,12 @@
 PieIcon::PieIcon(QQuickItem *parent)
     : QQuickPaintedItem(parent)
 {
+    // Icons are drawn scaled: by the bloom (from 55 %), by zoom and by a
+    // flip's turn. Smooth sampling, mipmaps for the shrunken frames, and
+    // antialiased painting of vector icons.
+    setAntialiasing(true);
+    setSmooth(true);
+    setMipmap(true);
 }
 
 void PieIcon::setName(const QString &name)
@@ -33,6 +39,7 @@ void PieIcon::setName(const QString &name)
 void PieIcon::paint(QPainter *painter)
 {
     if (!m_icon.isNull()) {
+        painter->setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform);
         m_icon.paint(painter, boundingRect().toRect());
     }
 }
