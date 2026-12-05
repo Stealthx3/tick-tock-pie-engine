@@ -10,6 +10,10 @@ Decisions for this component taken by the maintainer (relayed by the integration
 - **A notification's Dismiss is destructive:** it becomes a pull past the rim, tinted like Delete (plate nt-pie, with decision 17). *Built as:* nothing new in the engine; notifications gives it `control: {"type": "pull"}`.
 - **The hint under "3 on" follows the input in use** (plate ctl-toggles): "Click to flip" with a mouse or touchpad, "Tap to flip" on a touch screen or with a pen, "Press Enter to flip" with the keyboard, "Press A to flip" with a controller. *Built as:* `PieController.input`, which the input layer sets; the hub's line in a pie of switches at rest reads the hint, translated.
 
+## 2026-12-04: hub sideways stroke dropped
+
+Hub sideways stroke (plate dk-desktops): dropped by the maintainer, 2026-12-04. No hub-stroke gesture; desktops are changed by choosing a slice.
+
 ## 2026-12-04: three answers from the artbook walk
 
 The engine's artbook walk (`docs/artbook-walk.md`) raised three questions; the maintainer answered:
