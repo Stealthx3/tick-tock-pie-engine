@@ -55,3 +55,9 @@ It works on any host: `atspi-walk.py --app <application name> [--listen 6 --anno
 Survey of 2026-12-02 (shell main d262b51, lab):
 - **Pass:** home, context pies, the Timepiece (and its Volume dial with the Mute and Back buttons), notifications (the history pie), the Table (in plasmashell).
 - **Short:** the window overview's pie runs inside KWin's overview effect, and KWin is not on the accessibility bus, so a screen reader cannot reach it.
+
+Survey of 2026-12-06 (plan 7.1; the Dell's integration build of shell b8470ad, headless nested KWin):
+- **Pass:** home, context pies, the Timepiece, its Volume dial, notifications, the Table (in plasmashell). Each passed every check, including the aim being announced and the aimed slice selected and focused.
+- **Short, unchanged:** the window overview (KWin is not on the accessibility bus).
+- The build came from local checkouts, which have no `_deps` input matrix or input test driver, so the script now takes `TICKTOCK_INPUT_MATRIX` and `TICKTOCK_FAKE_INPUT`. A first run without them failed every aim check: the pies never saw the pointer.
+- That build lags today's mains of home-search, notifications, the Table, themes and the Timepiece by a few commits; the integration session rebuilds it.
