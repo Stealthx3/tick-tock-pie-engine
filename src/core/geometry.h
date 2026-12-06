@@ -44,7 +44,12 @@ struct Metrics {
     double radius = 150; ///< Outer rim of the drawn pie (kept at 150, maintainer 2026-12-01).
     double hubRadius = 0.36 * 150; ///< 0.36 of the rim, 54 (decided 2026-12-01). The hub is the only dead zone (rule 1.12).
     double ringWidth = 102; ///< PLACEHOLDER. Depth of each further child ring.
-    double nodeRadius = 22; ///< A parent node in a chain (artbook p. 19): measured on the node-chain plate, about 0.147 of the rim (was a 16 px placeholder).
+    /// A parent node in a chain (artbook p. 19): the mode-node plate's
+    /// generator (media.js node()) draws a node of radius 40 beside a pie of
+    /// radius 220, so 40/220 (about 0.18) of the rim: 27.3 at the 150 rim,
+    /// scaled with zoom like the rim (2026-12-06; was 22, measured by eye on
+    /// the plate, and before that a 16 px placeholder).
+    double nodeRadius = 40.0 / 220.0 * 150;
     /// How far past the rim a submenu opened by a key or a click from child
     /// rings is placed (node chain). It no longer commits anything: movement
     /// alone never opens a submenu (pie navigation rule, 2026-12-01). A
