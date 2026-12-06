@@ -1130,6 +1130,21 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(pie, "chooseItem", Q_ARG(int, 0)); // Volume: a dial in the pie's place
         QVERIFY(pie->property("controlActive").toBool());
         QCOMPARE(restored.size(), 0);
+        {
+            // The control knows the slice that opened it: Back's orbit starts there.
+            const QVariantList lv = pie->property("levels").toList();
+            QCOMPARE(lv.size(), 2);
+            const QVariantMap parent = lv.value(0).toMap(), control = lv.value(1).toMap();
+            const QVariantMap volume = parent.value(QStringLiteral("slices")).toList().value(0).toMap();
+            const double angle = control.value(QStringLiteral("openedFromAngle")).toDouble();
+            QCOMPARE(angle, std::fmod(volume.value(QStringLiteral("center")).toDouble() + 360, 360));
+            const double mid = (std::max(parent.value(QStringLiteral("innerRadius")).toDouble(), parent.value(QStringLiteral("hubRadius")).toDouble())
+                                + parent.value(QStringLiteral("radius")).toDouble()) / 2;
+            const double rad = angle * M_PI / 180;
+            QVERIFY(std::abs(control.value(QStringLiteral("openedFromX")).toDouble() - (parent.value(QStringLiteral("x")).toDouble() + mid * std::sin(rad))) < 1e-6);
+            QVERIFY(std::abs(control.value(QStringLiteral("openedFromY")).toDouble() - (parent.value(QStringLiteral("y")).toDouble() - mid * std::cos(rad))) < 1e-6);
+            QCOMPARE(parent.value(QStringLiteral("openedFromAngle")).toDouble(), -1.0); // the root
+        }
         // A new level leaves the earlier ones' items alone (no rebuild, no
         // second bloom of the parent).
         QVERIFY(find(window->contentItem(), [](QQuickItem *i) { return i->objectName() == QLatin1String("level0"); }) == level);
