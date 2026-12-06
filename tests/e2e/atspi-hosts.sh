@@ -9,8 +9,16 @@
 # with atspi-walk.py. Lab only (kwin_wayland, at-spi2-core, python-gobject).
 # Usage: atspi-hosts.sh <nested-session.sh> <shell build dir> <atspi-walk.py> [host...]
 # Hosts: home context timepiece notifications table windows (default: all)
+# A build made from local checkouts (TICKTOCK_LOCAL_SOURCES) has neither the
+# input matrix under _deps nor the input test driver: set
+# TICKTOCK_INPUT_MATRIX and TICKTOCK_FAKE_INPUT. Without them the pies never
+# see the pointer and the aim checks fail.
 set -u
 NESTED=$(realpath "$1"); B=$(realpath "$2"); WALK=$(realpath "$3"); shift 3
+MATRIX=${TICKTOCK_INPUT_MATRIX:-$B/_deps/ticktockinput-src/data/desktop-release1.json}
+FAKE=${TICKTOCK_FAKE_INPUT:-$B/bin/ticktock-fake-input}
+[ -r "$MATRIX" ] || echo "warning: no input matrix at $MATRIX (set TICKTOCK_INPUT_MATRIX)" >&2
+[ -x "$FAKE" ] || echo "warning: no fake input at $FAKE (set TICKTOCK_FAKE_INPUT)" >&2
 HERE=$(dirname "$(realpath "$0")")
 [ $# -gt 0 ] || set -- home context timepiece notifications table windows
 out=${TICKTOCK_ATSPI_OUT:-$(mktemp -d)}
@@ -54,12 +62,12 @@ for host in "$@"; do
     table)
         app=plasmashell; bus=org.kde.plasmashell
         start="plasmashell --no-respawn -p org.ticktock.desktop"
-        open="sleep 4; $B/bin/ticktock-fake-input move 400 300 sleep 200 click right"
+        open="sleep 4; $FAKE move 400 300 sleep 200 click right"
         aim=$(sweep 400 300 120) ;;
     timepiece-dial)
         app=tick-tock-timepiece; bus=org.ticktock.Timepiece
         start="$B/bin/tick-tock-timepiece --motion 0"
-        open="dbus-send --session --print-reply --dest=org.ticktock.Timepiece /Timepiece org.ticktock.Timepiece.OpenFan string:status; sleep 3; sh $HERE/atspi-open-slice.sh $B/bin/ticktock-fake-input org.ticktock.Timepiece /Timepiece org.ticktock.Timepiece Volume"
+        open="dbus-send --session --print-reply --dest=org.ticktock.Timepiece /Timepiece org.ticktock.Timepiece.OpenFan string:status; sleep 3; sh $HERE/atspi-open-slice.sh $FAKE org.ticktock.Timepiece /Timepiece org.ticktock.Timepiece Volume"
         walkargs="--no-pie --expect dial:Volume"
         aim="" ;;
     windows)
@@ -72,7 +80,7 @@ for host in "$@"; do
     cat >"$h/probe.sh" <<PROBE
 #!/bin/sh
 WALKARGS="$walkargs"
-export QML_IMPORT_PATH="$B/bin" TICKTOCK_INPUT_MATRIX="$B/_deps/ticktockinput-src/data/desktop-release1.json" QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
+export QML_IMPORT_PATH="$B/bin" TICKTOCK_INPUT_MATRIX="$MATRIX" QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
 for l in /usr/lib/at-spi-bus-launcher /usr/libexec/at-spi-bus-launcher; do [ -x "\$l" ] && { "\$l" --launch-immediately >"$h/atspi.log" 2>&1 & break; }; done
 sleep 1
 sh -c '$start' >"$h/host.log" 2>&1 &
@@ -82,7 +90,7 @@ fi
 sleep 2
 sh -c "$open" >"$h/open.log" 2>&1
 sleep 1
-[ -n "$aim" ] && (sleep 1.5; "$B/bin/ticktock-fake-input" $aim) >"$h/aim.log" 2>&1 &
+[ -n "$aim" ] && (sleep 1.5; "$FAKE" $aim) >"$h/aim.log" 2>&1 &
 python3 "$WALK" --app "$app" \${WALKARGS:---listen 6 --announce} >"$h/walk.log" 2>&1
 echo "walk=\$?" >"$h/result"
 exit 0

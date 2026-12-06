@@ -1,11 +1,13 @@
 <!-- SPDX-FileCopyrightText: Tick-Tock contributors -->
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 
-# Exit check (release 1 plan 7.6, pre-run 2026-12-04)
+# Exit check (release 1 plan 7.6, pre-run 2026-12-04, re-run 2026-12-06)
 
 The "Done when" in plan section 5.1 is: every slice can be hit anywhere in its sector out to the screen edge; a stroke gives the same result as a node chain and as child rings at every zoom; the state machine's tables for Back, hub-to-home and dismissing pass [CS p. 29]. "Check first" is the pointer position at the moment Meta is pressed.
 
 Ran: the full suite on the Dell, main at f4e972d: 11/11 pass. Branch `exit-check` (main plus the new arc test): see row 9.
+
+Re-run 2026-12-06 (plan 7.6), main at 8efb577: 11/11 pass on the Dell. Rows 1 to 9 pass, with the tests named below. Also passing on main since the pre-run: per-form layouts, icons fitted to their sectors, the preview pill, slices under the clock, and `slicesContentHidden`. Rows 10 and 11 stay hand checks H1 and H2.
 
 | # | Check | Proven by | Result |
 |---|-------|-----------|--------|
