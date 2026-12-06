@@ -8,6 +8,7 @@
 #include "rememberedzoom.h"
 
 #include <algorithm>
+#include <cmath>
 #include <KLocalizedString>
 #include <menuformat.h>
 
@@ -701,6 +702,19 @@ QVariantList PieController::levels() const
         const bool hidden = (i + 1 < levels.size() && levels[i + 1].inPlace) || (l.inPlace && i + 1 < levels.size());
         const PieGeometry &g = l.geometry;
         const bool newest = i + 1 == levels.size();
+        // The slice of the parent pie that opened this level: its direction
+        // and the middle of its band, where a control's Back starts its orbit
+        // (motion studies: "Back orbits out ... from the chosen slice").
+        // Angle -1 when there is no such slice (the root, or a list's row).
+        double openedFromAngle = -1;
+        Point openedFrom = g.center;
+        if (i > 0 && levels[i - 1].geometry.form != PieForm::List) {
+            const PieGeometry &pg = levels[i - 1].geometry;
+            if (const SliceGeometry *from = sliceFor(pg, l.chosenFromParent)) {
+                openedFromAngle = std::fmod(from->center + 360, 360);
+                openedFrom = pointAt(pg.center, from->center, (std::max(pg.innerRadius, pg.hubRadius) + pg.radius) / 2);
+            }
+        }
         QVariantList slices;
         for (const SliceGeometry &s : g.slices) {
             const MenuItem &item = l.item->items[s.index];
@@ -798,6 +812,9 @@ QVariantList PieController::levels() const
                            {QStringLiteral("accessibleDescription"), q(l.item->spokenDescription())},
                            {QStringLiteral("icon"), q(l.item->icon)},
                            {QStringLiteral("inPlace"), l.inPlace},
+                           {QStringLiteral("openedFromAngle"), openedFromAngle},
+                           {QStringLiteral("openedFromX"), openedFrom.x - m_screen.x()},
+                           {QStringLiteral("openedFromY"), openedFrom.y - m_screen.y()},
                            {QStringLiteral("hidden"), hidden},
                            {QStringLiteral("path"), path},
                            {QStringLiteral("control"), controlMap(*l.item)},
