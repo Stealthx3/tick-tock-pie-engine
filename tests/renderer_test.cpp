@@ -319,6 +319,8 @@ private Q_SLOTS:
         const QVariantMap metrics = pie->property("metrics").toMap();
         QCOMPARE(metrics.value(QStringLiteral("radius")).toDouble(), 150.0);
         QCOMPARE(metrics.value(QStringLiteral("hubRadius")).toDouble(), 54.0); // 0.36 of the rim (decided 2026-12-01)
+        // A parent node: the mode-node plate's 40 beside a 220 rim (themes#98).
+        QCOMPARE(metrics.value(QStringLiteral("nodeRadius")).toDouble(), 150.0 * 40 / 220);
         QCOMPARE(metrics.value(QStringLiteral("maxZoom")).toDouble(), 3.0);
         QCOMPARE(metrics.size(), 13);
         QCOMPARE(metrics.value(QStringLiteral("commitDistanceMm")).toDouble(), 16.0);
