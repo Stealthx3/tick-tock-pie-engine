@@ -525,6 +525,46 @@ private Q_SLOTS:
         }
     }
 
+    // IN-2 (audit 2026-12-06): a press that ends in another gesture (a touch
+    // hold, a second finger) is cancelled, not released. held() is false at
+    // once, nothing is chosen, opened or closed, and a later stray release
+    // over a slice chooses nothing. Both for a press on the pie and for a
+    // held summon.
+    void pointerCancelledEndsThePressChoosingNothing()
+    {
+        const Point c{960, 540};
+        for (const bool heldSummon : {false, true}) {
+            Recorder rec;
+            PieStateMachine pie({}, rec.callbacks());
+            pie.summon(testmenus::deep(8, 2), c, screen, Mode::NodeChain, false, heldSummon);
+            const PieGeometry g = pie.levels().front().geometry;
+            const Point on = pointAt(c, g.slices[3].center, g.radius - 10);
+            if (!heldSummon) {
+                pie.pointerPressed(on);
+            }
+            pie.pointerMoved(on);
+            QVERIFY(pie.held());
+            pie.pointerCancelled();
+            QVERIFY(!pie.held());
+            QVERIFY(pie.isOpen());
+            QCOMPARE(pie.levels().size(), 1u);
+            QCOMPARE(pie.aimed().value_or(99), 3u); // the aim stays
+            pie.pointerReleased(on);
+            QVERIFY(rec.activated.empty());
+            QVERIFY(rec.closed.empty());
+            QCOMPARE(pie.levels().size(), 1u);
+            pie.pointerMoved({c.x + 3, c.y + 3}); // back to the hub: no cancel-by-release either
+            pie.pointerReleased({c.x + 3, c.y + 3});
+            QVERIFY(pie.isOpen());
+            pie.pointerCancelled(); // with nothing held: nothing happens
+            QVERIFY(pie.isOpen());
+            // A new click still works.
+            pie.pointerPressed(on);
+            pie.pointerReleased(on);
+            QCOMPARE(pie.levels().size(), 2u);
+        }
+    }
+
     // The rule's own test: the pointer goes all over the screen and past it,
     // past every rim and commit distance, with no activate input. Nothing is
     // selected, run, flipped, opened or closed; a held summon chooses only on

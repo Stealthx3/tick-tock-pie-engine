@@ -196,6 +196,8 @@ Questions the design documents do not answer; each has a marked placeholder in c
 
 ## Interface needs
 
+- **`PieController.pointerCancelled()`** (audit IN-2): ends a press with no release that chooses; `held` drops at once. tick-tock-input's `PieInputArea` calls it where a touch hold or a second finger ends the stroke without a release; tick-tock-controls' `ControlHost` forwards it.
+
 - **Engine sizes for hosts (for The Timepiece):** `PieController.metrics` (merged, #16) gives the engine's sizes at zoom 1, so a fan's radius is `metrics.radius * zoom`. The Timepiece can drop its mirrored 150.
 
 - **Remembered zoom keys** (`docs/zoom.md`, "Keys"): hosts pass their key at summon (`zoomKey`). Home `home`; Table `table`, `widget`; context pies `file`, `folder`, `image`, `context`; windows `window`; notifications `notification`, `history`; Timepiece `status`, `timepiece/clock`, `timepiece/home`, `timepiece/status`, `timepiece/tray`, `timepiece/app`. New keys come here by pull request.

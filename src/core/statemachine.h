@@ -105,6 +105,11 @@ public:
     void pointerMoved(Point p);
     void pointerPressed(Point p);
     void pointerReleased(Point p);
+    /// The press or held summon ended without a release that means anything:
+    /// a touch hold turned into another gesture, a second finger joined, the
+    /// input area lost its grab. held() becomes false and nothing is chosen,
+    /// opened or closed; the aim stays (tick-tock-input IN-2).
+    void pointerCancelled();
 
     // Stepping and keys.
     void step(int delta); ///< One slice clockwise (+1) or counterclockwise (-1), skipping dimmed slices.
