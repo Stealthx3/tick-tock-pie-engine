@@ -43,7 +43,8 @@ private Q_SLOTS:
                 width: 1280; height: 800; visible: true
                 property alias controller: pie
                 function summon(json, x, y) { return pie.summonJson(json, x, y, PieController.NodeChain, false, false) }
-                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800) }
+                // A host that opens home from the hub (homeEnabled, audit LW-14).
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); onHomeRequested: (x, y) => {} }
                 PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
             }
         )", QUrl(QStringLiteral("file:///renderer_test.qml")));
