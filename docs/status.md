@@ -196,6 +196,8 @@ Questions the design documents do not answer; each has a marked placeholder in c
 
 ## Interface needs
 
+- **`TickTock::CrashGuard`** (audit SH-C2): the shared KCrash crash-loop guard, a header on Qt Core exported with this package (`docs/crashguard.md`). One file name, `tick-tock-<app>.crashes`, and a runtime-directory fallback. Home-search, context pies, notifications, windows and the Timepiece adopt it after it lands.
+
 - **Engine sizes for hosts (for The Timepiece):** `PieController.metrics` (merged, #16) gives the engine's sizes at zoom 1, so a fan's radius is `metrics.radius * zoom`. The Timepiece can drop its mirrored 150.
 
 - **Remembered zoom keys** (`docs/zoom.md`, "Keys"): hosts pass their key at summon (`zoomKey`). Home `home`; Table `table`, `widget`; context pies `file`, `folder`, `image`, `context`; windows `window`; notifications `notification`, `history`; Timepiece `status`, `timepiece/clock`, `timepiece/home`, `timepiece/status`, `timepiece/tray`, `timepiece/app`. New keys come here by pull request.
