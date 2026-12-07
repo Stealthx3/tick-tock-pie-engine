@@ -81,7 +81,8 @@ PieController::PieController(QObject *parent)
     };
     cb.closed = [this](ticktock::pieengine::CloseReason r) {
         ActivePie::release(this);
-        Q_EMIT closed(r == ticktock::pieengine::CloseReason::Chosen ? Chosen : r == ticktock::pieengine::CloseReason::Cancelled ? Cancelled : Dismissed);
+        using R = ticktock::pieengine::CloseReason;
+        Q_EMIT closed(r == R::Chosen ? Chosen : r == R::Cancelled ? Cancelled : r == R::Swap ? Swap : Dismissed);
     };
     cb.toggled = [this](const std::vector<std::string> &path, const MenuItem &item, bool checked) {
         Q_EMIT toggled(qlist(path), checked, q(item.control.binding), q(item.action.type), qmap(item.action.args));
@@ -111,6 +112,7 @@ void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome,
     // closes before this one opens, so its closed() never follows our open.
     ActivePie::claim(this);
     applyHomeEnabled();
+    takeSwapIn();
     m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), std::nullopt, form);
     notePointer(at.x(), at.y());
 }
@@ -144,6 +146,7 @@ void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor 
     // closes before this one opens, so its closed() never follows our open.
     ActivePie::claim(this);
     applyHomeEnabled();
+    takeSwapIn();
     m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), anchor);
 }
 
@@ -214,6 +217,10 @@ void PieController::pointerReleased(qreal x, qreal y)
 {
     notePointer(x, y);
     m_engine.pointerReleased({x, y});
+}
+void PieController::pointerCancelled()
+{
+    m_engine.pointerCancelled();
 }
 void PieController::step(int delta)
 {
@@ -295,6 +302,35 @@ void PieController::setRememberZoom(bool remember)
         Q_EMIT rememberZoomChanged();
     }
 }
+void PieController::swapOut()
+{
+    m_engine.swapOut();
+}
+
+bool PieController::swapIn() const
+{
+    return m_swapIn;
+}
+
+void PieController::setSwapIn(bool swapIn)
+{
+    if (swapIn != m_swapIn) {
+        m_swapIn = swapIn;
+        Q_EMIT swapInChanged();
+    }
+}
+
+bool PieController::swappedIn() const
+{
+    return m_engine.isOpen() && m_swappedIn;
+}
+
+void PieController::takeSwapIn()
+{
+    m_swappedIn = m_swapIn;
+    setSwapIn(false);
+}
+
 void PieController::dismiss()
 {
     m_engine.dismiss();
