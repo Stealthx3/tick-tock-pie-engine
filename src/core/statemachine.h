@@ -24,6 +24,11 @@ enum class CloseReason {
     Chosen, ///< A leaf was selected.
     Cancelled, ///< Back to the hub and let go, Esc or right-click at the top level (rules 1.4, 1.12).
     Dismissed, ///< The host closed it (another pie took over, the screen went away).
+    /// Another pie takes this one's place in the same spot (home to a context
+    /// pie, a context pie to another): the look folds the slices into the hub
+    /// over 90 ms and keeps the disc and hub, which the new pie takes over
+    /// (motion studies, "Home and context swap in place"; audit F-04).
+    Swap,
 };
 
 /// One open level: a pie (or list) showing the children of `item`.
@@ -31,7 +36,7 @@ struct Level {
     const MenuItem *item = nullptr; ///< Its items are this level's slices.
     std::size_t chosenFromParent = 0; ///< Which slice of the parent opened it.
     PieGeometry geometry;
-    Point openedAt; ///< Where the stroke or click opened it (node chain), before edge rules.
+    Point openedAt; ///< Where the stroke or click opened it (node chain), before the clear-of-node and edge rules.
     bool placedByPointer = false; ///< Opened at a pointer position, not derived from its parent.
     /// A control or a reel in the place of the pie it was opened from (rule
     /// 2.7): it adds no node to a chain, and the pie it replaced is hidden
@@ -105,6 +110,11 @@ public:
     void pointerMoved(Point p);
     void pointerPressed(Point p);
     void pointerReleased(Point p);
+    /// The press or held summon ended without a release that means anything:
+    /// a touch hold turned into another gesture, a second finger joined, the
+    /// input area lost its grab. held() becomes false and nothing is chosen,
+    /// opened or closed; the aim stays (tick-tock-input IN-2).
+    void pointerCancelled();
 
     // Stepping and keys.
     void step(int delta); ///< One slice clockwise (+1) or counterclockwise (-1), skipping dimmed slices.
@@ -171,8 +181,16 @@ public:
     /// Sets the open pie's zoom, clamped to the limits: a remembered zoom
     /// changed elsewhere (another process, the settings page) applies live.
     void setZoom(double zoom);
-    void setMode(Mode mode); ///< The active input changed; the same path, re-laid out.
+    /// The active input changed: the same path, re-laid out in `mode`. While
+    /// a pie is open the re-layout waits for the next change the person makes
+    /// to the layout anyway (a submenu, Back, a zoom), so slices never move
+    /// under a pointer that is gliding to them (audit LW-30: a ring opened
+    /// from the keyboard turned into a node chain as the mouse moved, and the
+    /// click landed on another slice). mode() reads the layout's mode.
+    void setMode(Mode mode);
     void dismiss();
+    /// Closes with CloseReason::Swap: another pie opens in this one's place.
+    void swapOut();
 
     // State.
     bool isOpen() const
@@ -268,6 +286,9 @@ private:
     void close(CloseReason reason);
     void relayout();
     PieGeometry layoutFor(std::size_t levelIndex, Point at) const;
+    /// Where level `levelIndex`, opened by the pointer at `at`, goes so that
+    /// its parent's node stays clear of it at the current zoom.
+    Point clearOfParent(std::size_t levelIndex, Point at) const;
     /// The item at `path` (ids from the root down), or nullptr.
     MenuItem *itemAt(const std::vector<std::string> &path);
     PieGeometry layoutListFormLevel(std::size_t levelIndex, Point at, const std::vector<bool> &enabled) const;
@@ -280,6 +301,9 @@ private:
     Rect m_screen;
     std::optional<Anchor> m_anchor;
     Mode m_mode = Mode::NodeChain;
+    std::optional<Mode> m_pendingMode; ///< setMode() while open: applied at the next layout change.
+    /// Applies a pending mode (re-laying out the path); true if it did.
+    bool applyPendingMode();
     bool m_open = false;
     bool m_isHome = false;
     bool m_controlsAvailable = false;
