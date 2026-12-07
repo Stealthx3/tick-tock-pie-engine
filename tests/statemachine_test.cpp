@@ -1180,7 +1180,9 @@ private Q_SLOTS:
         }
     }
 
-    // PE-01 (audit 2026-12-06): against a screen edge the layout pulls a
+    // PE-01 (audit 2026-12-06; the audit's input was 1760,540, moved in so
+    // the root stays a whole pie with the rim overhang of LW-29): against a
+    // screen edge the layout pulls a
     // submenu back over its parent's node. The newest level wins there: a
     // click on its slice over the node chooses in it, never goes back.
     void submenuAtAnEdgeTakesItsClicksOverTheNode()
@@ -1188,17 +1190,18 @@ private Q_SLOTS:
         PieStateMachine pie;
         Recorder rec;
         pie.setCallbacks(rec.callbacks());
-        pie.summon(testmenus::deep(4, 2), {1760, 540}, screen, Mode::NodeChain, false, false);
-        pie.pointerPressed({1850, 540}); // slice 1 (90°), mid-band
-        pie.pointerReleased({1850, 540});
+        pie.summon(testmenus::deep(4, 2), {1740, 540}, screen, Mode::NodeChain, false, false);
+        QCOMPARE(pie.levels().front().geometry.form, PieForm::Full);
+        pie.pointerPressed({1830, 540}); // slice 1 (90°), mid-band
+        pie.pointerReleased({1830, 540});
         QCOMPARE(pie.levels().size(), 2u);
         const PieGeometry &child = pie.levels().back().geometry;
         const Point node = pie.levels().front().geometry.center;
         QVERIFY(distance(child.center, node) < child.radius); // the edge pulled it over the node
-        pie.pointerMoved({1765, 540});
+        pie.pointerMoved({1745, 540});
         QVERIFY(pie.aimed().has_value());
-        pie.pointerPressed({1765, 540});
-        pie.pointerReleased({1765, 540});
+        pie.pointerPressed({1745, 540});
+        pie.pointerReleased({1745, 540});
         QCOMPARE(rec.activated.size(), 1u);
         QCOMPARE(rec.activated.front().front(), std::string("1"));
     }
