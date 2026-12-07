@@ -22,6 +22,10 @@ class PieController : public QObject
 
     Q_PROPERTY(bool open READ isOpen NOTIFY changed)
     Q_PROPERTY(bool home READ isHome NOTIFY changed)
+    /// The layout's mode. Set by the input layer as the active input changes;
+    /// while a pie is open the new mode applies at the next submenu, Back or
+    /// zoom, so slices never move under a gliding pointer (audit LW-30), and
+    /// reading it gives the mode the open pie is laid out in until then.
     Q_PROPERTY(Mode mode READ mode WRITE setMode NOTIFY changed)
     /// The input in use, for wording that names it (the maintainer,
     /// 2026-12-04): "mouse" (the default), "touchpad", "touch", "pen",
@@ -116,11 +120,21 @@ class PieController : public QObject
     /// What a screen reader calls the pie ("Pie menu"), translated in the
     /// engine's catalogue; looks use it for their pane (audit PE-07).
     Q_PROPERTY(QString accessibleName READ accessibleName CONSTANT)
+    /// Set just before a summon whose pie takes another's place in the same
+    /// spot (home to a context pie, audit F-04): that summon opens in place,
+    /// and the property goes back to false. The host closes the pie it
+    /// replaces with swapOut() first, or the other process does.
+    Q_PROPERTY(bool swapIn READ swapIn WRITE setSwapIn NOTIFY swapInChanged)
+    /// The open pie was summoned in place (swapIn): a look shows it with no
+    /// bloom, its slices unfolding from the hub, the disc and hub already
+    /// there (motion studies, "Home and context swap in place").
+    Q_PROPERTY(bool swappedIn READ swappedIn NOTIFY changed)
 
 public:
     enum Mode { NodeChain, ChildRing };
     Q_ENUM(Mode)
-    enum CloseReason { Chosen, Cancelled, Dismissed };
+    /// Swap: closed by swapOut(), another pie opens in its place (audit F-04).
+    enum CloseReason { Chosen, Cancelled, Dismissed, Swap };
     Q_ENUM(CloseReason)
     enum Form { Full, EdgeFan, CornerFan, List, Reel, Control, Arc };
     Q_ENUM(Form)
@@ -211,6 +225,11 @@ public:
     Q_INVOKABLE void pointerMoved(qreal x, qreal y);
     Q_INVOKABLE void pointerPressed(qreal x, qreal y);
     Q_INVOKABLE void pointerReleased(qreal x, qreal y);
+    /// The press ended with no release that chooses (a touch hold that became
+    /// another gesture, a second finger): `held` becomes false and nothing is
+    /// chosen, opened or closed. tick-tock-input's PieInputArea calls it
+    /// where it sends no release (IN-2); controls forward it.
+    Q_INVOKABLE void pointerCancelled();
     Q_INVOKABLE void step(int delta);
     Q_INVOKABLE void select();
     Q_INVOKABLE void back();
@@ -218,6 +237,12 @@ public:
     Q_INVOKABLE bool quickSelect(const QString &shortcut);
     Q_INVOKABLE void zoomBy(int notches);
     Q_INVOKABLE void dismiss();
+    /// Closes the pie with CloseReason Swap: another pie, of this host or
+    /// another, opens in its place now (home to a context pie, audit F-04).
+    /// Nothing is chosen. The look folds the slices into the hub (90 ms) and
+    /// keeps the disc; the host keeps the surface up until PieView's
+    /// closeFinished, as for any close.
+    Q_INVOKABLE void swapOut();
     /// Controls: choose item `index` of the newest level (a reel's pick).
     Q_INVOKABLE void chooseItem(int index);
     /// Controls: a control finished with a selection; the pie closes.
@@ -288,6 +313,9 @@ public:
     bool controlActive() const;
     bool held() const;
     QString accessibleName() const;
+    bool swapIn() const;
+    void setSwapIn(bool swapIn);
+    bool swappedIn() const;
 
     ticktock::pieengine::PieStateMachine &engine()
     {
@@ -300,6 +328,7 @@ Q_SIGNALS:
     void pointerChanged();
     void rememberZoomChanged();
     void zoomKeyChanged();
+    void swapInChanged();
     /// A leaf was chosen: its id path and its action.
     void activated(const QStringList &path, const QString &actionType, const QVariantMap &actionArgs);
     void closed(CloseReason reason);
@@ -330,6 +359,10 @@ private:
     QString m_lastError;
     QPointF m_pointer;
     bool m_wasControlActive = false;
+    bool m_swapIn = false;
+    bool m_swappedIn = false;
+    /// Moves a pending swapIn onto the summon being made.
+    void takeSwapIn();
     bool m_rememberZoom = true;
     QString m_zoomKey;
     QString m_activeZoomKey;
