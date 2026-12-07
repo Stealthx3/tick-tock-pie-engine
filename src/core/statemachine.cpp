@@ -103,6 +103,7 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
     m_levels.back().geometry = layoutFor(0, at);
     m_open = true;
     m_aimed.reset();
+    m_refused.reset();
     m_backAimed = false;
     m_hubAimed = false;
     m_hubArmed = false;
@@ -122,6 +123,26 @@ const MenuItem *PieStateMachine::aimedItem() const
     return &m_levels.back().item->items[*m_aimed];
 }
 
+const MenuItem *PieStateMachine::hubItem() const
+{
+    if (const MenuItem *item = aimedItem()) {
+        return item;
+    }
+    if (const auto r = refused(); r && !m_levels.empty() && *r < m_levels.back().item->items.size()) {
+        return &m_levels.back().item->items[*r];
+    }
+    return nullptr;
+}
+
+bool PieStateMachine::clearRefused()
+{
+    if (!m_refused) {
+        return false;
+    }
+    m_refused.reset();
+    return true;
+}
+
 Point PieStateMachine::rootCenter() const
 {
     return m_levels.empty() ? Point{} : m_levels.front().geometry.center;
@@ -132,7 +153,7 @@ std::string PieStateMachine::hubLabel() const
     if (backAimed() && m_levels.size() > 1) {
         return m_levels[m_levels.size() - 2].item->label; // where Back goes
     }
-    if (const MenuItem *item = aimedItem()) {
+    if (const MenuItem *item = hubItem()) {
         return item->label;
     }
     return m_levels.empty() ? std::string() : m_levels.back().item->label;
@@ -143,7 +164,7 @@ std::string PieStateMachine::hubSpokenDescription() const
     if (backAimed()) {
         return {};
     }
-    if (const MenuItem *item = aimedItem()) {
+    if (const MenuItem *item = hubItem()) {
         return item->spokenDescription();
     }
     return m_levels.empty() ? std::string() : m_levels.back().item->spokenDescription();
@@ -154,7 +175,7 @@ std::string PieStateMachine::hubDescription() const
     if (backAimed()) {
         return {};
     }
-    if (const MenuItem *item = aimedItem()) {
+    if (const MenuItem *item = hubItem()) {
         return item->description;
     }
     return m_levels.empty() ? std::string() : m_levels.back().item->description;
@@ -343,6 +364,9 @@ void PieStateMachine::aimBack()
 
 void PieStateMachine::pointerMoved(Point p)
 {
+    if (clearRefused()) {
+        notify();
+    }
     // A position that is not a number says nothing about where the pointer
     // is: ignore it (it would aim at an undefined slice).
     if (!m_open || controlActive() || !finite(p)) {
@@ -381,6 +405,9 @@ void PieStateMachine::pointerMoved(Point p)
 
 void PieStateMachine::pointerPressed(Point p)
 {
+    if (clearRefused()) {
+        notify();
+    }
     if (!m_open || controlActive() || !finite(p)) {
         return;
     }
@@ -486,6 +513,9 @@ void PieStateMachine::pointerCancelled()
 
 void PieStateMachine::step(int delta)
 {
+    if (clearRefused()) {
+        notify();
+    }
     if (!m_open || delta == 0 || controlActive() || m_levels.back().item->items.empty()) {
         return;
     }
@@ -548,17 +578,32 @@ bool PieStateMachine::quickSelect(const std::string &shortcut)
     for (std::size_t i = 0; i < items.size(); ++i) {
         const PieGeometry &g = m_levels.back().geometry;
         const bool onPie = g.form == PieForm::Reel || g.form == PieForm::Control || sliceFor(g, i); // not on this form's pie: no
-        if (onPie && items[i].shortcut == shortcut && items[i].enabled && choosable(items[i])) {
+        if (!onPie || items[i].shortcut != shortcut) {
+            continue;
+        }
+        if (items[i].enabled && choosable(items[i])) {
+            clearRefused();
             aim(i);
             choose(i, std::nullopt, false);
             return true;
         }
+        // Dimmed: nothing runs, but the hub says what the key named and
+        // why it is dimmed, as the slice's line does (audit LW-51).
+        m_aimed.reset();
+        m_backAimed = false;
+        m_hubAimed = false;
+        m_refused = i;
+        notify();
+        return false;
     }
     return false;
 }
 
 void PieStateMachine::back()
 {
+    if (clearRefused()) {
+        notify();
+    }
     if (!m_open) {
         return;
     }
@@ -571,6 +616,9 @@ void PieStateMachine::back()
 
 void PieStateMachine::home()
 {
+    if (clearRefused()) {
+        notify();
+    }
     if (!m_open) {
         return;
     }
@@ -744,6 +792,7 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
     const std::size_t i = m_levels.size() - 1;
     m_levels.back().geometry = layoutFor(i, next.placedByPointer ? clearOfParent(i, next.openedAt) : next.openedAt);
     m_aimed.reset();
+    m_refused.reset();
     m_backAimed = false;
     m_hubAimed = false;
     m_hubArmed = false;
@@ -764,6 +813,7 @@ void PieStateMachine::openInPlace(std::size_t slice)
     m_levels.push_back(next);
     m_levels.back().geometry = layoutFor(m_levels.size() - 1, next.openedAt);
     m_aimed.reset();
+    m_refused.reset();
     m_backAimed = false;
     m_hubAimed = false;
     m_hubArmed = false;
@@ -1022,6 +1072,7 @@ void PieStateMachine::truncateTo(std::size_t level)
     m_levels.resize(level + 1);
     applyPendingMode();
     m_aimed.reset();
+    m_refused.reset();
     m_backAimed = false;
     m_hubAimed = false;
     m_hubArmed = false;
@@ -1050,6 +1101,7 @@ void PieStateMachine::close(CloseReason reason)
     m_backTarget.clear(); // a later summon never inherits it
     m_pressed = false;
     m_aimed.reset();
+    m_refused.reset();
     m_backAimed = false;
     m_hubAimed = false;
     m_hubArmed = false;
