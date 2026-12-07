@@ -1083,11 +1083,14 @@ private Q_SLOTS:
     // rule it only places submenus.
     void commitDistanceIsPhysical()
     {
+        // A screen big enough that the submenu placed past the rim stays a
+        // whole pie, its hub clear of the edge margin (LW-29).
+        const Rect big{0, 0, 3840, 2160};
         for (const double pxPerMm : {96.0 / 25.4, 8.0}) {
             for (const double zoom : {1.0, 2.0}) {
                 PieStateMachine pie;
                 pie.setPixelsPerMillimetre(pxPerMm);
-                pie.summon(testmenus::deep(4, 2), {960, 540}, screen, Mode::NodeChain, false, true, zoom);
+                pie.summon(testmenus::deep(4, 2), {1920, 1080}, big, Mode::NodeChain, false, true, zoom);
                 const PieGeometry g = pie.levels().front().geometry;
                 const double commit = pie.metrics().commitDistanceMm * pxPerMm;
                 QCOMPARE(pie.metrics().commitDistancePx(), commit);

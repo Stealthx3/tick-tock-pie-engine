@@ -235,7 +235,7 @@ private Q_SLOTS:
                 width: 1280; height: 800; visible: true
                 property alias controller: pie
                 property alias view: pieView
-                function summon(json) { return pie.summonJson(json, 640, 640, PieController.NodeChain, false, false) }
+                function summon(json) { return pie.summonJson(json, 640, 620, PieController.NodeChain, false, false) }
                 PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
                 PieView { id: pieView; anchors.fill: parent; controller: pie; motionScale: 1 }
             }
@@ -248,7 +248,7 @@ private Q_SLOTS:
         QVariant ok;
         QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(f.readAll()))));
         QVERIFY(ok.toBool());
-        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 0); // Full: 160 px from the bottom
+        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 0); // Full: 180 px from the bottom, past rim and overhang (171)
         auto *window = qobject_cast<QQuickWindow *>(root.data());
         QVERIFY(QTest::qWaitForWindowExposed(window));
         // The look's items are visual children, not QObject children.
@@ -267,7 +267,7 @@ private Q_SLOTS:
         QTRY_VERIFY((slice = findSlice0(window->contentItem())));
         const qreal before = slice->property("shownCenter").toReal();
 
-        QMetaObject::invokeMethod(pie, "zoomBy", Q_ARG(int, 1)); // 168 px: past the bottom edge
+        QMetaObject::invokeMethod(pie, "zoomBy", Q_ARG(int, 1)); // rim and overhang 191.5 px: past the bottom edge
         QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 1); // EdgeFan
         const qreal target = slice->property("targetCenter").toReal();
         QVERIFY(std::fabs(std::remainder(target - before, 360.0)) > 1); // it has somewhere to go
