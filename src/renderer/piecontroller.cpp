@@ -761,6 +761,19 @@ QVariantList PieController::levels() const
                 openedFrom = pointAt(pg.center, from->center, (std::max(pg.innerRadius, pg.hubRadius) + pg.radius) / 2);
             }
         }
+        // A parent node's name (audit LW-08): on the side clearest of the
+        // links to the levels before and after it, just past the node.
+        double nodeLabelAngleDeg = 180;
+        Point nodeLabel = pointAt(g.center, 180, m_engine.metrics().nodeRadius * m_engine.zoom() * 1.25);
+        if (!newest && g.form != PieForm::List) {
+            std::vector<double> links;
+            if (i > 0) {
+                links.push_back(angleOf(g.center, levels[i - 1].geometry.center));
+            }
+            links.push_back(angleOf(g.center, levels[i + 1].geometry.center));
+            nodeLabelAngleDeg = nodeLabelAngle(links);
+            nodeLabel = pointAt(g.center, nodeLabelAngleDeg, m_engine.metrics().nodeRadius * m_engine.zoom() * 1.25);
+        }
         QVariantList slices;
         for (const SliceGeometry &s : g.slices) {
             const MenuItem &item = l.item->items[s.index];
@@ -853,6 +866,9 @@ QVariantList PieController::levels() const
                            {QStringLiteral("width"), g.width},
                            {QStringLiteral("newest"), newest},
                            {QStringLiteral("nodeRadius"), m_engine.metrics().nodeRadius * m_engine.zoom()},
+                           {QStringLiteral("nodeLabelAngle"), nodeLabelAngleDeg},
+                           {QStringLiteral("nodeLabelX"), nodeLabel.x - m_screen.x()},
+                           {QStringLiteral("nodeLabelY"), nodeLabel.y - m_screen.y()},
                            {QStringLiteral("label"), q(l.item->label)},
                            {QStringLiteral("description"), q(l.item->description)},
                            {QStringLiteral("accessibleDescription"), q(l.item->spokenDescription())},
