@@ -81,6 +81,8 @@ Q_SIGNALS:
     void changed();
 
 private:
+    /// Reads the settings from the config as it is now (no reparse).
+    void readSettings();
     explicit AnimationSpeed(QObject *parent);
     ~AnimationSpeed() override;
     qreal effect(int i) const;

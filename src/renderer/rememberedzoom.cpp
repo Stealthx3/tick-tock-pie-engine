@@ -61,7 +61,7 @@ RememberedZoom::RememberedZoom(QObject *parent)
     // what changed. Any group: cheap, and it does not depend on how nested
     // group names are reported.
     connect(m_watcher.data(), &KConfigWatcher::configChanged, this, [this] {
-        reload();
+        readStored(); // reparsed already (audit PE-13)
     });
 }
 
@@ -85,6 +85,11 @@ KConfigGroup RememberedZoom::group() const
 void RememberedZoom::reload()
 {
     m_config->reparseConfiguration();
+    readStored();
+}
+
+void RememberedZoom::readStored()
+{
     const KConfigGroup g = group();
     QHash<QString, double> now;
     for (const QString &key : g.keyList()) {
@@ -136,7 +141,7 @@ void RememberedZoom::write(const QString &key, const double *zoom)
     }
     // At once: an accessibility setting must survive a crash or a logout.
     m_config->sync();
-    reload();
+    readStored(); // just reparsed and written: no third read (audit PE-13)
 }
 
 qreal RememberedZoom::zoomFor(const QString &key) const
