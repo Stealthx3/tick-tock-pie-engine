@@ -232,6 +232,21 @@ Item {
                 border.color: palette.highlight
                 border.width: 2
             }
+            // Its name, on the side the engine keeps clear of the chain's
+            // links (nodeLabelAngle; audit LW-08), on screen.
+            Text {
+                objectName: "nodeLabel"
+                visible: level.asNode && !level.isList && !view.slicesContentHidden && text !== ""
+                text: level.modelData.label ?? ""
+                color: palette.text
+                readonly property real angle: level.modelData.nodeLabelAngle ?? 180
+                // The near edge at the point: top centre below, bottom centre
+                // above, the side facing the node to the left or right.
+                readonly property real alignX: angle > 30 && angle < 150 ? 0 : (angle > 210 && angle < 330 ? 1 : 0.5)
+                readonly property real alignY: angle >= 330 || angle <= 30 ? 1 : (angle >= 150 && angle <= 210 ? 0 : 0.5)
+                x: Math.round(Math.max(0, Math.min(view.width - width, (level.modelData.nodeLabelX ?? 0) - width * alignX)))
+                y: Math.round(Math.max(0, Math.min(view.height - height, (level.modelData.nodeLabelY ?? 0) - height * alignY)))
+            }
 
             // Slices of a pie, ring or fan.
             Repeater {

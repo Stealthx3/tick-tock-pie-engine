@@ -372,6 +372,29 @@ private Q_SLOTS:
         QCOMPARE(g.anchorRadius, 0.0);
     }
 
+    // Audit LW-08: a parent node's name goes below it unless a link of the
+    // chain runs there; then to the clearest side.
+    void nodeLabelKeepsClearOfTheLinks()
+    {
+        QCOMPARE(nodeLabelAngle({}), 180.0);
+        QCOMPARE(nodeLabelAngle({90}), 180.0); // the next pie to the right: below
+        QCOMPARE(nodeLabelAngle({270, 90}), 180.0);
+        QCOMPARE(nodeLabelAngle({180}), 0.0); // the next pie below: above
+        const double a = nodeLabelAngle({150}); // down and right
+        QVERIFY(std::fabs(std::remainder(a - 150, 360.0)) >= 60);
+        const double b = nodeLabelAngle({0, 180}); // up and down: a side
+        QVERIFY(b == 90 || b == 270);
+        for (double l1 = 0; l1 < 360; l1 += 10) {
+            for (double l2 = 0; l2 < 360; l2 += 37) {
+                const double c = nodeLabelAngle({l1, l2});
+                const double clear = std::min(std::fabs(std::remainder(c - l1, 360.0)), std::fabs(std::remainder(c - l2, 360.0)));
+                const double gapBetween = std::fabs(std::remainder(l1 - l2, 360.0));
+                // Below when that is 60° clear, else at least the larger half-gap less a step.
+                QVERIFY2(clear >= std::min(60.0, std::max(gapBetween, 360 - gapBetween) / 2 - 15) - 1e-9, qPrintable(QStringLiteral("%1 %2 -> %3").arg(l1).arg(l2).arg(c)));
+            }
+        }
+    }
+
     // Audit LW-29 and XC-1: wherever a pie is summoned, at every zoom, its
     // hub stays a margin inside the screen, and a whole pie, a hollow ring
     // or a control keeps its rim and what a look draws past it on screen.

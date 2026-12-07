@@ -78,6 +78,9 @@ bool consistent(const PieStateMachine &pie, QString *why)
         if (!std::isfinite(g.center.x) || !std::isfinite(g.center.y) || !std::isfinite(g.radius) || !std::isfinite(g.hubRadius)) {
             return fail("geometry not finite");
         }
+        if (g.form == PieForm::Arc && g.radius <= g.innerRadius) {
+            return fail("a child-ring arc with no band (audit PE-03)");
+        }
         for (const SliceGeometry &s : g.slices) {
             if (!std::isfinite(s.from) || !std::isfinite(s.to) || !std::isfinite(s.center)) {
                 return fail("slice angle not finite");

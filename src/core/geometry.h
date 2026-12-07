@@ -258,6 +258,14 @@ void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Me
 /// (rule 2.39, plate p. 123).
 Point platePosition(const PieGeometry &fan, double gap);
 
+/// Where a parent node's name goes in a chain (audit LW-08: names ran under
+/// the next pie's rim): the direction from the node, clockwise from 12
+/// o'clock, clearest of `links`, the directions from the node to the levels
+/// before and after it. Straight below (180) whenever that is at least 60°
+/// from every link, as the mode-node plate draws it; otherwise the direction
+/// farthest from them (in 15° steps; the one nearer below on a tie).
+double nodeLabelAngle(const std::vector<double> &links);
+
 /// Lays out a control or a reel in the place of the pie it was opened from
 /// (rule 2.7): a whole disc around `at`, the size of a pie at this zoom.
 /// PLACEHOLDER: near a screen edge the disc moves just far enough to stay whole
