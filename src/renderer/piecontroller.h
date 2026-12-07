@@ -22,6 +22,10 @@ class PieController : public QObject
 
     Q_PROPERTY(bool open READ isOpen NOTIFY changed)
     Q_PROPERTY(bool home READ isHome NOTIFY changed)
+    /// The layout's mode. Set by the input layer as the active input changes;
+    /// while a pie is open the new mode applies at the next submenu, Back or
+    /// zoom, so slices never move under a gliding pointer (audit LW-30), and
+    /// reading it gives the mode the open pie is laid out in until then.
     Q_PROPERTY(Mode mode READ mode WRITE setMode NOTIFY changed)
     /// The input in use, for wording that names it (the maintainer,
     /// 2026-12-04): "mouse" (the default), "touchpad", "touch", "pen",

@@ -245,12 +245,58 @@ private Q_SLOTS:
         pie.select();
         QCOMPARE(pie.levels().size(), 2u);
         pie.setMode(Mode::NodeChain); // the mouse moved
+        // Audit LW-30: nothing moves under the gliding pointer yet...
+        QCOMPARE(pie.mode(), Mode::ChildRing);
+        QCOMPARE(pie.levels()[1].geometry.form, PieForm::Arc);
+        // ...until the person changes the layout: here a zoom notch, which
+        // re-lays out the same path as a node chain.
+        pie.zoomBy(1);
+        pie.zoomBy(-1);
+        QCOMPARE(pie.mode(), Mode::NodeChain);
         QCOMPARE(pie.levels().size(), 2u);
         QCOMPARE(pie.levels()[1].item->id, std::string("2"));
         const PieGeometry &root = pie.levels()[0].geometry;
         const PieGeometry &child = pie.levels()[1].geometry;
         QVERIFY(distance(root.center, child.center) > root.radius);
         QCOMPARE(angleOf(root.center, child.center), 90.0);
+    }
+
+    // LW-30 (live walk, 2026-12-06): a ring opened from the keyboard, then a
+    // glide of the mouse to a slice where the ring shows it and a click: the
+    // click chooses that slice. The node chain the mouse asks for applies
+    // from the submenu the click opens, at the click.
+    void modeSwitchWaitsForTheNextLevel()
+    {
+        Recorder rec;
+        PieStateMachine pie({}, rec.callbacks());
+        const Point c{960, 540};
+        pie.summon(testmenus::deep(8, 3), c, screen, Mode::ChildRing, true);
+        pie.step(1); // slice 0, by key
+        pie.select();
+        QCOMPARE(pie.levels().size(), 2u);
+        const PieGeometry ring = pie.levels().back().geometry;
+        QCOMPARE(ring.form, PieForm::Arc);
+        const SliceGeometry target = ring.slices[2];
+        const Point there = pointAt(ring.center, target.center, (ring.innerRadius + ring.radius) / 2);
+        // The glide: the input layer switches to the node chain at its start.
+        pie.pointerMoved({c.x + 3, c.y - 3});
+        pie.setMode(Mode::NodeChain);
+        for (int k = 1; k <= 10; ++k) {
+            pie.pointerMoved({c.x + (there.x - c.x) * k / 10, c.y + (there.y - c.y) * k / 10});
+        }
+        QCOMPARE(pie.aimed().value_or(99), target.index);
+        pie.pointerPressed(there);
+        pie.pointerReleased(there);
+        // That slice's submenu opened, as a node chain, at the click.
+        QCOMPARE(pie.levels().size(), 3u);
+        QCOMPARE(pie.levels()[2].chosenFromParent, target.index);
+        QCOMPARE(pie.mode(), Mode::NodeChain);
+        QVERIFY(distance(pie.levels()[2].geometry.center, pie.levels()[1].geometry.center) > 0);
+        // A mode asked for and then taken back changes nothing.
+        pie.setMode(Mode::ChildRing);
+        pie.setMode(Mode::NodeChain);
+        pie.back();
+        QCOMPARE(pie.mode(), Mode::NodeChain);
     }
 
     // Back: Esc and right-click go back one level, then close (rule 1.12).

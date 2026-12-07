@@ -181,7 +181,13 @@ public:
     /// Sets the open pie's zoom, clamped to the limits: a remembered zoom
     /// changed elsewhere (another process, the settings page) applies live.
     void setZoom(double zoom);
-    void setMode(Mode mode); ///< The active input changed; the same path, re-laid out.
+    /// The active input changed: the same path, re-laid out in `mode`. While
+    /// a pie is open the re-layout waits for the next change the person makes
+    /// to the layout anyway (a submenu, Back, a zoom), so slices never move
+    /// under a pointer that is gliding to them (audit LW-30: a ring opened
+    /// from the keyboard turned into a node chain as the mouse moved, and the
+    /// click landed on another slice). mode() reads the layout's mode.
+    void setMode(Mode mode);
     void dismiss();
     /// Closes with CloseReason::Swap: another pie opens in this one's place.
     void swapOut();
@@ -295,6 +301,9 @@ private:
     Rect m_screen;
     std::optional<Anchor> m_anchor;
     Mode m_mode = Mode::NodeChain;
+    std::optional<Mode> m_pendingMode; ///< setMode() while open: applied at the next layout change.
+    /// Applies a pending mode (re-laying out the path); true if it did.
+    bool applyPendingMode();
     bool m_open = false;
     bool m_isHome = false;
     bool m_controlsAvailable = false;
