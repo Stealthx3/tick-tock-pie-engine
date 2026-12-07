@@ -24,6 +24,8 @@ A pie never takes keyboard focus from its host: the host's input layer feeds the
 - with nothing aimed, the level's name and description (what the hub reads at rest, rule 1.3);
 - the Back slice as "Back to *level*".
 
+It announces when the aim moves (another slice, Back, the hub, a level opened or closed, the hub's name changed), not when only the aimed item's live line changes: a download's "56%" ticking every second would otherwise cut the screen reader off each time. The look's pane carries the current line as its accessible description, where a screen reader reads it on demand (audit PE-08). The translated words ("Pie menu", "Back to %1") come from `PieController.accessibleName` and `backTo()`, in the engine's catalogue (audit PE-07).
+
 This matches the hub's own text, so what is shown and what is spoken never differ.
 
 ## For tick-tock-controls

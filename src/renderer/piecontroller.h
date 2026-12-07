@@ -113,6 +113,9 @@ class PieController : public QObject
     /// A button, finger or stroke is held on the pie (a press, or the summon's
     /// own). tick-tock-controls reads it to grab a pull slice (rule 2.14).
     Q_PROPERTY(bool held READ held NOTIFY changed)
+    /// What a screen reader calls the pie ("Pie menu"), translated in the
+    /// engine's catalogue; looks use it for their pane (audit PE-07).
+    Q_PROPERTY(QString accessibleName READ accessibleName CONSTANT)
 
 public:
     enum Mode { NodeChain, ChildRing };
@@ -236,6 +239,9 @@ public:
     /// Table's Resize while Lock in place is on; shaped like setChecked. False
     /// for an unknown path or an empty one (the root is no slice).
     Q_INVOKABLE bool setEnabled(const QStringList &path, bool enabled);
+    /// "Back to <label>", translated: a screen reader's name for the Back
+    /// slice and for an aimed Back (audit PE-07). Looks may call it.
+    Q_INVOKABLE QString backTo(const QString &label) const;
 
     bool isOpen() const;
     bool listForm() const;
@@ -281,6 +287,7 @@ public:
     void setControlsAvailable(bool available);
     bool controlActive() const;
     bool held() const;
+    QString accessibleName() const;
 
     ticktock::pieengine::PieStateMachine &engine()
     {
