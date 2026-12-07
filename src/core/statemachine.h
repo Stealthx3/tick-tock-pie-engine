@@ -54,7 +54,9 @@ enum class SummonForm {
 struct Callbacks {
     /// A leaf was chosen; `path` holds the ids from the root's first level down.
     std::function<void(const std::vector<std::string> &path, const MenuItem &item)> activated;
-    /// The pie closed. Called after activated() for CloseReason::Chosen.
+    /// The pie closed. Called after activated() for CloseReason::Chosen. When
+    /// activated() or toggled() summons another pie, the old one is replaced
+    /// and the new one stays open: no closed() follows for either.
     std::function<void(CloseReason)> closed;
     /// A deliberate click on the hub of a pie that is not the home pie: the
     /// host should open the home pie in the same spot (rules 1.4, 1.5),
@@ -291,6 +293,7 @@ private:
     bool m_hubAimed = false; ///< The pointer is over a hub that leads home (hubAimed()).
     bool m_hubArmed = false; ///< The pointer has left the newest level's hub since it opened.
     std::string m_backTarget; ///< setBackTarget(); cleared on close.
+    unsigned long m_summons = 0; ///< Counts summons, so a callback that summons keeps its pie open.
     void aimBack();
 
     // The current stroke.

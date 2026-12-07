@@ -9,6 +9,8 @@
 #include "testmenus.h"
 
 #include <QTest>
+#include <limits>
+#include <QElapsedTimer>
 
 #include <cmath>
 #include <cstdint>
@@ -120,11 +122,14 @@ private Q_SLOTS:
         QTest::addColumn<double>("y");
         QTest::addColumn<int>("form");
         QTest::addColumn<double>("start"); // the counter-clockwise end
-        QTest::addColumn<bool>("cornerList");
-        QTest::newRow("bottom edge: 9 to 3 o'clock") << 960.0 << 1075.0 << int(PieForm::EdgeFan) << 270.0 << false;
-        QTest::newRow("left edge: 12 to 6 o'clock") << 5.0 << 540.0 << int(PieForm::EdgeFan) << 0.0 << false;
-        QTest::newRow("bottom-left corner, own list") << 5.0 << 1075.0 << int(PieForm::CornerFan) << 0.0 << true;
-        QTest::newRow("bottom-left corner, the fan's list") << 5.0 << 1075.0 << int(PieForm::CornerFan) << 0.0 << false;
+        // The corner's own list: none, one that places items, or one that
+        // names none, which counts as absent (audit PE-10).
+        QTest::addColumn<QString>("cornerList");
+        QTest::newRow("bottom edge: 9 to 3 o'clock") << 960.0 << 1075.0 << int(PieForm::EdgeFan) << 270.0 << QString();
+        QTest::newRow("left edge: 12 to 6 o'clock") << 5.0 << 540.0 << int(PieForm::EdgeFan) << 0.0 << QString();
+        QTest::newRow("bottom-left corner, own list") << 5.0 << 1075.0 << int(PieForm::CornerFan) << 0.0 << QStringLiteral("own");
+        QTest::newRow("bottom-left corner, the fan's list") << 5.0 << 1075.0 << int(PieForm::CornerFan) << 0.0 << QString();
+        QTest::newRow("bottom-left corner, own list naming nothing") << 5.0 << 1075.0 << int(PieForm::CornerFan) << 0.0 << QStringLiteral("empty");
     }
 
     void formLayouts()
@@ -133,13 +138,16 @@ private Q_SLOTS:
         QFETCH(double, y);
         QFETCH(int, form);
         QFETCH(double, start);
-        QFETCH(bool, cornerList);
+        QFETCH(QString, cornerList);
         Menu menu = testmenus::flat(4); // ids "0" to "3"
         menu.root.layouts.fan = std::vector<std::string>{"item:2", "empty", "item:0", "item:nothing", "item:1", "item:2"};
-        if (cornerList) {
+        if (cornerList == QLatin1String("own")) {
             menu.root.layouts.corner = std::vector<std::string>{"item:3", "item:1"};
+        } else if (cornerList == QLatin1String("empty")) {
+            menu.root.layouts.corner = std::vector<std::string>{"empty", "item:nothing"};
         }
-        const std::vector<int> expected = cornerList ? std::vector<int>{3, 1} : std::vector<int>{2, -1, 0, -1, 1, -1};
+        const bool own = cornerList == QLatin1String("own");
+        const std::vector<int> expected = own ? std::vector<int>{3, 1} : std::vector<int>{2, -1, 0, -1, 1, -1};
         PieStateMachine pie;
         pie.summon(menu, {x, y}, screen, Mode::NodeChain, false, false);
         const PieGeometry &g = pie.levels().back().geometry;
@@ -166,7 +174,7 @@ private Q_SLOTS:
         }
         // Item "3" is on no fan list: not on the edge fan, and its shortcut
         // does nothing there.
-        if (!cornerList) {
+        if (!own) {
             QVERIFY(!sliceFor(g, 3));
         }
         // In the middle of the screen: a full pie, its items as given.
@@ -522,6 +530,68 @@ private Q_SLOTS:
             QCOMPARE(rec.closed.size(), 1u);
             QCOMPARE(int(rec.closed.front()), int(CloseReason::Cancelled));
             QVERIFY(rec.activated.empty());
+        }
+    }
+
+    // PE-04 (audit 2026-12-06): a host that summons another pie from its
+    // activated() or toggled() callback (a slice that opens the next pie)
+    // keeps that pie open; no closed() follows for either.
+    void summonFromACallbackStaysOpen()
+    {
+        for (const bool flip : {false, true}) {
+            PieStateMachine *self = nullptr;
+            int closes = 0;
+            int summons = 0;
+            Callbacks cb;
+            const auto again = [&] {
+                if (summons++ == 0) {
+                    self->summon(testmenus::flat(3), {500, 500}, screen, Mode::NodeChain, false, false);
+                }
+            };
+            cb.activated = [&](const std::vector<std::string> &, const MenuItem &) { again(); };
+            cb.toggled = [&](const std::vector<std::string> &, const MenuItem &, bool) { again(); };
+            cb.closed = [&](CloseReason) { ++closes; };
+            PieStateMachine pie({}, cb);
+            self = &pie;
+            Menu m = testmenus::flat(4);
+            if (flip) {
+                m.root.items[0].control.type = ControlType::Flip;
+                m.root.items[0].action = {};
+            }
+            pie.summon(m, {960, 540}, screen, Mode::NodeChain, false, true);
+            const PieGeometry g = pie.levels().front().geometry;
+            const Point on = pointAt({960, 540}, g.slices[0].center, g.radius - 10);
+            pie.pointerMoved(on);
+            pie.pointerReleased(on); // a held stroke: a flip would close too
+            QCOMPARE(summons, 1);
+            QVERIFY(pie.isOpen());
+            QCOMPARE(pie.levels().front().item->items.size(), 3u); // the new pie
+            QCOMPARE(closes, 0);
+        }
+    }
+
+    // PE-11: step() is a Q_INVOKABLE; a huge or INT_MIN delta is one round at
+    // most and lands where the same number of single steps would.
+    void stepWithAnExtremeDelta()
+    {
+        Menu m = testmenus::flat(6);
+        m.root.items[2].enabled = false; // five enabled slots
+        for (const int delta : {std::numeric_limits<int>::max(), std::numeric_limits<int>::min(), 7, -7, 5, -5, 1, -1}) {
+            PieStateMachine big;
+            big.summon(m, {960, 540}, screen, Mode::NodeChain, false, false);
+            QElapsedTimer t;
+            t.start();
+            big.step(delta);
+            QVERIFY(t.elapsed() < 50);
+            QVERIFY(big.aimed().has_value());
+            // The same as (|delta| - 1) mod 5 + 1 single steps.
+            const long long k = 1 + ((delta > 0 ? (long long)delta : -(long long)delta) - 1) % 5;
+            PieStateMachine one;
+            one.summon(m, {960, 540}, screen, Mode::NodeChain, false, false);
+            for (long long s = 0; s < k; ++s) {
+                one.step(delta > 0 ? 1 : -1);
+            }
+            QCOMPARE(big.aimed(), one.aimed());
         }
     }
 

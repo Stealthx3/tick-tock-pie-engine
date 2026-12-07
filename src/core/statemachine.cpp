@@ -53,6 +53,7 @@ void PieStateMachine::setCallbacks(Callbacks callbacks)
 
 void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mode mode, bool isHome, bool buttonHeld, double zoom, std::optional<Anchor> anchor, SummonForm form)
 {
+    ++m_summons; // a summon made from inside a callback (see choose())
     m_menu = menu;
     // Robustness (tests/robustness_test.cpp): input that is not a number
     // never reaches the layout. A summon point that is not one opens the pie
@@ -453,7 +454,15 @@ void PieStateMachine::step(int delta)
         i = at == slots.end() ? i : int(at - slots.begin());
     }
     const int dir = delta > 0 ? 1 : -1;
-    for (int steps = 0; steps < std::abs(delta); ++steps) {
+    // After the first step the aim is on an enabled slot and every further
+    // step cycles through the enabled ones, so a huge delta (a Q_INVOKABLE)
+    // reduces to at most one round; INT_MIN has no std::abs (audit PE-11).
+    const auto enabledSlots = std::count_if(slots.begin(), slots.end(), [&](std::size_t k) {
+        return items[k].enabled && choosable(items[k]);
+    });
+    const long long magnitude = delta > 0 ? (long long)delta : -(long long)delta;
+    const long long count = enabledSlots > 0 ? 1 + (magnitude - 1) % enabledSlots : 1;
+    for (long long steps = 0; steps < count; ++steps) {
         for (int tries = 0; tries < n; ++tries) {
             i = ((i + dir) % n + n) % n;
             const MenuItem &it = items[slots[std::size_t(i)]];
@@ -587,8 +596,12 @@ void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool st
         flip.checked = !flip.checked;
         const std::vector<std::string> path = pathTo(slice);
         const MenuItem flipped = flip;
+        const auto summons = m_summons;
         if (m_cb.toggled) {
             m_cb.toggled(path, flipped, flipped.checked);
+        }
+        if (summons != m_summons) {
+            return; // the host summoned another pie from its callback: that one stays open
         }
         if (stroke) {
             close(CloseReason::Chosen);
@@ -607,10 +620,13 @@ void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool st
     }
     const std::vector<std::string> path = pathTo(slice);
     const MenuItem chosen = item; // close() may be followed by a new summon.
+    const auto summons = m_summons;
     if (m_cb.activated) {
         m_cb.activated(path, chosen);
     }
-    close(CloseReason::Chosen);
+    if (summons == m_summons) { // else the host summoned another pie from its callback (audit PE-04)
+        close(CloseReason::Chosen);
+    }
 }
 
 void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
@@ -793,10 +809,13 @@ bool PieStateMachine::confirmPull(std::size_t index)
     aim(index);
     const std::vector<std::string> path = pathTo(index);
     const MenuItem chosen = item; // close() may be followed by a new summon.
+    const auto summons = m_summons;
     if (m_cb.activated) {
         m_cb.activated(path, chosen);
     }
-    close(CloseReason::Chosen);
+    if (summons == m_summons) { // else the host summoned another pie from its callback (audit PE-04)
+        close(CloseReason::Chosen);
+    }
     return true;
 }
 
