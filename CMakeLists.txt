@@ -42,6 +42,8 @@ ecm_setup_version(PROJECT
 # only; no Qt GUI and no Plasma (KDE foundations p. 10).
 find_package(Qt6 ${QT_MIN_VERSION} REQUIRED COMPONENTS Core)
 add_subdirectory(src/core)
+# The shared crash-loop guard: a header on Qt Core (docs/crashguard.md).
+add_subdirectory(src/crashguard)
 
 # Renderer layer: a QML module on Qt 6 and KDE Frameworks (KConfig keeps the
 # remembered zoom, src/renderer/rememberedzoom.h; KI18n translates the few

@@ -7,6 +7,8 @@
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 
 namespace
 {
@@ -58,9 +60,45 @@ void ActivePie::claim(PieController *pie)
     if (QDBusConnectionInterface *b = bus()) {
         // Asynchronous: a summon never waits on the bus. The bus daemon
         // orders the requests, so the newest pie always ends up owning it.
-        b->asyncCall(QStringLiteral("RequestName"), serviceName(), AllowReplacement | ReplaceExisting | DoNotQueue);
-        a->m_owned = true;
+        // The name counts as ours only once the bus says so: a request that
+        // is refused (a bus policy, an owner that allows no replacement)
+        // must not be released later, or the release's missing echo would
+        // swallow the next real takeover (audit PE-06).
+        ++a->m_requestsPending;
+        auto *watcher = new QDBusPendingCallWatcher(b->asyncCall(QStringLiteral("RequestName"), serviceName(), AllowReplacement | ReplaceExisting | DoNotQueue), a);
+        connect(watcher, &QDBusPendingCallWatcher::finished, a, [a](QDBusPendingCallWatcher *w) {
+            w->deleteLater();
+            --a->m_requestsPending;
+            const QDBusPendingReply<uint> reply = *w;
+            // 1: primary owner; 4: already the owner.
+            if (!reply.isError() && (reply.value() == 1 || reply.value() == 4)) {
+                a->m_owned = true;
+                if (!a->m_current && a->m_requestsPending == 0) {
+                    a->releaseName(); // the pie closed before the bus answered
+                }
+            }
+        });
     }
+}
+
+void ActivePie::releaseName()
+{
+    m_owned = false;
+    QDBusConnectionInterface *b = bus();
+    if (!b) {
+        return;
+    }
+    // Counted now, since the bus may send NameLost before the reply; taken
+    // back when the reply says nothing was released (no echo will come).
+    ++m_releasesPending;
+    auto *watcher = new QDBusPendingCallWatcher(b->asyncCall(QStringLiteral("ReleaseName"), serviceName()), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        const QDBusPendingReply<uint> reply = *w;
+        if ((reply.isError() || reply.value() != 1) && m_releasesPending > 0) { // 1: released
+            --m_releasesPending;
+        }
+    });
 }
 
 void ActivePie::release(PieController *pie)
@@ -71,12 +109,9 @@ void ActivePie::release(PieController *pie)
     }
     a->m_current = nullptr;
     if (a->m_owned) {
-        a->m_owned = false;
-        if (QDBusConnectionInterface *b = bus()) {
-            ++a->m_releasesPending;
-            b->asyncCall(QStringLiteral("ReleaseName"), serviceName());
-        }
+        a->releaseName();
     }
+    // Still asked for: released when the bus grants it (claim()).
 }
 
 void ActivePie::lost(const QString &service)
