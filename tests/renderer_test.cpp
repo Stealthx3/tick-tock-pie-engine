@@ -1607,7 +1607,7 @@ private Q_SLOTS:
         }
         QMetaObject::invokeMethod(pie, "dismiss");
 
-        // The pull's hub line at 1x: two lines, not elided.
+        // The pull's hub line at 1x: wrapped, not elided.
         QVERIFY(summon(QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "q", "label": "Quick", "items": [
             {"id": "open", "label": "Open", "action": {"type": "t"}},
             {"id": "delete", "label": "Delete", "control": {"type": "pull"}, "action": {"type": "file.trash"}}]}})"), 640, 400, true));
@@ -1616,7 +1616,7 @@ private Q_SLOTS:
         QQuickItem *line = visibleNamed(QStringLiteral("hubDescription")).value(0);
         QVERIFY(line);
         QVERIFY(!line->property("truncated").toBool());
-        QVERIFY(line->property("lineCount").toInt() <= 2);
+        QVERIFY(line->property("lineCount").toInt() <= 3);
         QMetaObject::invokeMethod(pie, "dismiss");
     }
 

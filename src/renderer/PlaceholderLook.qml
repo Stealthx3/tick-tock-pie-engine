@@ -614,10 +614,10 @@ Item {
                 objectName: "hubDescription"
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                // Two lines before it elides: "Release early to cancel" fits a
-                // hub at 1x (controls' audit note).
+                // Up to three lines before it elides: "Release early to
+                // cancel" fits a hub at 1x in any font (controls' audit note).
                 wrapMode: Text.WordWrap
-                maximumLineCount: 2
+                maximumLineCount: 3
                 elide: Text.ElideRight
                 visible: text.length > 0
                 text: view.controller.hubDescription
