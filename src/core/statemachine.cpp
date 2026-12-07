@@ -68,6 +68,7 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
         anchor->target = sane(anchor->target);
     }
     m_form = form;
+    m_pendingMode.reset();
     m_anchor = form == SummonForm::List ? std::nullopt : anchor; // A list opens beside `at`.
     m_mode = mode;
     m_isHome = isHome;
@@ -544,20 +545,38 @@ void PieStateMachine::setZoom(double zoom)
         return;
     }
     m_zoom = z;
+    if (m_pendingMode) { // a zoom re-lays out anyway: in the latest input's mode
+        m_mode = *m_pendingMode;
+        m_pendingMode.reset();
+    }
     relayout();
     notify();
 }
 
 void PieStateMachine::setMode(Mode mode)
 {
+    m_pendingMode.reset();
     if (mode == m_mode) {
         return;
     }
+    if (m_open) {
+        m_pendingMode = mode; // see the header: never under a moving pointer
+        return;
+    }
     m_mode = mode;
+}
+
+bool PieStateMachine::applyPendingMode()
+{
+    if (!m_pendingMode) {
+        return false;
+    }
+    m_mode = *m_pendingMode;
+    m_pendingMode.reset();
     if (m_open) {
         relayout();
-        notify();
     }
+    return true;
 }
 
 void PieStateMachine::dismiss()
@@ -615,6 +634,7 @@ void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool st
 
 void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
 {
+    applyPendingMode(); // the path in the new mode, then this level in it
     const PieGeometry &parent = m_levels.back().geometry;
     Level next;
     next.item = &m_levels.back().item->items[slice];
@@ -911,6 +931,7 @@ void PieStateMachine::truncateTo(std::size_t level)
     }
     const std::size_t reopened = m_levels[level + 1].chosenFromParent;
     m_levels.resize(level + 1);
+    applyPendingMode();
     m_aimed.reset();
     m_backAimed = false;
     m_hubAimed = false;
@@ -936,6 +957,7 @@ void PieStateMachine::setBackTarget(const std::string &target)
 void PieStateMachine::close(CloseReason reason)
 {
     m_open = false;
+    applyPendingMode(); // mode() reads the latest input's for the next summon
     m_backTarget.clear(); // a later summon never inherits it
     m_pressed = false;
     m_aimed.reset();
