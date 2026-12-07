@@ -22,6 +22,20 @@
 
 #include <cmath>
 
+// Items of the visual tree by object name (Repeater delegates are not
+// QObject children of the look, so findChildren misses them).
+static QList<QQuickItem *> itemsNamed(QQuickItem *item, const QString &name)
+{
+    QList<QQuickItem *> found;
+    if (item->objectName() == name) {
+        found << item;
+    }
+    for (QQuickItem *child : item->childItems()) {
+        found << itemsNamed(child, name);
+    }
+    return found;
+}
+
 class RendererTest : public QObject
 {
     Q_OBJECT
@@ -1423,6 +1437,63 @@ private Q_SLOTS:
         QVERIFY(!b->property("swappedIn").toBool()); // closed
         summon(b);
         QVERIFY(!b->property("swappedIn").toBool()); // the next summon blooms
+    }
+
+    // Audit LW-08: a parent node's name goes on the side clear of the chain,
+    // never under the next pie: below the node when the submenu went up,
+    // above it when the submenu went down.
+    void nodeLabelAvoidsTheNextPie()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                property alias view: view
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { id: view; anchors.fill: parent; controller: pie; motionScale: 0 }
+                function summon() {
+                    const sub = [{ id: "x", label: "X", action: { type: "t" } }];
+                    return pie.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 1, menu: { id: "r", label: "Downloads — Dolphin", items: [
+                        { id: "a", label: "A", items: sub }, { id: "b", label: "B", items: sub },
+                        { id: "c", label: "C", items: sub }, { id: "d", label: "D", items: sub }] } }), 640, 400, PieController.NodeChain, false, false)
+                }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        auto *view = root->property("view").value<QQuickItem *>();
+        for (const qreal dy : {-100.0, 100.0}) { // slice "a" up, then slice "c" down
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok));
+            QVERIFY(ok.toBool());
+            QMetaObject::invokeMethod(pie, "pointerPressed", Q_ARG(qreal, 640), Q_ARG(qreal, 400 + dy));
+            QMetaObject::invokeMethod(pie, "pointerReleased", Q_ARG(qreal, 640), Q_ARG(qreal, 400 + dy));
+            const QVariantList levels = pie->property("levels").toList();
+            QCOMPARE(levels.size(), 2);
+            const QVariantMap node = levels.at(0).toMap();
+            const QVariantMap child = levels.at(1).toMap();
+            QCOMPARE(node.value(QStringLiteral("nodeLabelAngle")).toReal(), dy < 0 ? 180.0 : 0.0);
+            const QPointF childCentre(child.value(QStringLiteral("x")).toReal(), child.value(QStringLiteral("y")).toReal());
+            const qreal r = child.value(QStringLiteral("radius")).toReal();
+            QQuickItem *text = nullptr;
+            for (QQuickItem *i : itemsNamed(view->property("lookItem").value<QQuickItem *>(), QStringLiteral("nodeLabel"))) {
+                if (i->isVisible()) {
+                    text = i;
+                }
+            }
+            QVERIFY(text);
+            QCOMPARE(text->property("text").toString(), QStringLiteral("Downloads — Dolphin"));
+            // The name's box lies wholly outside the child's disc.
+            const QRectF box(text->x(), text->y(), text->width(), text->height());
+            for (const QPointF corner : {box.topLeft(), box.topRight(), box.bottomLeft(), box.bottomRight()}) {
+                QVERIFY2(QLineF(corner, childCentre).length() > r, qPrintable(QStringLiteral("dy %1").arg(dy)));
+            }
+            QMetaObject::invokeMethod(pie, "dismiss");
+        }
     }
 
     // Audit PE-09: metrics.commitDistance follows the screen's density, so
