@@ -38,9 +38,12 @@ private:
     explicit ActivePie(QObject *parent);
     static ActivePie *self();
     void lost(const QString &service);
+    /// Gives the name back (it is owned).
+    void releaseName();
 
     QPointer<PieController> m_current;
-    bool m_owned = false; ///< This process holds (or has asked for) the name.
+    bool m_owned = false; ///< The bus gave this process the name (RequestName replied 1 or 4).
+    int m_requestsPending = 0; ///< RequestName calls not answered yet.
     /// Releases of our own still to be echoed by NameLost: that echo must not
     /// close a pie this process opened again meanwhile.
     int m_releasesPending = 0;
