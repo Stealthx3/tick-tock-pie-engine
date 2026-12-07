@@ -688,6 +688,41 @@ private Q_SLOTS:
         }
     }
 
+    // LW-51 (live walk, 2026-12-06): a quick-select on a dimmed slice runs
+    // nothing, but the hub names the slice and its line (why it is dimmed)
+    // until the next move or intent, so the key is seen to have landed.
+    void quickSelectOnADimmedSliceShowsWhy()
+    {
+        Menu m = testmenus::flat(4);
+        m.root.items[2].enabled = false;
+        m.root.items[2].shortcut = "M";
+        m.root.items[2].label = "Music";
+        m.root.items[2].description = "Comes after release 1";
+        Recorder rec;
+        PieStateMachine pie({}, rec.callbacks());
+        pie.summon(m, {960, 540}, screen, Mode::NodeChain, true);
+        QVERIFY(!pie.quickSelect("M"));
+        QVERIFY(pie.isOpen());
+        QVERIFY(rec.activated.empty());
+        QVERIFY(!pie.aimed());
+        QCOMPARE(pie.refused().value_or(99), 2u);
+        QCOMPARE(pie.hubLabel(), std::string("Music"));
+        QCOMPARE(pie.hubDescription(), std::string("Comes after release 1"));
+        // The next intent clears it: the hub reads the pie again.
+        pie.step(1);
+        QVERIFY(!pie.refused());
+        QCOMPARE(pie.hubLabel(), std::string("Item 0"));
+        QVERIFY(!pie.quickSelect("M"));
+        pie.pointerMoved({960 + 3, 540});
+        QVERIFY(!pie.refused());
+        QCOMPARE(pie.hubLabel(), std::string("Flat")); // the pie's own name
+        // An enabled slice's shortcut still chooses at once.
+        m.root.items[1].shortcut = "B";
+        pie.summon(m, {960, 540}, screen, Mode::NodeChain, true);
+        QVERIFY(pie.quickSelect("B"));
+        QCOMPARE(rec.activated.size(), 1u);
+    }
+
     // The rule's own test: the pointer goes all over the screen and past it,
     // past every rim and commit distance, with no activate input. Nothing is
     // selected, run, flipped, opened or closed; a held summon chooses only on
