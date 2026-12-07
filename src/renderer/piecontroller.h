@@ -113,11 +113,21 @@ class PieController : public QObject
     /// A button, finger or stroke is held on the pie (a press, or the summon's
     /// own). tick-tock-controls reads it to grab a pull slice (rule 2.14).
     Q_PROPERTY(bool held READ held NOTIFY changed)
+    /// Set just before a summon whose pie takes another's place in the same
+    /// spot (home to a context pie, audit F-04): that summon opens in place,
+    /// and the property goes back to false. The host closes the pie it
+    /// replaces with swapOut() first, or the other process does.
+    Q_PROPERTY(bool swapIn READ swapIn WRITE setSwapIn NOTIFY swapInChanged)
+    /// The open pie was summoned in place (swapIn): a look shows it with no
+    /// bloom, its slices unfolding from the hub, the disc and hub already
+    /// there (motion studies, "Home and context swap in place").
+    Q_PROPERTY(bool swappedIn READ swappedIn NOTIFY changed)
 
 public:
     enum Mode { NodeChain, ChildRing };
     Q_ENUM(Mode)
-    enum CloseReason { Chosen, Cancelled, Dismissed };
+    /// Swap: closed by swapOut(), another pie opens in its place (audit F-04).
+    enum CloseReason { Chosen, Cancelled, Dismissed, Swap };
     Q_ENUM(CloseReason)
     enum Form { Full, EdgeFan, CornerFan, List, Reel, Control, Arc };
     Q_ENUM(Form)
@@ -215,6 +225,12 @@ public:
     Q_INVOKABLE bool quickSelect(const QString &shortcut);
     Q_INVOKABLE void zoomBy(int notches);
     Q_INVOKABLE void dismiss();
+    /// Closes the pie with CloseReason Swap: another pie, of this host or
+    /// another, opens in its place now (home to a context pie, audit F-04).
+    /// Nothing is chosen. The look folds the slices into the hub (90 ms) and
+    /// keeps the disc; the host keeps the surface up until PieView's
+    /// closeFinished, as for any close.
+    Q_INVOKABLE void swapOut();
     /// Controls: choose item `index` of the newest level (a reel's pick).
     Q_INVOKABLE void chooseItem(int index);
     /// Controls: a control finished with a selection; the pie closes.
@@ -281,6 +297,9 @@ public:
     void setControlsAvailable(bool available);
     bool controlActive() const;
     bool held() const;
+    bool swapIn() const;
+    void setSwapIn(bool swapIn);
+    bool swappedIn() const;
 
     ticktock::pieengine::PieStateMachine &engine()
     {
@@ -293,6 +312,7 @@ Q_SIGNALS:
     void pointerChanged();
     void rememberZoomChanged();
     void zoomKeyChanged();
+    void swapInChanged();
     /// A leaf was chosen: its id path and its action.
     void activated(const QStringList &path, const QString &actionType, const QVariantMap &actionArgs);
     void closed(CloseReason reason);
@@ -323,6 +343,10 @@ private:
     QString m_lastError;
     QPointF m_pointer;
     bool m_wasControlActive = false;
+    bool m_swapIn = false;
+    bool m_swappedIn = false;
+    /// Moves a pending swapIn onto the summon being made.
+    void takeSwapIn();
     bool m_rememberZoom = true;
     QString m_zoomKey;
     QString m_activeZoomKey;

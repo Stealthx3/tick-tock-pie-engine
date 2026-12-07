@@ -567,6 +567,13 @@ void PieStateMachine::dismiss()
     }
 }
 
+void PieStateMachine::swapOut()
+{
+    if (m_open) {
+        close(CloseReason::Swap);
+    }
+}
+
 void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool stroke)
 {
     const MenuItem &item = m_levels.back().item->items[slice];
