@@ -1326,6 +1326,73 @@ private Q_SLOTS:
         QVERIFY(pie->property("open").toBool());
     }
 
+    // Notifications' NT-38 (audit 2026-12-06): a held press on a pill opens
+    // the notification fan (an edge fan anchored on the pill's top edge, not
+    // hubless, held); the release over a slice must choose it. The engine
+    // does, with notifications' exact summon, so the cause is outside it.
+    void heldAnchoredFanChoosesOnRelease()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { screen: Qt.rect(0, 0, 1366, 768); rememberZoom: false; controlsAvailable: true }
+                function summon(json) {
+                    return controller.summonFanJson(json, 700, 600, PieController.EdgeFan, 270, false, -1, PieController.NodeChain, false, true, "notification")
+                }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QVariant ok;
+        QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "n", "label": "Sam", "items": [
+            {"id": "copy", "label": "Copy", "action": {"type": "copy"}}, {"id": "reply", "label": "Reply", "action": {"type": "reply"}},
+            {"id": "mute", "label": "Mute", "action": {"type": "mute"}}]}})")));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        QVERIFY(pie->property("held").toBool());
+        // Copy is the first slice of the fan (left, 270 to 330): moves, then the release there.
+        for (int k = 1; k <= 5; ++k) {
+            QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 700 - 20.0 * k), Q_ARG(qreal, 600 - 8.0 * k));
+        }
+        QCOMPARE(pie->property("aimedIndex").toInt(), 0);
+        QMetaObject::invokeMethod(pie, "pointerReleased", Q_ARG(qreal, 600), Q_ARG(qreal, 560));
+        QCOMPARE(activated.count(), 1);
+        QCOMPARE(activated.first().at(1).toString(), QStringLiteral("copy"));
+        QVERIFY(!pie->property("open").toBool());
+    }
+
+    // Audit TH-02: the host's mute reaches a look that declares soundMuted.
+    void soundMutedReachesTheLook()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Item {
+                width: 400; height: 300
+                property alias view: view
+                PieController { id: pie; rememberZoom: false }
+                PieView {
+                    id: view; anchors.fill: parent; controller: pie
+                    look: Component { Item { required property PieController controller; property bool soundMuted: false } }
+                }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *view = root->property("view").value<QObject *>();
+        QObject *look = view->property("lookItem").value<QObject *>();
+        QVERIFY(look);
+        QVERIFY(!look->property("soundMuted").toBool());
+        view->setProperty("soundMuted", true);
+        QVERIFY(look->property("soundMuted").toBool());
+        view->setProperty("soundMuted", false);
+        QVERIFY(!look->property("soundMuted").toBool());
+    }
+
     void pieViewHostsTheLookItIsGiven()
     {
         QQmlComponent component(&m_engine);
