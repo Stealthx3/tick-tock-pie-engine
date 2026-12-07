@@ -21,6 +21,20 @@
 
 #include <cmath>
 
+// Items of the visual tree by object name (Repeater delegates are not
+// QObject children of the look, so findChildren misses them).
+static QList<QQuickItem *> itemsNamed(QQuickItem *item, const QString &name)
+{
+    QList<QQuickItem *> found;
+    if (item->objectName() == name) {
+        found << item;
+    }
+    for (QQuickItem *child : item->childItems()) {
+        found << itemsNamed(child, name);
+    }
+    return found;
+}
+
 class RendererTest : public QObject
 {
     Q_OBJECT
@@ -1367,7 +1381,7 @@ private Q_SLOTS:
             const QPointF childCentre(child.value(QStringLiteral("x")).toReal(), child.value(QStringLiteral("y")).toReal());
             const qreal r = child.value(QStringLiteral("radius")).toReal();
             QQuickItem *text = nullptr;
-            for (QQuickItem *i : view->property("lookItem").value<QQuickItem *>()->findChildren<QQuickItem *>(QStringLiteral("nodeLabel"))) {
+            for (QQuickItem *i : itemsNamed(view->property("lookItem").value<QQuickItem *>(), QStringLiteral("nodeLabel"))) {
                 if (i->isVisible()) {
                     text = i;
                 }
