@@ -31,7 +31,7 @@ struct Level {
     const MenuItem *item = nullptr; ///< Its items are this level's slices.
     std::size_t chosenFromParent = 0; ///< Which slice of the parent opened it.
     PieGeometry geometry;
-    Point openedAt; ///< Where the stroke or click opened it (node chain), before edge rules.
+    Point openedAt; ///< Where the stroke or click opened it (node chain), before the clear-of-node and edge rules.
     bool placedByPointer = false; ///< Opened at a pointer position, not derived from its parent.
     /// A control or a reel in the place of the pie it was opened from (rule
     /// 2.7): it adds no node to a chain, and the pie it replaced is hidden
@@ -273,6 +273,9 @@ private:
     void close(CloseReason reason);
     void relayout();
     PieGeometry layoutFor(std::size_t levelIndex, Point at) const;
+    /// Where level `levelIndex`, opened by the pointer at `at`, goes so that
+    /// its parent's node stays clear of it at the current zoom.
+    Point clearOfParent(std::size_t levelIndex, Point at) const;
     /// The item at `path` (ids from the root down), or nullptr.
     MenuItem *itemAt(const std::vector<std::string> &path);
     PieGeometry layoutListFormLevel(std::size_t levelIndex, Point at, const std::vector<bool> &enabled) const;

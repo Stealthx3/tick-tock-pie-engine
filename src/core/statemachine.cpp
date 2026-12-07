@@ -26,6 +26,26 @@ Rect sane(const Rect &r)
 {
     return {finiteOr(r.x, 0), finiteOr(r.y, 0), std::max(0.0, finiteOr(r.width, 0)), std::max(0.0, finiteOr(r.height, 0))};
 }
+/// Whether `p` lies on what a level draws: a list's rows, or a pie's disc out
+/// to its rim (a fan's and an arc's only within their span, plus the hub).
+/// Hit testing reaches further (sectors run to the screen edge, rule 1.12);
+/// this is the area that hides whatever lies under it.
+bool covers(const PieGeometry &g, Point p)
+{
+    if (g.form == PieForm::List) {
+        const double dx = p.x - g.center.x, dy = p.y - g.center.y;
+        return dx >= 0 && dx <= g.width && dy >= 0 && dy <= g.rowHeight * double(g.slices.size());
+    }
+    const double d = distance(g.center, p);
+    if (d > g.radius) {
+        return false;
+    }
+    if (g.span >= 360 || d <= g.hubRadius) {
+        return true;
+    }
+    const double rel = std::fmod(std::fmod(angleOf(g.center, p) - g.spanStart, 360.0) + 360.0, 360.0);
+    return rel <= g.span;
+}
 } // namespace
 
 PieStateMachine::PieStateMachine(Metrics metrics, Callbacks callbacks)
@@ -235,6 +255,9 @@ void PieStateMachine::relayout()
 {
     for (std::size_t i = 0; i < m_levels.size(); ++i) {
         Point at = m_levels[i].openedAt;
+        if (i > 0 && m_mode == Mode::NodeChain && m_levels[i].placedByPointer) {
+            at = clearOfParent(i, at); // the clear distance grows with the zoom
+        }
         if (i > 0 && (m_levels[i].inPlace || m_levels[i - 1].inPlace)) {
             at = m_levels[i - 1].geometry.center; // In the place of the pie it replaced.
         } else if (m_mode == Mode::NodeChain && i > 0 && !m_levels[i].placedByPointer && m_levels[i - 1].geometry.form != PieForm::List) {
@@ -256,7 +279,10 @@ PieStateMachine::Target PieStateMachine::targetAt(Point p) const
     }
     // Node chain: parent nodes keep their drawn targets (case study p. 27,
     // guess), so going back stays possible; the newest pie takes the rest.
-    if (m_mode == Mode::NodeChain) {
+    // Where the newest level is drawn over a node (a submenu pushed back
+    // against a screen edge, a zoom, a list in a deep chain), the newest
+    // level wins: a node under it is not a target there.
+    if (m_mode == Mode::NodeChain && !covers(m_levels.back().geometry, p)) {
         for (std::size_t i = 0; i + 1 < m_levels.size(); ++i) {
             const PieGeometry &g = m_levels[i].geometry;
             if (isNode(i) && distance(g.center, p) <= m_metrics.nodeRadius * m_zoom) {
@@ -641,18 +667,8 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
         // Where the stroke ended, or, from a key or a list, past the rim in
         // the slice's direction (PLACEHOLDER).
         if (at) {
-            next.openedAt = *at;
+            next.openedAt = *at; // kept clear of the parent's node in layout (clearOfParent())
             next.placedByPointer = true;
-            // A click inside the parent's band would open the submenu so close
-            // that the parent's node sat inside its ring, on the slice facing
-            // back: a press there would go back instead (tick-tock-windows'
-            // finding with category submenus). Keep the parent node clear of
-            // the new ring: at least a pie radius and two node radii away,
-            // further out along the same direction.
-            const double clear = (m_metrics.radius + 2 * m_metrics.nodeRadius) * m_zoom;
-            if (parent.form != PieForm::List && distance(parent.center, *at) < clear) {
-                next.openedAt = pointAt(parent.center, angleOf(parent.center, *at), clear);
-            }
         } else if (parent.form == PieForm::List) {
             next.openedAt = {parent.center.x + parent.width, parent.center.y + parent.rowHeight * double(slice)};
         } else {
@@ -668,7 +684,8 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
         next.openedAt = parent.center;
     }
     m_levels.push_back(next);
-    m_levels.back().geometry = layoutFor(m_levels.size() - 1, next.openedAt);
+    const std::size_t i = m_levels.size() - 1;
+    m_levels.back().geometry = layoutFor(i, next.placedByPointer ? clearOfParent(i, next.openedAt) : next.openedAt);
     m_aimed.reset();
     m_backAimed = false;
     m_hubAimed = false;
@@ -699,6 +716,23 @@ void PieStateMachine::openInPlace(std::size_t slice)
     m_pressTarget = {};
     m_leftHub = false;
     notify();
+}
+
+Point PieStateMachine::clearOfParent(std::size_t i, Point at) const
+{
+    // A click inside the parent's band would open the submenu so close that
+    // the parent's node sat inside its ring, on the slice facing back: a press
+    // there would go back instead (tick-tock-windows' finding with category
+    // submenus). Keep the parent node clear of the new ring: at least a pie
+    // radius and two node radii away at this zoom, further out along the same
+    // direction. Against a screen edge the layout may still pull the ring back
+    // over the node; then the newest level wins there (targetAt()).
+    const PieGeometry &parent = m_levels[i - 1].geometry;
+    const double clear = (m_metrics.radius + 2 * m_metrics.nodeRadius) * m_zoom;
+    if (parent.form == PieForm::List || m_levels[i - 1].inPlace || distance(parent.center, at) >= clear) {
+        return at;
+    }
+    return pointAt(parent.center, angleOf(parent.center, at), clear);
 }
 
 bool PieStateMachine::opensInPlace(const MenuItem &item, std::size_t depth) const
