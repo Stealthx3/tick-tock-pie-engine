@@ -1362,13 +1362,18 @@ private Q_SLOTS:
             QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json), Q_ARG(QVariant, x), Q_ARG(QVariant, y), Q_ARG(QVariant, held));
             return ok.toBool();
         };
+        // By the visual tree: Repeater delegates are not QObject children of the look.
+        std::function<void(QQuickItem *, const QString &, QList<QQuickItem *> &)> walk = [&](QQuickItem *item, const QString &name, QList<QQuickItem *> &out) {
+            if (item->objectName() == name && item->isVisible()) {
+                out << item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                walk(child, name, out);
+            }
+        };
         const auto visibleNamed = [&](const QString &name) {
             QList<QQuickItem *> out;
-            for (QQuickItem *i : look->findChildren<QQuickItem *>(name)) {
-                if (i->isVisible()) {
-                    out << i;
-                }
-            }
+            walk(look, name, out);
             return out;
         };
 
