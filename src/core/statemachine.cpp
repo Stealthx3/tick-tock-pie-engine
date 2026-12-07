@@ -427,6 +427,21 @@ void PieStateMachine::pointerReleased(Point p)
     }
 }
 
+void PieStateMachine::pointerCancelled()
+{
+    if (!m_open) {
+        return;
+    }
+    const bool wasPressed = m_pressed;
+    m_pressed = false;
+    m_summonPress = false;
+    m_pressTarget = {};
+    m_leftHub = false;
+    if (wasPressed) {
+        notify(); // held() changed
+    }
+}
+
 void PieStateMachine::step(int delta)
 {
     if (!m_open || delta == 0 || controlActive() || m_levels.back().item->items.empty()) {

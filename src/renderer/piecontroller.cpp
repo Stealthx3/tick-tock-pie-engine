@@ -212,6 +212,10 @@ void PieController::pointerReleased(qreal x, qreal y)
     notePointer(x, y);
     m_engine.pointerReleased({x, y});
 }
+void PieController::pointerCancelled()
+{
+    m_engine.pointerCancelled();
+}
 void PieController::step(int delta)
 {
     m_engine.step(delta);

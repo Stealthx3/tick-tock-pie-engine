@@ -208,6 +208,11 @@ public:
     Q_INVOKABLE void pointerMoved(qreal x, qreal y);
     Q_INVOKABLE void pointerPressed(qreal x, qreal y);
     Q_INVOKABLE void pointerReleased(qreal x, qreal y);
+    /// The press ended with no release that chooses (a touch hold that became
+    /// another gesture, a second finger): `held` becomes false and nothing is
+    /// chosen, opened or closed. tick-tock-input's PieInputArea calls it
+    /// where it sends no release (IN-2); controls forward it.
+    Q_INVOKABLE void pointerCancelled();
     Q_INVOKABLE void step(int delta);
     Q_INVOKABLE void select();
     Q_INVOKABLE void back();

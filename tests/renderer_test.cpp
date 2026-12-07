@@ -649,6 +649,43 @@ private Q_SLOTS:
         QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Delete"));
     }
 
+    // IN-2 (audit 2026-12-06): a press that becomes another gesture (a
+    // touch hold, a second finger) is cancelled. `held` drops at once, so an
+    // aimed pull slice no longer reads as a held pull, and nothing runs.
+    void pointerCancelledDropsTheHold()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; controlsAvailable: true }
+                function summon(json) { return controller.summonJson(json, 640, 400, PieController.NodeChain, false, false) }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "f", "label": "photos.zip", "items": [
+            {"id": "open", "label": "Open", "action": {"type": "t"}},
+            {"id": "delete", "label": "Delete", "control": {"type": "pull"}, "action": {"type": "file.trash"}}]}})"))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QMetaObject::invokeMethod(pie, "pointerPressed", Q_ARG(qreal, 640), Q_ARG(qreal, 400 + 120));
+        QVERIFY(pie->property("held").toBool());
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("Release early to cancel"));
+        QMetaObject::invokeMethod(pie, "pointerCancelled");
+        QVERIFY(!pie->property("held").toBool());
+        QVERIFY(pie->property("open").toBool());
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Delete"));
+        // The mouse then hovers the pull slice: not a held pull.
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640), Q_ARG(qreal, 400 + 130));
+        QVERIFY(!pie->property("held").toBool());
+        QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Delete"));
+        QCOMPARE(activated.count(), 0);
+    }
+
     // A badge (plate nt-history): in the slice map, drawn on the slice, and
     // said after the slice's description.
     void badgeOnASlice()
