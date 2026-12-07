@@ -80,6 +80,16 @@ struct Metrics {
     /// the ring clears the rim a look draws (themes: Ember's tick band reaches
     /// 1.129 of the radius). PLACEHOLDER: 0.14 of the rim, as on the plates.
     double childRingGap = 0.14 * 150;
+    /// How far a look may draw past the rim (Ember's tick band reaches 1.129
+    /// of the radius), at zoom 1. Placement keeps it on screen: a pie closer
+    /// to an edge than its rim plus this becomes a fan, and a hollow ring, a
+    /// control or a reel shifts until rim and overhang fit (audit LW-29).
+    /// PLACEHOLDER: the same 0.14 of the rim as childRingGap.
+    double rimOverhang = 0.14 * 150;
+    /// Space kept between the hub and a screen edge, in logical pixels at
+    /// every zoom, so the hub's own ring is never cut (audit XC-1, LW-29; the
+    /// title-bar pie's rule). PLACEHOLDER.
+    double hubEdgeMargin = 8;
     std::size_t maxSlices = 8; ///< Rule 2.21: more than eight become a reel.
     /// Levels drawn as pies: the first pie and three levels of submenus under
     /// it; below the third submenu level the rest opens as a list (rule 2.23).

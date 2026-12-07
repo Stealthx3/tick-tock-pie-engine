@@ -116,11 +116,11 @@ private Q_SLOTS:
         top.target = {900, 4, 64, 48};
         const PieGeometry t = layoutLevel(8, {}, {0, 0}, screen, 1.0, 0, 0, m, nullptr, &top);
         QCOMPARE(t.center.x, 932.0);
-        QCOMPARE(t.center.y, screen.y + t.radius);
+        QCOMPARE(t.center.y, screen.y + t.radius + m.rimOverhang); // with what a look draws past the rim (LW-29)
         top.target = {1900, 1060, 16, 16}; // the bottom-right corner
         const PieGeometry br = layoutLevel(8, {}, {0, 0}, screen, 2.0, 0, 0, m, nullptr, &top);
-        QCOMPARE(br.center.x, screen.x + screen.width - br.radius);
-        QCOMPARE(br.center.y, screen.y + screen.height - br.radius);
+        QCOMPARE(br.center.x, screen.x + screen.width - br.radius - 2 * m.rimOverhang);
+        QCOMPARE(br.center.y, screen.y + screen.height - br.radius - 2 * m.rimOverhang);
 
         // A child ring around it starts at its rim.
         const PieGeometry child = layoutLevel(3, {}, {0, 0}, screen, 1.0, 1, 1, m, &w);
@@ -370,6 +370,40 @@ private Q_SLOTS:
         g = layoutLevel(8, {}, apex, screen, zoom, 0, 0, m, nullptr, &a);
         QCOMPARE(g.innerRadius, 30 * zoom);
         QCOMPARE(g.anchorRadius, 0.0);
+    }
+
+    // Audit LW-29 and XC-1: wherever a pie is summoned, at every zoom, its
+    // hub stays a margin inside the screen, and a whole pie, a hollow ring
+    // or a control keeps its rim and what a look draws past it on screen.
+    void placementKeepsHubAndRimOnScreen()
+    {
+        const double margin = m.hubEdgeMargin;
+        for (double z : {0.5, 1.0, 2.0, 3.0}) {
+            for (double x : {0.0, 10.0, 30.0, 100.0, 170.0, 960.0, 1750.0, 1890.0, 1920.0}) {
+                for (double y : {0.0, 10.0, 30.0, 100.0, 170.0, 540.0, 910.0, 1050.0, 1080.0}) {
+                    const PieGeometry g = layoutLevel(8, {}, {x, y}, screen, z, 0, 0, m);
+                    const QString at = QStringLiteral("zoom %1 at %2,%3").arg(z).arg(x).arg(y);
+                    QVERIFY2(g.center.x - g.hubRadius >= margin - 1e-9 && g.center.y - g.hubRadius >= margin - 1e-9, qPrintable(at));
+                    QVERIFY2(g.center.x + g.hubRadius <= screen.width - margin + 1e-9 && g.center.y + g.hubRadius <= screen.height - margin + 1e-9, qPrintable(at));
+                    if (g.form == PieForm::Full) {
+                        const double reach = g.radius + m.rimOverhang * z;
+                        QVERIFY2(g.center.x - reach >= -1e-9 && g.center.y - reach >= -1e-9 && g.center.x + reach <= screen.width + 1e-9
+                                     && g.center.y + reach <= screen.height + 1e-9,
+                                 qPrintable(at));
+                    }
+                    const PieGeometry c = layoutInPlace(PieForm::Reel, 9, {}, {x, y}, screen, z, m);
+                    const double cr = c.radius + m.rimOverhang * z;
+                    if (2 * cr <= screen.height) {
+                        QVERIFY2(c.center.y - cr >= -1e-9 && c.center.y + cr <= screen.height + 1e-9, qPrintable(at));
+                    }
+                }
+            }
+        }
+        // The corner of XC-1 (Meta at 30,30): a quarter fan with the hub clear of both edges.
+        const PieGeometry corner = layoutLevel(8, {}, {30, 30}, screen, 1.0, 0, 0, m);
+        QCOMPARE(int(corner.form), int(PieForm::CornerFan));
+        QCOMPARE(corner.center.x, m.hubRadius + margin);
+        QCOMPARE(corner.center.y, m.hubRadius + margin);
     }
 
     void anchoredFans_data()
