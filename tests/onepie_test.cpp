@@ -184,6 +184,72 @@ private Q_SLOTS:
         QTRY_VERIFY(owner().isEmpty());
     }
 
+    // Audit PE-06: a pie that opens while another bus client holds the name
+    // and allows no replacement is refused the name. It must not count the
+    // name as its own: its release would then never be echoed, and the next
+    // real takeover would be swallowed as that echo, leaving two pies open.
+    void aRefusedNameLeavesNoStaleEcho()
+    {
+        if (!QDBusConnection::sessionBus().isConnected()) {
+            QSKIP("no session bus: run under dbus-run-session");
+        }
+        const QString me = QDBusConnection::sessionBus().baseService();
+        {
+            QDBusConnection blocker = QDBusConnection::connectToBus(QDBusConnection::SessionBus, u"pe06-blocker"_s);
+            QVERIFY(blocker.isConnected());
+            QVERIFY(blocker.interface()->registerService(service, QDBusConnectionInterface::DontQueueService, QDBusConnectionInterface::DontAllowReplacement).isValid());
+            QCOMPARE(owner(), blocker.baseService());
+            QVERIFY(open(m_a, menu())); // refused the name: the pie still opens
+            QTest::qWait(200);
+            QCOMPARE(owner(), blocker.baseService());
+            QMetaObject::invokeMethod(m_a, "dismiss");
+            QTest::qWait(200);
+            blocker.interface()->unregisterService(service);
+            QDBusConnection::disconnectFromBus(u"pe06-blocker"_s);
+        }
+        QTRY_VERIFY(owner().isEmpty());
+
+        QSignalSpy closedA(m_a, SIGNAL(closed(CloseReason)));
+        QVERIFY(open(m_a, menu()));
+        QTRY_COMPARE(owner(), me);
+        QProcess child;
+        child.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+        child.start(QCoreApplication::applicationFilePath(), {u"--child"_s});
+        QVERIFY(child.waitForStarted());
+        QTRY_VERIFY_WITH_TIMEOUT(child.canReadLine(), 10000);
+        QCOMPARE(child.readLine().trimmed(), QByteArray("open"));
+        QTRY_VERIFY(!m_a->property("open").toBool()); // the takeover closed it
+        QCOMPARE(closedA.size(), 1);
+        // A again closes the child's pie, and the child ends.
+        QVERIFY(open(m_a, menu()));
+        QTRY_VERIFY_WITH_TIMEOUT(child.canReadLine(), 10000);
+        QTRY_COMPARE(child.state(), QProcess::NotRunning);
+        QMetaObject::invokeMethod(m_a, "dismiss");
+        QTRY_VERIFY(owner().isEmpty());
+    }
+
+    // A pie closed before the bus answered its request still gives the
+    // name back once the bus grants it.
+    void openAndCloseAtOnceGivesTheNameBack()
+    {
+        if (!QDBusConnection::sessionBus().isConnected()) {
+            QSKIP("no session bus: run under dbus-run-session");
+        }
+        QVERIFY(open(m_a, menu()));
+        QMetaObject::invokeMethod(m_a, "dismiss");
+        QTest::qWait(100);
+        QTRY_VERIFY(owner().isEmpty());
+        // And a pie opened right after still owns it.
+        QVERIFY(open(m_a, menu()));
+        QMetaObject::invokeMethod(m_a, "dismiss");
+        QVERIFY(open(m_b, menu()));
+        QTRY_COMPARE(owner(), QDBusConnection::sessionBus().baseService());
+        QTest::qWait(100);
+        QCOMPARE(owner(), QDBusConnection::sessionBus().baseService());
+        QMetaObject::invokeMethod(m_b, "dismiss");
+        QTRY_VERIFY(owner().isEmpty());
+    }
+
 private:
     bool open(QObject *pie, const QString &json)
     {
