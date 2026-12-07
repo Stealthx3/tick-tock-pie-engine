@@ -309,8 +309,8 @@ void offsetFromBack(PieGeometry &g, double backAngle)
 void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Metrics &m)
 {
     const std::size_t n = g.slices.size();
-    if (n == 0 || !std::isfinite(around)) {
-        return;
+    if (n == 0 || !std::isfinite(around) || g.form == PieForm::List) {
+        return; // a list has no angles to arrange (audit PE-03)
     }
     const double room = base.span < 360 ? base.span : 360.0;
     double span = std::min(m.childArcSliceAngle * double(n), room);
