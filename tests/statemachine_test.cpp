@@ -1180,6 +1180,106 @@ private Q_SLOTS:
         }
     }
 
+    // PE-01 (audit 2026-12-06): against a screen edge the layout pulls a
+    // submenu back over its parent's node. The newest level wins there: a
+    // click on its slice over the node chooses in it, never goes back.
+    void submenuAtAnEdgeTakesItsClicksOverTheNode()
+    {
+        PieStateMachine pie;
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        pie.summon(testmenus::deep(4, 2), {1760, 540}, screen, Mode::NodeChain, false, false);
+        pie.pointerPressed({1850, 540}); // slice 1 (90°), mid-band
+        pie.pointerReleased({1850, 540});
+        QCOMPARE(pie.levels().size(), 2u);
+        const PieGeometry &child = pie.levels().back().geometry;
+        const Point node = pie.levels().front().geometry.center;
+        QVERIFY(distance(child.center, node) < child.radius); // the edge pulled it over the node
+        pie.pointerMoved({1765, 540});
+        QVERIFY(pie.aimed().has_value());
+        pie.pointerPressed({1765, 540});
+        pie.pointerReleased({1765, 540});
+        QCOMPARE(rec.activated.size(), 1u);
+        QCOMPARE(rec.activated.front().front(), std::string("1"));
+    }
+
+    // PE-01: zooming in after a click-open keeps the parent's node clear of
+    // the submenu where the screen has room, and the newest level wins
+    // where it has not.
+    void zoomKeepsTheParentNodeClear()
+    {
+        PieStateMachine pie;
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        const Point c{960, 540};
+        pie.summon(testmenus::deep(8, 2), c, screen, Mode::NodeChain, false, false);
+        const SliceGeometry s = pie.levels().front().geometry.slices[2]; // right
+        const Point mid = pointAt(c, s.center, 100);
+        pie.pointerPressed(mid);
+        pie.pointerReleased(mid);
+        QCOMPARE(pie.levels().size(), 2u);
+        for (int notch = 0; notch < 12; ++notch) {
+            pie.zoomBy(1);
+            const PieGeometry &parent = pie.levels().front().geometry;
+            const PieGeometry &child = pie.levels().back().geometry;
+            const double clear = (pie.metrics().radius + 2 * pie.metrics().nodeRadius) * pie.zoom();
+            if (child.form == PieForm::Full) {
+                QVERIFY2(distance(child.center, parent.center) >= clear - 0.01, qPrintable(QString::number(pie.zoom())));
+            }
+            // Every point of the child's band toward the parent aims a child slice.
+            const double back = angleOf(child.center, parent.center);
+            for (double d = child.hubRadius + 1; d < child.radius; d += 5) {
+                const Point p = pointAt(child.center, back, d);
+                if (p.x < 0 || p.x > screen.width || p.y < 0 || p.y > screen.height) {
+                    break;
+                }
+                pie.pointerMoved(p);
+                QVERIFY2(pie.aimed().has_value(), qPrintable(QStringLiteral("zoom %1 d %2").arg(pie.zoom()).arg(d)));
+            }
+        }
+        const PieGeometry &child = pie.levels().back().geometry;
+        const Point node = pie.levels().front().geometry.center;
+        if (distance(child.center, node) < child.radius) {
+            pie.pointerPressed(node);
+            pie.pointerReleased(node);
+            QCOMPARE(rec.activated.size(), 1u); // chose in the child, did not go back
+        }
+    }
+
+    // PE-02: a list deep in a node chain may be drawn across an earlier
+    // node; a click on any of its rows chooses that row.
+    void listOverANodeChoosesItsRows()
+    {
+        bool overlapped = false;
+        for (int row = 0; row < 8; ++row) {
+            PieStateMachine pie;
+            Recorder rec;
+            pie.setCallbacks(rec.callbacks());
+            pie.summon(testmenus::deep(8, 5), {700, 400}, screen, Mode::NodeChain, false, false);
+            // Right, left, right, left: the chain folds back on itself.
+            for (const int slice : {2, 6, 2, 6}) {
+                const PieGeometry &g = pie.levels().back().geometry;
+                const Point p = pointAt(g.center, sliceFor(g, std::size_t(slice))->center, (g.hubRadius + g.radius) / 2);
+                pie.pointerPressed(p);
+                pie.pointerReleased(p);
+            }
+            QCOMPARE(pie.levels().size(), 5u);
+            const PieGeometry &list = pie.levels().back().geometry;
+            QCOMPARE(list.form, PieForm::List);
+            for (std::size_t i = 0; i + 1 < pie.levels().size(); ++i) {
+                const Point n = pie.levels()[i].geometry.center;
+                const double dx = n.x - list.center.x, dy = n.y - list.center.y;
+                overlapped = overlapped || (dx >= -pie.metrics().nodeRadius && dx <= list.width + pie.metrics().nodeRadius && dy >= -pie.metrics().nodeRadius && dy <= list.rowHeight * 8 + pie.metrics().nodeRadius);
+            }
+            const Point at{list.center.x + list.width / 2, list.center.y + list.rowHeight * (row + 0.5)};
+            pie.pointerPressed(at);
+            pie.pointerReleased(at);
+            QCOMPARE(rec.activated.size(), 1u);
+            QCOMPARE(rec.activated.front().back(), "2.6.2.6." + std::to_string(row));
+        }
+        QVERIFY(overlapped); // the case this guards is really there
+    }
+
     // Below the third level, child rings give way to lists; a list's submenu
     // opens beside its row, never on top of the list it came from.
     void childRingListSubmenuBesideItsRow()
