@@ -16,6 +16,10 @@ foreach(_test menu_format geometry statemachine controls robustness)
         TEST_NAME tick-tock-pie-engine.core.${_test}
         LINK_LIBRARIES TickTock::PieEngineCore Qt6::Test)
 endforeach()
+# The shared crash-loop guard (docs/crashguard.md).
+ecm_add_test(crashguard_test.cpp
+    TEST_NAME tick-tock-pie-engine.core.crashguard
+    LINK_LIBRARIES TickTock::CrashGuard Qt6::Test)
 target_compile_definitions(tick-tock-pie-engine.core.menu_format PRIVATE
     EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json")
 target_compile_definitions(tick-tock-pie-engine.core.controls PRIVATE
