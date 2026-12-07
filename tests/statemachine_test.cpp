@@ -245,12 +245,58 @@ private Q_SLOTS:
         pie.select();
         QCOMPARE(pie.levels().size(), 2u);
         pie.setMode(Mode::NodeChain); // the mouse moved
+        // Audit LW-30: nothing moves under the gliding pointer yet...
+        QCOMPARE(pie.mode(), Mode::ChildRing);
+        QCOMPARE(pie.levels()[1].geometry.form, PieForm::Arc);
+        // ...until the person changes the layout: here a zoom notch, which
+        // re-lays out the same path as a node chain.
+        pie.zoomBy(1);
+        pie.zoomBy(-1);
+        QCOMPARE(pie.mode(), Mode::NodeChain);
         QCOMPARE(pie.levels().size(), 2u);
         QCOMPARE(pie.levels()[1].item->id, std::string("2"));
         const PieGeometry &root = pie.levels()[0].geometry;
         const PieGeometry &child = pie.levels()[1].geometry;
         QVERIFY(distance(root.center, child.center) > root.radius);
         QCOMPARE(angleOf(root.center, child.center), 90.0);
+    }
+
+    // LW-30 (live walk, 2026-12-06): a ring opened from the keyboard, then a
+    // glide of the mouse to a slice where the ring shows it and a click: the
+    // click chooses that slice. The node chain the mouse asks for applies
+    // from the submenu the click opens, at the click.
+    void modeSwitchWaitsForTheNextLevel()
+    {
+        Recorder rec;
+        PieStateMachine pie({}, rec.callbacks());
+        const Point c{960, 540};
+        pie.summon(testmenus::deep(8, 3), c, screen, Mode::ChildRing, true);
+        pie.step(1); // slice 0, by key
+        pie.select();
+        QCOMPARE(pie.levels().size(), 2u);
+        const PieGeometry ring = pie.levels().back().geometry;
+        QCOMPARE(ring.form, PieForm::Arc);
+        const SliceGeometry target = ring.slices[2];
+        const Point there = pointAt(ring.center, target.center, (ring.innerRadius + ring.radius) / 2);
+        // The glide: the input layer switches to the node chain at its start.
+        pie.pointerMoved({c.x + 3, c.y - 3});
+        pie.setMode(Mode::NodeChain);
+        for (int k = 1; k <= 10; ++k) {
+            pie.pointerMoved({c.x + (there.x - c.x) * k / 10, c.y + (there.y - c.y) * k / 10});
+        }
+        QCOMPARE(pie.aimed().value_or(99), target.index);
+        pie.pointerPressed(there);
+        pie.pointerReleased(there);
+        // That slice's submenu opened, as a node chain, at the click.
+        QCOMPARE(pie.levels().size(), 3u);
+        QCOMPARE(pie.levels()[2].chosenFromParent, target.index);
+        QCOMPARE(pie.mode(), Mode::NodeChain);
+        QVERIFY(distance(pie.levels()[2].geometry.center, pie.levels()[1].geometry.center) > 0);
+        // A mode asked for and then taken back changes nothing.
+        pie.setMode(Mode::ChildRing);
+        pie.setMode(Mode::NodeChain);
+        pie.back();
+        QCOMPARE(pie.mode(), Mode::NodeChain);
     }
 
     // Back: Esc and right-click go back one level, then close (rule 1.12).
@@ -337,7 +383,8 @@ private Q_SLOTS:
         // Scripts: S = summoned by a held press (context), K = by a key;
         // o = move out onto slice 2, h = move back to the hub, p/r = press or
         // release where the pointer is, f = move far out past the screen edge
-        // in slice 2's direction, x = Esc, d = host dismisses.
+        // in slice 2's direction, x = Esc, d = host dismisses, w = host swaps
+        // another pie in.
         QTest::newRow("held summon, out and back, release: cancel") << "Sohr" << false << int(CloseReason::Cancelled) << "";
         QTest::newRow("held summon released in the hub: stays open") << "Sr" << true << -1 << "";
         QTest::newRow("held summon, out, release: chooses") << "Sor" << false << int(CloseReason::Chosen) << "2";
@@ -347,6 +394,9 @@ private Q_SLOTS:
         QTest::newRow("key summon, hover only: stays open") << "Koh" << true << -1 << "";
         QTest::newRow("Esc at the top level") << "Kx" << false << int(CloseReason::Cancelled) << "";
         QTest::newRow("host dismisses") << "Kd" << false << int(CloseReason::Dismissed) << "";
+        // Audit F-04: another pie takes its place in the same spot.
+        QTest::newRow("host swaps it out") << "Kow" << false << int(CloseReason::Swap) << "";
+        QTest::newRow("swapped out mid-stroke") << "Sow" << false << int(CloseReason::Swap) << "";
     }
 
     void dismissTable()
@@ -392,6 +442,9 @@ private Q_SLOTS:
                 break;
             case 'd':
                 pie.dismiss();
+                break;
+            case 'w':
+                pie.swapOut();
                 break;
             }
         }
@@ -522,6 +575,46 @@ private Q_SLOTS:
             QCOMPARE(rec.closed.size(), 1u);
             QCOMPARE(int(rec.closed.front()), int(CloseReason::Cancelled));
             QVERIFY(rec.activated.empty());
+        }
+    }
+
+    // IN-2 (audit 2026-12-06): a press that ends in another gesture (a touch
+    // hold, a second finger) is cancelled, not released. held() is false at
+    // once, nothing is chosen, opened or closed, and a later stray release
+    // over a slice chooses nothing. Both for a press on the pie and for a
+    // held summon.
+    void pointerCancelledEndsThePressChoosingNothing()
+    {
+        const Point c{960, 540};
+        for (const bool heldSummon : {false, true}) {
+            Recorder rec;
+            PieStateMachine pie({}, rec.callbacks());
+            pie.summon(testmenus::deep(8, 2), c, screen, Mode::NodeChain, false, heldSummon);
+            const PieGeometry g = pie.levels().front().geometry;
+            const Point on = pointAt(c, g.slices[3].center, g.radius - 10);
+            if (!heldSummon) {
+                pie.pointerPressed(on);
+            }
+            pie.pointerMoved(on);
+            QVERIFY(pie.held());
+            pie.pointerCancelled();
+            QVERIFY(!pie.held());
+            QVERIFY(pie.isOpen());
+            QCOMPARE(pie.levels().size(), 1u);
+            QCOMPARE(pie.aimed().value_or(99), 3u); // the aim stays
+            pie.pointerReleased(on);
+            QVERIFY(rec.activated.empty());
+            QVERIFY(rec.closed.empty());
+            QCOMPARE(pie.levels().size(), 1u);
+            pie.pointerMoved({c.x + 3, c.y + 3}); // back to the hub: no cancel-by-release either
+            pie.pointerReleased({c.x + 3, c.y + 3});
+            QVERIFY(pie.isOpen());
+            pie.pointerCancelled(); // with nothing held: nothing happens
+            QVERIFY(pie.isOpen());
+            // A new click still works.
+            pie.pointerPressed(on);
+            pie.pointerReleased(on);
+            QCOMPARE(pie.levels().size(), 2u);
         }
     }
 
@@ -1178,6 +1271,109 @@ private Q_SLOTS:
             pie.pointerMoved(pointAt(child.center, back, d));
             QVERIFY(pie.aimed().has_value());
         }
+    }
+
+    // PE-01 (audit 2026-12-06; the audit's input was 1760,540, moved in so
+    // the root stays a whole pie with the rim overhang of LW-29): against a
+    // screen edge the layout pulls a
+    // submenu back over its parent's node. The newest level wins there: a
+    // click on its slice over the node chooses in it, never goes back.
+    void submenuAtAnEdgeTakesItsClicksOverTheNode()
+    {
+        PieStateMachine pie;
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        pie.summon(testmenus::deep(4, 2), {1740, 540}, screen, Mode::NodeChain, false, false);
+        QCOMPARE(pie.levels().front().geometry.form, PieForm::Full);
+        pie.pointerPressed({1830, 540}); // slice 1 (90°), mid-band
+        pie.pointerReleased({1830, 540});
+        QCOMPARE(pie.levels().size(), 2u);
+        const PieGeometry &child = pie.levels().back().geometry;
+        const Point node = pie.levels().front().geometry.center;
+        QVERIFY(distance(child.center, node) < child.radius); // the edge pulled it over the node
+        pie.pointerMoved({1745, 540});
+        QVERIFY(pie.aimed().has_value());
+        pie.pointerPressed({1745, 540});
+        pie.pointerReleased({1745, 540});
+        QCOMPARE(rec.activated.size(), 1u);
+        QCOMPARE(rec.activated.front().front(), std::string("1"));
+    }
+
+    // PE-01: zooming in after a click-open keeps the parent's node clear of
+    // the submenu where the screen has room, and the newest level wins
+    // where it has not.
+    void zoomKeepsTheParentNodeClear()
+    {
+        PieStateMachine pie;
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        const Point c{960, 540};
+        pie.summon(testmenus::deep(8, 2), c, screen, Mode::NodeChain, false, false);
+        const SliceGeometry s = pie.levels().front().geometry.slices[2]; // right
+        const Point mid = pointAt(c, s.center, 100);
+        pie.pointerPressed(mid);
+        pie.pointerReleased(mid);
+        QCOMPARE(pie.levels().size(), 2u);
+        for (int notch = 0; notch < 12; ++notch) {
+            pie.zoomBy(1);
+            const PieGeometry &parent = pie.levels().front().geometry;
+            const PieGeometry &child = pie.levels().back().geometry;
+            const double clear = (pie.metrics().radius + 2 * pie.metrics().nodeRadius) * pie.zoom();
+            if (child.form == PieForm::Full) {
+                QVERIFY2(distance(child.center, parent.center) >= clear - 0.01, qPrintable(QString::number(pie.zoom())));
+            }
+            // Every point of the child's band toward the parent aims a child slice.
+            const double back = angleOf(child.center, parent.center);
+            for (double d = child.hubRadius + 1; d < child.radius; d += 5) {
+                const Point p = pointAt(child.center, back, d);
+                if (p.x < 0 || p.x > screen.width || p.y < 0 || p.y > screen.height) {
+                    break;
+                }
+                pie.pointerMoved(p);
+                QVERIFY2(pie.aimed().has_value(), qPrintable(QStringLiteral("zoom %1 d %2").arg(pie.zoom()).arg(d)));
+            }
+        }
+        const PieGeometry &child = pie.levels().back().geometry;
+        const Point node = pie.levels().front().geometry.center;
+        if (distance(child.center, node) < child.radius) {
+            pie.pointerPressed(node);
+            pie.pointerReleased(node);
+            QCOMPARE(rec.activated.size(), 1u); // chose in the child, did not go back
+        }
+    }
+
+    // PE-02: a list deep in a node chain may be drawn across an earlier
+    // node; a click on any of its rows chooses that row.
+    void listOverANodeChoosesItsRows()
+    {
+        bool overlapped = false;
+        for (int row = 0; row < 8; ++row) {
+            PieStateMachine pie;
+            Recorder rec;
+            pie.setCallbacks(rec.callbacks());
+            pie.summon(testmenus::deep(8, 5), {700, 400}, screen, Mode::NodeChain, false, false);
+            // Right, left, right, left: the chain folds back on itself.
+            for (const int slice : {2, 6, 2, 6}) {
+                const PieGeometry &g = pie.levels().back().geometry;
+                const Point p = pointAt(g.center, sliceFor(g, std::size_t(slice))->center, (g.hubRadius + g.radius) / 2);
+                pie.pointerPressed(p);
+                pie.pointerReleased(p);
+            }
+            QCOMPARE(pie.levels().size(), 5u);
+            const PieGeometry &list = pie.levels().back().geometry;
+            QCOMPARE(list.form, PieForm::List);
+            for (std::size_t i = 0; i + 1 < pie.levels().size(); ++i) {
+                const Point n = pie.levels()[i].geometry.center;
+                const double dx = n.x - list.center.x, dy = n.y - list.center.y;
+                overlapped = overlapped || (dx >= -pie.metrics().nodeRadius && dx <= list.width + pie.metrics().nodeRadius && dy >= -pie.metrics().nodeRadius && dy <= list.rowHeight * 8 + pie.metrics().nodeRadius);
+            }
+            const Point at{list.center.x + list.width / 2, list.center.y + list.rowHeight * (row + 0.5)};
+            pie.pointerPressed(at);
+            pie.pointerReleased(at);
+            QCOMPARE(rec.activated.size(), 1u);
+            QCOMPARE(rec.activated.front().back(), "2.6.2.6." + std::to_string(row));
+        }
+        QVERIFY(overlapped); // the case this guards is really there
     }
 
     // PE-03 (audit 2026-12-06): with no controls to draw a reel, a submenu
