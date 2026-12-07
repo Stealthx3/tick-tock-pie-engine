@@ -9,6 +9,8 @@
 #include "testmenus.h"
 
 #include <QTest>
+#include <limits>
+#include <QElapsedTimer>
 
 #include <cmath>
 #include <cstdint>
@@ -120,11 +122,14 @@ private Q_SLOTS:
         QTest::addColumn<double>("y");
         QTest::addColumn<int>("form");
         QTest::addColumn<double>("start"); // the counter-clockwise end
-        QTest::addColumn<bool>("cornerList");
-        QTest::newRow("bottom edge: 9 to 3 o'clock") << 960.0 << 1075.0 << int(PieForm::EdgeFan) << 270.0 << false;
-        QTest::newRow("left edge: 12 to 6 o'clock") << 5.0 << 540.0 << int(PieForm::EdgeFan) << 0.0 << false;
-        QTest::newRow("bottom-left corner, own list") << 5.0 << 1075.0 << int(PieForm::CornerFan) << 0.0 << true;
-        QTest::newRow("bottom-left corner, the fan's list") << 5.0 << 1075.0 << int(PieForm::CornerFan) << 0.0 << false;
+        // The corner's own list: none, one that places items, or one that
+        // names none, which counts as absent (audit PE-10).
+        QTest::addColumn<QString>("cornerList");
+        QTest::newRow("bottom edge: 9 to 3 o'clock") << 960.0 << 1075.0 << int(PieForm::EdgeFan) << 270.0 << QString();
+        QTest::newRow("left edge: 12 to 6 o'clock") << 5.0 << 540.0 << int(PieForm::EdgeFan) << 0.0 << QString();
+        QTest::newRow("bottom-left corner, own list") << 5.0 << 1075.0 << int(PieForm::CornerFan) << 0.0 << QStringLiteral("own");
+        QTest::newRow("bottom-left corner, the fan's list") << 5.0 << 1075.0 << int(PieForm::CornerFan) << 0.0 << QString();
+        QTest::newRow("bottom-left corner, own list naming nothing") << 5.0 << 1075.0 << int(PieForm::CornerFan) << 0.0 << QStringLiteral("empty");
     }
 
     void formLayouts()
@@ -133,13 +138,16 @@ private Q_SLOTS:
         QFETCH(double, y);
         QFETCH(int, form);
         QFETCH(double, start);
-        QFETCH(bool, cornerList);
+        QFETCH(QString, cornerList);
         Menu menu = testmenus::flat(4); // ids "0" to "3"
         menu.root.layouts.fan = std::vector<std::string>{"item:2", "empty", "item:0", "item:nothing", "item:1", "item:2"};
-        if (cornerList) {
+        if (cornerList == QLatin1String("own")) {
             menu.root.layouts.corner = std::vector<std::string>{"item:3", "item:1"};
+        } else if (cornerList == QLatin1String("empty")) {
+            menu.root.layouts.corner = std::vector<std::string>{"empty", "item:nothing"};
         }
-        const std::vector<int> expected = cornerList ? std::vector<int>{3, 1} : std::vector<int>{2, -1, 0, -1, 1, -1};
+        const bool own = cornerList == QLatin1String("own");
+        const std::vector<int> expected = own ? std::vector<int>{3, 1} : std::vector<int>{2, -1, 0, -1, 1, -1};
         PieStateMachine pie;
         pie.summon(menu, {x, y}, screen, Mode::NodeChain, false, false);
         const PieGeometry &g = pie.levels().back().geometry;
@@ -166,7 +174,7 @@ private Q_SLOTS:
         }
         // Item "3" is on no fan list: not on the edge fan, and its shortcut
         // does nothing there.
-        if (!cornerList) {
+        if (!own) {
             QVERIFY(!sliceFor(g, 3));
         }
         // In the middle of the screen: a full pie, its items as given.
@@ -616,6 +624,146 @@ private Q_SLOTS:
             pie.pointerReleased(on);
             QCOMPARE(pie.levels().size(), 2u);
         }
+    }
+
+    // PE-04 (audit 2026-12-06): a host that summons another pie from its
+    // activated() or toggled() callback (a slice that opens the next pie)
+    // keeps that pie open; no closed() follows for either.
+    void summonFromACallbackStaysOpen()
+    {
+        for (const bool flip : {false, true}) {
+            PieStateMachine *self = nullptr;
+            int closes = 0;
+            int summons = 0;
+            Callbacks cb;
+            const auto again = [&] {
+                if (summons++ == 0) {
+                    self->summon(testmenus::flat(3), {500, 500}, screen, Mode::NodeChain, false, false);
+                }
+            };
+            cb.activated = [&](const std::vector<std::string> &, const MenuItem &) { again(); };
+            cb.toggled = [&](const std::vector<std::string> &, const MenuItem &, bool) { again(); };
+            cb.closed = [&](CloseReason) { ++closes; };
+            PieStateMachine pie({}, cb);
+            self = &pie;
+            Menu m = testmenus::flat(4);
+            if (flip) {
+                m.root.items[0].control.type = ControlType::Flip;
+                m.root.items[0].action = {};
+            }
+            pie.summon(m, {960, 540}, screen, Mode::NodeChain, false, true);
+            const PieGeometry g = pie.levels().front().geometry;
+            const Point on = pointAt({960, 540}, g.slices[0].center, g.radius - 10);
+            pie.pointerMoved(on);
+            pie.pointerReleased(on); // a held stroke: a flip would close too
+            QCOMPARE(summons, 1);
+            QVERIFY(pie.isOpen());
+            QCOMPARE(pie.levels().front().item->items.size(), 3u); // the new pie
+            QCOMPARE(closes, 0);
+        }
+    }
+
+    // F-04 (home-search's swap): a host that swaps the pie out (or
+    // dismisses it) from inside activated() or toggled() gets that one
+    // closed() only, never a closed(Chosen) after it. Leaves, flips by a
+    // stroke, and a confirmed pull.
+    void closeFromACallbackClosesOnce()
+    {
+        for (int kind = 0; kind < 3; ++kind) {
+            for (const bool swap : {true, false}) {
+                PieStateMachine *self = nullptr;
+                std::vector<CloseReason> closes;
+                Callbacks cb;
+                const auto leave = [&] {
+                    swap ? self->swapOut() : self->dismiss();
+                };
+                cb.activated = [&](const std::vector<std::string> &, const MenuItem &) { leave(); };
+                cb.toggled = [&](const std::vector<std::string> &, const MenuItem &, bool) { leave(); };
+                cb.closed = [&](CloseReason r) { closes.push_back(r); };
+                PieStateMachine pie({}, cb);
+                self = &pie;
+                pie.setControlsAvailable(true);
+                Menu m = testmenus::flat(4);
+                if (kind == 1) {
+                    m.root.items[0].control.type = ControlType::Flip;
+                    m.root.items[0].action = {};
+                } else if (kind == 2) {
+                    m.root.items[0].control.type = ControlType::Pull;
+                }
+                pie.summon(m, {960, 540}, screen, Mode::NodeChain, false, true);
+                if (kind == 2) {
+                    QVERIFY(pie.confirmPull(0));
+                } else {
+                    const PieGeometry g = pie.levels().front().geometry;
+                    const Point on = pointAt({960, 540}, g.slices[0].center, g.radius - 10);
+                    pie.pointerMoved(on);
+                    pie.pointerReleased(on); // a held stroke: a flip closes too
+                }
+                QVERIFY(!pie.isOpen());
+                QCOMPARE(closes.size(), 1u);
+                QCOMPARE(int(closes.front()), int(swap ? CloseReason::Swap : CloseReason::Dismissed));
+            }
+        }
+    }
+
+    // PE-11: step() is a Q_INVOKABLE; a huge or INT_MIN delta is one round at
+    // most and lands where the same number of single steps would.
+    void stepWithAnExtremeDelta()
+    {
+        Menu m = testmenus::flat(6);
+        m.root.items[2].enabled = false; // five enabled slots
+        for (const int delta : {std::numeric_limits<int>::max(), std::numeric_limits<int>::min(), 7, -7, 5, -5, 1, -1}) {
+            PieStateMachine big;
+            big.summon(m, {960, 540}, screen, Mode::NodeChain, false, false);
+            QElapsedTimer t;
+            t.start();
+            big.step(delta);
+            QVERIFY(t.elapsed() < 50);
+            QVERIFY(big.aimed().has_value());
+            // The same as (|delta| - 1) mod 5 + 1 single steps.
+            const long long k = 1 + ((delta > 0 ? (long long)delta : -(long long)delta) - 1) % 5;
+            PieStateMachine one;
+            one.summon(m, {960, 540}, screen, Mode::NodeChain, false, false);
+            for (long long s = 0; s < k; ++s) {
+                one.step(delta > 0 ? 1 : -1);
+            }
+            QCOMPARE(big.aimed(), one.aimed());
+        }
+    }
+
+    // LW-51 (live walk, 2026-12-06): a quick-select on a dimmed slice runs
+    // nothing, but the hub names the slice and its line (why it is dimmed)
+    // until the next move or intent, so the key is seen to have landed.
+    void quickSelectOnADimmedSliceShowsWhy()
+    {
+        Menu m = testmenus::flat(4);
+        m.root.items[2].enabled = false;
+        m.root.items[2].shortcut = "M";
+        m.root.items[2].label = "Music";
+        m.root.items[2].description = "Comes after release 1";
+        Recorder rec;
+        PieStateMachine pie({}, rec.callbacks());
+        pie.summon(m, {960, 540}, screen, Mode::NodeChain, true);
+        QVERIFY(!pie.quickSelect("M"));
+        QVERIFY(pie.isOpen());
+        QVERIFY(rec.activated.empty());
+        QVERIFY(!pie.aimed());
+        QCOMPARE(pie.refused().value_or(99), 2u);
+        QCOMPARE(pie.hubLabel(), std::string("Music"));
+        QCOMPARE(pie.hubDescription(), std::string("Comes after release 1"));
+        // The next intent clears it: the hub reads the pie again.
+        pie.step(1);
+        QVERIFY(!pie.refused());
+        QCOMPARE(pie.hubLabel(), std::string("Item 0"));
+        QVERIFY(!pie.quickSelect("M"));
+        pie.pointerMoved({960 + 3, 540});
+        QVERIFY(!pie.refused());
+        QCOMPARE(pie.hubLabel(), std::string("Flat")); // the pie's own name
+        // An enabled slice's shortcut still chooses at once.
+        m.root.items[1].shortcut = "B";
+        pie.summon(m, {960, 540}, screen, Mode::NodeChain, true);
+        QVERIFY(pie.quickSelect("B"));
+        QCOMPARE(rec.activated.size(), 1u);
     }
 
     // The rule's own test: the pointer goes all over the screen and past it,
@@ -1411,6 +1559,41 @@ private Q_SLOTS:
             QCOMPARE(rec.activated.front().back(), "2.6.2.6." + std::to_string(row));
         }
         QVERIFY(overlapped); // the case this guards is really there
+    }
+
+    // PE-03 (audit 2026-12-06): with no controls to draw a reel, a submenu
+    // of more than eight in child rings is a plain list beside its slice,
+    // never an arc of radius 0 hit by angle.
+    void childRingLongSubmenuWithoutControlsIsAList()
+    {
+        Menu m = testmenus::deep(8, 2);
+        m.root.items[0].items = testmenus::leaves("x", 9);
+        Recorder rec;
+        PieStateMachine pie({}, rec.callbacks());
+        pie.summon(m, {960, 540}, screen, Mode::ChildRing, false, false);
+        pie.step(1);
+        pie.select();
+        QCOMPARE(pie.levels().size(), 2u);
+        const PieGeometry &list = pie.levels().back().geometry;
+        QCOMPARE(list.form, PieForm::List);
+        QCOMPARE(list.slices.size(), 9u);
+        const PieGeometry &root = pie.levels().front().geometry;
+        // Beside the pie: no corner of the list inside the root's rim.
+        for (const Point corner : {list.center, Point{list.center.x + list.width, list.center.y},
+                                   Point{list.center.x, list.center.y + list.rowHeight * 9}, Point{list.center.x + list.width, list.center.y + list.rowHeight * 9}}) {
+            QVERIFY(distance(root.center, corner) >= root.radius - 0.01);
+        }
+        // Every row is its own target.
+        for (std::size_t row = 0; row < 9; ++row) {
+            pie.pointerMoved({list.center.x + list.width / 2, list.center.y + list.rowHeight * (double(row) + 0.5)});
+            QCOMPARE(pie.aimed().value_or(99), row);
+        }
+        pie.step(1);
+        QVERIFY(pie.aimed().has_value());
+        // A mode change keeps it a list.
+        pie.setMode(Mode::NodeChain);
+        pie.setMode(Mode::ChildRing);
+        QCOMPARE(pie.levels().back().geometry.form, PieForm::List);
     }
 
     // Below the third level, child rings give way to lists; a list's submenu

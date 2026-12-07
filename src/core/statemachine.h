@@ -59,7 +59,9 @@ enum class SummonForm {
 struct Callbacks {
     /// A leaf was chosen; `path` holds the ids from the root's first level down.
     std::function<void(const std::vector<std::string> &path, const MenuItem &item)> activated;
-    /// The pie closed. Called after activated() for CloseReason::Chosen.
+    /// The pie closed. Called after activated() for CloseReason::Chosen. When
+    /// activated() or toggled() summons another pie, the old one is replaced
+    /// and the new one stays open: no closed() follows for either.
     std::function<void(CloseReason)> closed;
     /// A deliberate click on the hub of a pie that is not the home pie: the
     /// host should open the home pie in the same spot (rules 1.4, 1.5),
@@ -121,7 +123,11 @@ public:
     void select(); ///< Choose the aimed slice (Enter, A).
     void back(); ///< One level out; at the top level, close (Esc, right-click; rule 1.12).
     void home(); ///< The hub's action, as if the hub were clicked.
-    bool quickSelect(const std::string &shortcut); ///< A slice of the current level whose shortcut matches.
+    /// A slice of the current level whose shortcut matches. A dimmed slice
+    /// is not chosen (false), but the hub names it and its line (why it is
+    /// dimmed) until the next move or intent, so the key is seen to have
+    /// landed (audit LW-51); refused() says which.
+    bool quickSelect(const std::string &shortcut);
 
     // Controls (tick-tock-controls drives these while a control is open).
     /// Whether a host draws and drives controls. Without them a level of more
@@ -232,6 +238,12 @@ public:
         return m_aimed;
     }
     const MenuItem *aimedItem() const;
+    /// The dimmed slice a quick-select just named (LW-51), shown in the hub
+    /// until the next move or intent; nothing is aimed meanwhile.
+    std::optional<std::size_t> refused() const
+    {
+        return m_open ? m_refused : std::nullopt;
+    }
     /// The newest level's Back slice is aimed (a child pie in a node chain,
     /// decided 2026-12-01): choosing it goes back one level, and the hub
     /// names the level it goes back to. aimed() is empty meanwhile.
@@ -322,9 +334,15 @@ private:
     std::vector<Level> m_levels;
     std::optional<std::size_t> m_aimed;
     bool m_backAimed = false; ///< The newest level's Back slice is aimed (then m_aimed is empty).
+    std::optional<std::size_t> m_refused; ///< refused(): a dimmed slice a quick-select named.
+    /// Clears refused(); true (and notified by the caller) if it was set.
+    bool clearRefused();
+    /// The item the hub names: the aimed one, else a refused one.
+    const MenuItem *hubItem() const;
     bool m_hubAimed = false; ///< The pointer is over a hub that leads home (hubAimed()).
     bool m_hubArmed = false; ///< The pointer has left the newest level's hub since it opened.
     std::string m_backTarget; ///< setBackTarget(); cleared on close.
+    unsigned long m_summons = 0; ///< Counts summons, so a callback that summons keeps its pie open.
     void aimBack();
 
     // The current stroke.

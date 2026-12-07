@@ -105,16 +105,15 @@ std::optional<ControlType> controlTypeFromName(const std::string &name)
     return std::nullopt;
 }
 
-std::optional<std::vector<std::optional<std::size_t>>> slotOrder(const MenuItem &level, bool corner)
+namespace
 {
-    const auto &list = corner && level.layouts.corner ? level.layouts.corner : level.layouts.fan;
-    if (!list) {
-        return std::nullopt;
-    }
+/// The slots `list` gives `level`, or nothing when it names no item.
+std::optional<std::vector<std::optional<std::size_t>>> slotsFrom(const MenuItem &level, const std::vector<std::string> &list)
+{
     std::vector<std::optional<std::size_t>> slots;
     std::vector<bool> placed(level.items.size(), false);
     bool any = false;
-    for (const std::string &entry : *list) {
+    for (const std::string &entry : list) {
         std::optional<std::size_t> slot;
         if (entry.rfind("item:", 0) == 0) {
             const std::string id = entry.substr(5);
@@ -133,6 +132,19 @@ std::optional<std::vector<std::optional<std::size_t>>> slotOrder(const MenuItem 
         return std::nullopt;
     }
     return slots;
+}
+} // namespace
+
+std::optional<std::vector<std::optional<std::size_t>>> slotOrder(const MenuItem &level, bool corner)
+{
+    // A corner list that names no item counts as absent: the corner then
+    // follows the fan (docs/menu-model.md; audit PE-10).
+    if (corner && level.layouts.corner) {
+        if (auto slots = slotsFrom(level, *level.layouts.corner)) {
+            return slots;
+        }
+    }
+    return level.layouts.fan ? slotsFrom(level, *level.layouts.fan) : std::nullopt;
 }
 
 std::vector<std::string> validate(const Menu &menu)
