@@ -663,6 +663,49 @@ private Q_SLOTS:
         }
     }
 
+    // F-04 (home-search's swap): a host that swaps the pie out (or
+    // dismisses it) from inside activated() or toggled() gets that one
+    // closed() only, never a closed(Chosen) after it. Leaves, flips by a
+    // stroke, and a confirmed pull.
+    void closeFromACallbackClosesOnce()
+    {
+        for (int kind = 0; kind < 3; ++kind) {
+            for (const bool swap : {true, false}) {
+                PieStateMachine *self = nullptr;
+                std::vector<CloseReason> closes;
+                Callbacks cb;
+                const auto leave = [&] {
+                    swap ? self->swapOut() : self->dismiss();
+                };
+                cb.activated = [&](const std::vector<std::string> &, const MenuItem &) { leave(); };
+                cb.toggled = [&](const std::vector<std::string> &, const MenuItem &, bool) { leave(); };
+                cb.closed = [&](CloseReason r) { closes.push_back(r); };
+                PieStateMachine pie({}, cb);
+                self = &pie;
+                pie.setControlsAvailable(true);
+                Menu m = testmenus::flat(4);
+                if (kind == 1) {
+                    m.root.items[0].control.type = ControlType::Flip;
+                    m.root.items[0].action = {};
+                } else if (kind == 2) {
+                    m.root.items[0].control.type = ControlType::Pull;
+                }
+                pie.summon(m, {960, 540}, screen, Mode::NodeChain, false, true);
+                if (kind == 2) {
+                    QVERIFY(pie.confirmPull(0));
+                } else {
+                    const PieGeometry g = pie.levels().front().geometry;
+                    const Point on = pointAt({960, 540}, g.slices[0].center, g.radius - 10);
+                    pie.pointerMoved(on);
+                    pie.pointerReleased(on); // a held stroke: a flip closes too
+                }
+                QVERIFY(!pie.isOpen());
+                QCOMPARE(closes.size(), 1u);
+                QCOMPARE(int(closes.front()), int(swap ? CloseReason::Swap : CloseReason::Dismissed));
+            }
+        }
+    }
+
     // PE-11: step() is a Q_INVOKABLE; a huge or INT_MIN delta is one round at
     // most and lands where the same number of single steps would.
     void stepWithAnExtremeDelta()

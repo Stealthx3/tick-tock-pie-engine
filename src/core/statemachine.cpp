@@ -729,8 +729,8 @@ void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool st
         if (m_cb.toggled) {
             m_cb.toggled(path, flipped, flipped.checked);
         }
-        if (summons != m_summons) {
-            return; // the host summoned another pie from its callback: that one stays open
+        if (summons != m_summons || !m_open) {
+            return; // the host summoned another pie, or closed this one, from its callback
         }
         if (stroke) {
             close(CloseReason::Chosen);
@@ -753,7 +753,10 @@ void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool st
     if (m_cb.activated) {
         m_cb.activated(path, chosen);
     }
-    if (summons == m_summons) { // else the host summoned another pie from its callback (audit PE-04)
+    // Not when the host summoned another pie from its callback (audit PE-04),
+    // nor when it already closed this one there, by swapOut() or dismiss():
+    // one closed() per pie (F-04).
+    if (summons == m_summons && m_open) {
         close(CloseReason::Chosen);
     }
 }
@@ -953,7 +956,10 @@ bool PieStateMachine::confirmPull(std::size_t index)
     if (m_cb.activated) {
         m_cb.activated(path, chosen);
     }
-    if (summons == m_summons) { // else the host summoned another pie from its callback (audit PE-04)
+    // Not when the host summoned another pie from its callback (audit PE-04),
+    // nor when it already closed this one there, by swapOut() or dismiss():
+    // one closed() per pie (F-04).
+    if (summons == m_summons && m_open) {
         close(CloseReason::Chosen);
     }
     return true;
