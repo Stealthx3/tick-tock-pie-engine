@@ -1363,6 +1363,67 @@ private Q_SLOTS:
         QVERIFY(pie->property("open").toBool());
     }
 
+    // Audit F-04: one pie swaps for another in place. The leaving pie closes
+    // with Swap (through PieView's closeFinished as any close); the one that
+    // takes its place was summoned with swapIn, reads swappedIn while open,
+    // and swapIn applies to that one summon only.
+    void swapOutAndSwapIn()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Item {
+                width: 800; height: 600
+                property alias leaving: a
+                property alias coming: b
+                property int finished: 0
+                property int lastReason: -1
+                function summon(c) {
+                    return c.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 1,
+                        menu: { id: "r", label: "R", items: [{ id: "a", label: "A", action: { type: "t" } }] } }), 400, 300, PieController.NodeChain, false, false)
+                }
+                PieController { id: a; screen: Qt.rect(0, 0, 800, 600); rememberZoom: false }
+                PieController { id: b; screen: Qt.rect(0, 0, 800, 600); rememberZoom: false }
+                PieView {
+                    anchors.fill: parent; controller: a; motionScale: 0
+                    onCloseFinished: (reason) => { parent.finished++; parent.lastReason = reason }
+                }
+                PieView { anchors.fill: parent; controller: b; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *a = root->property("leaving").value<QObject *>();
+        QObject *b = root->property("coming").value<QObject *>();
+        const auto summon = [&](QObject *c) {
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QVariant::fromValue(c)));
+            QVERIFY(ok.toBool());
+        };
+        summon(a);
+        QVERIFY(!a->property("swappedIn").toBool());
+        QSignalSpy closed(a, SIGNAL(closed(CloseReason)));
+        QSignalSpy activated(a, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QMetaObject::invokeMethod(a, "swapOut");
+        QVERIFY(!a->property("open").toBool());
+        QCOMPARE(closed.count(), 1);
+        QCOMPARE(closed.first().first().toInt(), 3); // Swap
+        QCOMPARE(activated.count(), 0);
+        QTRY_COMPARE(root->property("finished").toInt(), 1);
+        QCOMPARE(root->property("lastReason").toInt(), 3);
+
+        b->setProperty("swapIn", true);
+        summon(b);
+        QVERIFY(b->property("open").toBool());
+        QVERIFY(b->property("swappedIn").toBool());
+        QVERIFY(!b->property("swapIn").toBool()); // one summon only
+        QMetaObject::invokeMethod(b, "dismiss");
+        QVERIFY(!b->property("swappedIn").toBool()); // closed
+        summon(b);
+        QVERIFY(!b->property("swappedIn").toBool()); // the next summon blooms
+    }
+
     void pieViewHostsTheLookItIsGiven()
     {
         QQmlComponent component(&m_engine);

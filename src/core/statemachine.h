@@ -24,6 +24,11 @@ enum class CloseReason {
     Chosen, ///< A leaf was selected.
     Cancelled, ///< Back to the hub and let go, Esc or right-click at the top level (rules 1.4, 1.12).
     Dismissed, ///< The host closed it (another pie took over, the screen went away).
+    /// Another pie takes this one's place in the same spot (home to a context
+    /// pie, a context pie to another): the look folds the slices into the hub
+    /// over 90 ms and keeps the disc and hub, which the new pie takes over
+    /// (motion studies, "Home and context swap in place"; audit F-04).
+    Swap,
 };
 
 /// One open level: a pie (or list) showing the children of `item`.
@@ -178,6 +183,8 @@ public:
     void setZoom(double zoom);
     void setMode(Mode mode); ///< The active input changed; the same path, re-laid out.
     void dismiss();
+    /// Closes with CloseReason::Swap: another pie opens in this one's place.
+    void swapOut();
 
     // State.
     bool isOpen() const

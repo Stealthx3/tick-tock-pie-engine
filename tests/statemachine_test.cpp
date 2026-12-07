@@ -337,7 +337,8 @@ private Q_SLOTS:
         // Scripts: S = summoned by a held press (context), K = by a key;
         // o = move out onto slice 2, h = move back to the hub, p/r = press or
         // release where the pointer is, f = move far out past the screen edge
-        // in slice 2's direction, x = Esc, d = host dismisses.
+        // in slice 2's direction, x = Esc, d = host dismisses, w = host swaps
+        // another pie in.
         QTest::newRow("held summon, out and back, release: cancel") << "Sohr" << false << int(CloseReason::Cancelled) << "";
         QTest::newRow("held summon released in the hub: stays open") << "Sr" << true << -1 << "";
         QTest::newRow("held summon, out, release: chooses") << "Sor" << false << int(CloseReason::Chosen) << "2";
@@ -347,6 +348,9 @@ private Q_SLOTS:
         QTest::newRow("key summon, hover only: stays open") << "Koh" << true << -1 << "";
         QTest::newRow("Esc at the top level") << "Kx" << false << int(CloseReason::Cancelled) << "";
         QTest::newRow("host dismisses") << "Kd" << false << int(CloseReason::Dismissed) << "";
+        // Audit F-04: another pie takes its place in the same spot.
+        QTest::newRow("host swaps it out") << "Kow" << false << int(CloseReason::Swap) << "";
+        QTest::newRow("swapped out mid-stroke") << "Sow" << false << int(CloseReason::Swap) << "";
     }
 
     void dismissTable()
@@ -392,6 +396,9 @@ private Q_SLOTS:
                 break;
             case 'd':
                 pie.dismiss();
+                break;
+            case 'w':
+                pie.swapOut();
                 break;
             }
         }
