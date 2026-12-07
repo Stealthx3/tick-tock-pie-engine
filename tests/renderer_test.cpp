@@ -18,6 +18,7 @@
 #include <QTest>
 #include <QImage>
 #include <QTemporaryDir>
+#include <QtMath>
 
 #include <cmath>
 
@@ -1326,6 +1327,28 @@ private Q_SLOTS:
         QVERIFY(pie->property("open").toBool());
     }
 
+    // Audit PE-09: metrics.commitDistance follows the screen's density, so
+    // a binding on it updates.
+    void metricsNotifyDensityChanges()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { rememberZoom: false; pixelsPerMillimetre: 4 }
+                readonly property real commit: controller.metrics.commitDistance
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        const qreal mm = pie->property("metrics").toMap().value(QStringLiteral("commitDistanceMm")).toReal();
+        QCOMPARE(root->property("commit").toReal(), mm * 4);
+        pie->setProperty("pixelsPerMillimetre", 10.0);
+        QCOMPARE(root->property("commit").toReal(), mm * 10);
+    }
+
     void pieViewHostsTheLookItIsGiven()
     {
         QQmlComponent component(&m_engine);
@@ -1386,6 +1409,21 @@ private Q_SLOTS:
                                           Q_ARG(QVariant, 740), Q_ARG(QVariant, 450)));
         QVERIFY(ok.toBool());
         QCOMPARE(custom->property("sliceCount").toInt(), 3);
+        // Icons and previews are in the levels' coordinates too (audit PE-05).
+        {
+            const QVariantMap level = pie->property("levels").toList().value(0).toMap();
+            const qreal x = level.value(QStringLiteral("x")).toReal(), y = level.value(QStringLiteral("y")).toReal();
+            QCOMPARE(x, 640.0);
+            for (const QVariant &v : level.value(QStringLiteral("slices")).toList()) {
+                const QVariantMap s = v.toMap();
+                const qreal a = qDegreesToRadians(s.value(QStringLiteral("center")).toReal());
+                const qreal r = s.value(QStringLiteral("iconRadius")).toReal();
+                QVERIFY(qAbs(s.value(QStringLiteral("iconX")).toReal() - (x + r * std::sin(a))) < 0.01);
+                QVERIFY(qAbs(s.value(QStringLiteral("iconY")).toReal() - (y - r * std::cos(a))) < 0.01);
+                const qreal px = s.value(QStringLiteral("previewX")).toReal(), py = s.value(QStringLiteral("previewY")).toReal();
+                QVERIFY2(px >= 0 && px <= 1280 && py >= 0 && py <= 800, qPrintable(QStringLiteral("%1,%2").arg(px).arg(py)));
+            }
+        }
         // The pointer is in the levels' coordinates: the screen's origin is subtracted.
         QCOMPARE(custom->property("pointer").toPointF(), QPointF(640, 400));
         QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 740 + 300), Q_ARG(qreal, 450 + 170));
