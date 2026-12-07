@@ -174,20 +174,25 @@ Item {
             Accessible.ignored: drawnElsewhere || asNode
 
             // Bloom out of the hub.
-            // A pie swapped in for another (PieController.swappedIn, audit
-            // F-04): no bloom, the disc is already there; its slices unfold
-            // from the hub's size at full opacity.
-            readonly property real startScale: view.controller.swappedIn && index === 0 && modelData.radius > 0
-                ? Math.min(1, modelData.hubRadius / modelData.radius) : 0.55
             transform: Scale {
                 id: bloom
                 origin.x: level.modelData.x
                 origin.y: level.modelData.y
-                xScale: level.startScale; yScale: level.startScale
+                xScale: 0.55; yScale: 0.55
             }
-            opacity: view.controller.swappedIn && index === 0 ? 1 : 0
+            opacity: 0
             objectName: "level" + index
-            Component.onCompleted: bloomIn.start()
+            Component.onCompleted: {
+                // A pie swapped in for another (PieController.swappedIn,
+                // audit F-04): no bloom, the disc is already there; its slices
+                // unfold from the hub's size at full opacity. Set once, not
+                // bound: a binding would undo the bloom on the next change.
+                if (view.controller.swappedIn && index === 0 && modelData.radius > 0) {
+                    bloom.xScale = bloom.yScale = Math.min(1, modelData.hubRadius / modelData.radius);
+                    level.opacity = 1;
+                }
+                bloomIn.start();
+            }
             ParallelAnimation {
                 id: bloomIn
                 NumberAnimation { target: bloom; properties: "xScale,yScale"; to: 1; duration: view.bloomMs; easing.type: Easing.OutCubic }
