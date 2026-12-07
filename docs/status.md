@@ -196,6 +196,8 @@ Questions the design documents do not answer; each has a marked placeholder in c
 
 ## Interface needs
 
+- **`PieController.homeEnabled`** (audit LW-14): the hub of a pie that is not the home pie reads "Home" and a click on it emits `homeRequested` only where the host opens home. By default that is when something is connected to `homeRequested`, read at each summon; a host may set it either way. The Table, notifications, the Timepiece and the windows scene pie, which have no handler, stop offering Home at once; each connects `homeRequested` to `Home.SummonFromContext` to offer it (as context pies do).
+
 - **Engine sizes for hosts (for The Timepiece):** `PieController.metrics` (merged, #16) gives the engine's sizes at zoom 1, so a fan's radius is `metrics.radius * zoom`. The Timepiece can drop its mirrored 150.
 
 - **Remembered zoom keys** (`docs/zoom.md`, "Keys"): hosts pass their key at summon (`zoomKey`). Home `home`; Table `table`, `widget`; context pies `file`, `folder`, `image`, `context`; windows `window`; notifications `notification`, `history`; Timepiece `status`, `timepiece/clock`, `timepiece/home`, `timepiece/status`, `timepiece/tray`, `timepiece/app`. New keys come here by pull request.

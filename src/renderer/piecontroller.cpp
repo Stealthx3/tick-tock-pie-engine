@@ -13,6 +13,7 @@
 #include <menuformat.h>
 
 #include <QGuiApplication>
+#include <QMetaMethod>
 #include <QScreen>
 
 #include <cmath>
@@ -109,6 +110,7 @@ void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome,
     // One pie at a time (docs/one-pie.md): another pie of this process
     // closes before this one opens, so its closed() never follows our open.
     ActivePie::claim(this);
+    applyHomeEnabled();
     m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), std::nullopt, form);
     notePointer(at.x(), at.y());
 }
@@ -141,6 +143,7 @@ void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor 
     // One pie at a time (docs/one-pie.md): another pie of this process
     // closes before this one opens, so its closed() never follows our open.
     ActivePie::claim(this);
+    applyHomeEnabled();
     m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), anchor);
 }
 
@@ -584,6 +587,34 @@ void PieController::setControlsAvailable(bool available)
         m_engine.setControlsAvailable(available);
         Q_EMIT changed();
     }
+}
+
+bool PieController::homeEnabled() const
+{
+    return m_homeEnabled.value_or(isSignalConnected(QMetaMethod::fromSignal(&PieController::homeRequested)));
+}
+
+void PieController::setHomeEnabled(bool enabled)
+{
+    if (m_homeEnabled != enabled) {
+        m_homeEnabled = enabled;
+        applyHomeEnabled();
+        Q_EMIT changed();
+    }
+}
+
+void PieController::resetHomeEnabled()
+{
+    if (m_homeEnabled) {
+        m_homeEnabled.reset();
+        applyHomeEnabled();
+        Q_EMIT changed();
+    }
+}
+
+void PieController::applyHomeEnabled()
+{
+    m_engine.setHomeAvailable(homeEnabled());
 }
 
 bool PieController::controlActive() const

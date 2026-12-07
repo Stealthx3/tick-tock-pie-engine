@@ -317,7 +317,7 @@ void PieStateMachine::pointerMoved(Point p)
     }
     // A hub that leads home reads "Home" while the pointer is over it.
     const PieGeometry &g = m_levels.back().geometry;
-    const bool leadsHome = !m_isHome || m_levels.size() > 1 || hubLeadsBack();
+    const bool leadsHome = m_isHome ? (m_levels.size() > 1 || hubLeadsBack()) : m_homeAvailable;
     // A level opens with the pointer often already in its hub (a fan from the
     // Timepiece's band, a submenu at the stroke's end): the hub offers home
     // only once the pointer has left it since (the Timepiece's walk; rule
@@ -510,7 +510,7 @@ void PieStateMachine::home()
         return;
     }
     if (!m_isHome) {
-        if (m_cb.homeRequested) {
+        if (m_homeAvailable && m_cb.homeRequested) {
             m_cb.homeRequested();
         }
         return;
@@ -768,6 +768,18 @@ void PieStateMachine::setControlsAvailable(bool available)
     m_controlsAvailable = available;
     if (m_open) {
         relayout();
+        notify();
+    }
+}
+
+void PieStateMachine::setHomeAvailable(bool available)
+{
+    if (available == m_homeAvailable) {
+        return;
+    }
+    m_homeAvailable = available;
+    if (!available && m_hubAimed && !m_isHome) {
+        m_hubAimed = false;
         notify();
     }
 }
