@@ -157,6 +157,33 @@ PieGeometry layoutLevel(std::size_t count,
     return g;
 }
 
+double nodeLabelAngle(const std::vector<double> &links)
+{
+    const auto clearance = [&](double a) {
+        double least = 180;
+        for (double l : links) {
+            if (std::isfinite(l)) {
+                least = std::min(least, gap(a, l));
+            }
+        }
+        return least;
+    };
+    if (clearance(180) >= 60) {
+        return 180;
+    }
+    double best = 180;
+    double bestClear = clearance(180);
+    for (int k = 0; k < 24; ++k) {
+        const double a = 15.0 * k;
+        const double c = clearance(a);
+        if (c > bestClear + 1e-9 || (std::fabs(c - bestClear) <= 1e-9 && gap(a, 180) < gap(best, 180))) {
+            best = a;
+            bestClear = c;
+        }
+    }
+    return best;
+}
+
 PieGeometry layoutInPlace(PieForm form, std::size_t count, const std::vector<bool> &enabled, Point at, const Rect &screen, double zoom, const Metrics &m)
 {
     PieGeometry g;
