@@ -1446,6 +1446,41 @@ private Q_SLOTS:
         QVERIFY(overlapped); // the case this guards is really there
     }
 
+    // PE-03 (audit 2026-12-06): with no controls to draw a reel, a submenu
+    // of more than eight in child rings is a plain list beside its slice,
+    // never an arc of radius 0 hit by angle.
+    void childRingLongSubmenuWithoutControlsIsAList()
+    {
+        Menu m = testmenus::deep(8, 2);
+        m.root.items[0].items = testmenus::leaves("x", 9);
+        Recorder rec;
+        PieStateMachine pie({}, rec.callbacks());
+        pie.summon(m, {960, 540}, screen, Mode::ChildRing, false, false);
+        pie.step(1);
+        pie.select();
+        QCOMPARE(pie.levels().size(), 2u);
+        const PieGeometry &list = pie.levels().back().geometry;
+        QCOMPARE(list.form, PieForm::List);
+        QCOMPARE(list.slices.size(), 9u);
+        const PieGeometry &root = pie.levels().front().geometry;
+        // Beside the pie: no corner of the list inside the root's rim.
+        for (const Point corner : {list.center, Point{list.center.x + list.width, list.center.y},
+                                   Point{list.center.x, list.center.y + list.rowHeight * 9}, Point{list.center.x + list.width, list.center.y + list.rowHeight * 9}}) {
+            QVERIFY(distance(root.center, corner) >= root.radius - 0.01);
+        }
+        // Every row is its own target.
+        for (std::size_t row = 0; row < 9; ++row) {
+            pie.pointerMoved({list.center.x + list.width / 2, list.center.y + list.rowHeight * (double(row) + 0.5)});
+            QCOMPARE(pie.aimed().value_or(99), row);
+        }
+        pie.step(1);
+        QVERIFY(pie.aimed().has_value());
+        // A mode change keeps it a list.
+        pie.setMode(Mode::NodeChain);
+        pie.setMode(Mode::ChildRing);
+        QCOMPARE(pie.levels().back().geometry.form, PieForm::List);
+    }
+
     // Below the third level, child rings give way to lists; a list's submenu
     // opens beside its row, never on top of the list it came from.
     void childRingListSubmenuBesideItsRow()

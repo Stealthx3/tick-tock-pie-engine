@@ -179,6 +179,20 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
         // A child ring around the same hub, as a short arc outside the slice
         // it came from (decided 2026-12-04).
         PieGeometry ring = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, i - base, m_metrics, &m_levels[base].geometry);
+        if (ring.form == PieForm::List) {
+            // More than eight with no controls to draw a reel: a plain list,
+            // which opens beside its parent's slice, not as an arc (audit PE-03).
+            // Its nearest corner on the rim in the slice's direction, the rest
+            // away from the pie.
+            const PieGeometry &from = m_levels[i - 1].geometry;
+            const SliceGeometry *s = sliceFor(from, m_levels[i].chosenFromParent);
+            const double dir = s ? s->center : 90;
+            const Point rim = pointAt(from.center, dir, from.radius);
+            const double width = m_metrics.listWidth * m_zoom;
+            const double height = m_metrics.listRowHeight * m_zoom * double(item.items.size());
+            const Point corner{rim.x >= from.center.x ? rim.x : rim.x - width, rim.y >= from.center.y ? rim.y : rim.y - height};
+            return layoutLevel(item.items.size(), enabled, corner, m_screen, m_zoom, m_metrics.maxPieDepth, 0, m_metrics);
+        }
         const PieGeometry &from = m_levels[i - 1].geometry;
         const std::size_t chosen = m_levels[i].chosenFromParent;
         if (const SliceGeometry *s = sliceFor(from, chosen)) {
