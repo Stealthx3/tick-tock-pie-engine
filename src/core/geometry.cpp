@@ -94,7 +94,8 @@ PieGeometry layoutLevel(std::size_t count,
         // though it no longer centres on its content (decided 2026-12-01 for
         // the top edge; every edge alike, interpretation). A ring wider than
         // the screen keeps its top-left inside.
-        const double r = opening + depth + pullReach * zoom; // a pull reaches its notch (Metrics::pullReach)
+        // The look's overhang, or the pull's room to its notch where larger.
+        const double r = opening + depth + std::max(m.rimOverhang, pullReach) * zoom;
         const double left = screen.x, top = screen.y, right = screen.x + screen.width, bottom = screen.y + screen.height;
         g.center = {std::clamp(g.center.x, left + r, std::max(left + r, right - r)), std::clamp(g.center.y, top + r, std::max(top + r, bottom - r))};
         g.hollow = true;
@@ -193,7 +194,7 @@ PieGeometry layoutInPlace(PieForm form, std::size_t count, const std::vector<boo
     g.hubRadius = m.hubRadius * zoom;
     g.innerRadius = g.hubRadius;
     g.radius = m.radius * zoom;
-    const double r = g.radius;
+    const double r = g.radius + m.rimOverhang * zoom; // what the control draws past its rim too (audit LW-29)
     const double left = screen.x, top = screen.y, right = screen.x + screen.width, bottom = screen.y + screen.height;
     g.center = {std::clamp(at.x, left + r, std::max(left + r, right - r)), std::clamp(at.y, top + r, std::max(top + r, bottom - r))};
     for (std::size_t i = 0; i < count; ++i) {
@@ -206,14 +207,17 @@ namespace
 {
 void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, const Metrics &m, double pullReach)
 {
-    // The hub always stays whole on screen.
+    // The hub always stays whole on screen, a margin clear of the edge so
+    // its drawn ring is never cut (audit XC-1, LW-29).
     const double left = screen.x, top = screen.y, right = screen.x + screen.width, bottom = screen.y + screen.height;
-    g.center = {std::clamp(at.x, left + g.hubRadius, std::max(left + g.hubRadius, right - g.hubRadius)),
-                std::clamp(at.y, top + g.hubRadius, std::max(top + g.hubRadius, bottom - g.hubRadius))};
+    const double keep = g.hubRadius + m.hubEdgeMargin;
+    g.center = {std::clamp(at.x, left + keep, std::max(left + keep, right - keep)),
+                std::clamp(at.y, top + keep, std::max(top + keep, bottom - keep))};
 
-    // Too close to an edge for the whole pie: a fan facing into the screen (rule 1.6).
-    // With a pull slice, room for the pull to its notch as well.
-    const double reach = (m.radius + pullReach) * zoom;
+    // Too close to an edge for the whole pie, with what a look draws past
+    // its rim, or a pull's room to its notch where larger: a fan facing into
+    // the screen (rule 1.6).
+    const double reach = (m.radius + std::max(m.rimOverhang, pullReach)) * zoom;
     const bool nearL = g.center.x - left < reach, nearR = right - g.center.x < reach;
     const bool nearT = g.center.y - top < reach, nearB = bottom - g.center.y < reach;
     const int nearCount = int(nearL) + int(nearR) + int(nearT) + int(nearB);
