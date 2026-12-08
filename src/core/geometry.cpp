@@ -370,6 +370,51 @@ void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Me
     g.span = span;
 }
 
+void fitArcOnScreen(PieGeometry &g, const PieGeometry &base, const Rect &screen, double reach)
+{
+    if (g.form != PieForm::Arc || g.slices.empty() || !std::isfinite(reach) || g.span >= 360) {
+        return;
+    }
+    const double out = g.radius + std::max(0.0, reach);
+    const auto fits = [&](double turn) {
+        // Sample each sector's outer edge every few degrees, both ends included.
+        for (const SliceGeometry &s : g.slices) {
+            const double from = s.from + turn, to = s.to + turn;
+            const int steps = std::max(2, int(std::ceil((to - from) / 3)));
+            for (int k = 0; k <= steps; ++k) {
+                const Point p = pointAt(g.center, from + (to - from) * k / steps, out);
+                if (p.x < screen.x - 1e-9 || p.y < screen.y - 1e-9 || p.x > screen.x + screen.width + 1e-9 || p.y > screen.y + screen.height + 1e-9) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    const auto insideFan = [&](double turn) {
+        if (base.span >= 360) {
+            return true;
+        }
+        const double rel = std::fmod(std::fmod(g.spanStart + turn - base.spanStart, 360.0) + 360.0, 360.0);
+        return rel + g.span <= base.span + 1e-9;
+    };
+    if (fits(0)) {
+        return;
+    }
+    for (double d = 2; d <= 180; d += 2) {
+        for (const double turn : {d, -d}) {
+            if (insideFan(turn) && fits(turn)) {
+                for (SliceGeometry &s : g.slices) {
+                    s.from += turn;
+                    s.to += turn;
+                    s.center = norm(s.center + turn);
+                }
+                g.spanStart = norm(g.spanStart + turn);
+                return;
+            }
+        }
+    }
+}
+
 Point platePosition(const PieGeometry &g, double gap)
 {
     return pointAt(g.center, norm(g.spanStart + g.span / 2), g.radius + gap);

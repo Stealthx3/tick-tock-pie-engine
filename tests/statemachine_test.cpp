@@ -802,6 +802,48 @@ private Q_SLOTS:
         }
     }
 
+    // Child rings near an edge: an arc that would run off the screen (with
+    // the look's overhang, or a pull's room to its notch) turns until it
+    // fits, at each edge and zoom; every slice is still aimed where drawn.
+    void childRingArcsStayOnScreen()
+    {
+        Menu m = testmenus::deep(8, 2);
+        for (MenuItem &category : m.root.items) {
+            category.items.resize(4);
+            category.items[0].control.type = ControlType::Pull;
+        }
+        const std::vector<std::pair<Point, std::size_t>> cases{
+            {{960, 1080 - 180}, 4}, {{960, 180}, 0}, {{180, 540}, 6}, {{1920 - 180, 540}, 2}, {{180, 180}, 7}};
+        for (const bool pulls : {false, true}) {
+            for (const double zoom : {1.0, 1.4}) {
+                for (const auto &[at, slice] : cases) {
+                    PieStateMachine pie;
+                    pie.setControlsAvailable(pulls);
+                    pie.summon(m, at, screen, Mode::ChildRing, false, false, zoom);
+                    pie.step(int(slice) + 1);
+                    pie.select();
+                    QCOMPARE(pie.levels().size(), 2u);
+                    const PieGeometry &ring = pie.levels().back().geometry;
+                    if (ring.form != PieForm::Arc) {
+                        continue; // a whole ring or a list: not an arc to turn
+                    }
+                    const double reach = std::max(pie.metrics().rimOverhang, pulls ? pie.metrics().pullReach : 0.0) * zoom;
+                    for (const SliceGeometry &s : ring.slices) {
+                        for (const double a : {s.from, s.center, s.to}) {
+                            const Point p = pointAt(ring.center, a, ring.radius + reach);
+                            QVERIFY2(p.x >= -1e-6 && p.y >= -1e-6 && p.x <= screen.width + 1e-6 && p.y <= screen.height + 1e-6,
+                                     qPrintable(QStringLiteral("at %1,%2 zoom %3 pulls %4: %5 deg").arg(at.x).arg(at.y).arg(zoom).arg(pulls).arg(a)));
+                        }
+                        pie.pointerMoved(pointAt(ring.center, s.center, (ring.innerRadius + ring.radius) / 2));
+                        if (pie.levels().back().item->items[s.index].enabled && (pulls || s.index != 0)) {
+                            QCOMPARE(pie.aimed().value_or(99), s.index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // The rule's own test: the pointer goes all over the screen and past it,
     // past every rim and commit distance, with no activate input. Nothing is
     // selected, run, flipped, opened or closed; a held summon chooses only on

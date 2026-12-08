@@ -263,6 +263,15 @@ void offsetFromBack(PieGeometry &g, double backAngle);
 /// span. When the slices need the whole circle the ring stays whole.
 void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Metrics &m);
 
+/// Turns a child-ring arc (shaped by shapeAsArc()) the least it takes so
+/// that every slice, out to its rim plus `reach` (logical px with zoom
+/// applied: what a look draws past the rim, or a pull's room to its notch),
+/// lies on `screen`. A ring around a pie near an edge would otherwise run
+/// off it (the child-ring side of tick-tock-windows' pull finding). Inside a
+/// fan the arc stays within the fan's span. When no turn fits, the arc stays
+/// where it was. Anything but an Arc is left alone.
+void fitArcOnScreen(PieGeometry &arc, const PieGeometry &base, const Rect &screen, double reach);
+
 /// Where a hubless fan's plate goes: on the fan's center line, `gap` past its
 /// rim (rule 4.2). For a hollow ring with a plate, straight below the ring
 /// (rule 2.39, plate p. 123).

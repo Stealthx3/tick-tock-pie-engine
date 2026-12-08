@@ -224,6 +224,9 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
         const std::size_t chosen = m_levels[i].chosenFromParent;
         if (const SliceGeometry *s = sliceFor(from, chosen)) {
             shapeAsArc(ring, s->center, m_levels[base].geometry, m_metrics);
+            // Near an edge the arc turns until it and what is drawn or
+            // pulled past it fit on screen (rim overhang, pull reach).
+            fitArcOnScreen(ring, m_levels[base].geometry, m_screen, std::max(m_metrics.rimOverhang, pull) * m_zoom);
         }
         return ring;
     }
