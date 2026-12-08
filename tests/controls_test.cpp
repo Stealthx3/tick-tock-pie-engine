@@ -369,7 +369,11 @@ private Q_SLOTS:
         // The bound value changed elsewhere.
         QVERIFY(pie.setChecked({"wifi"}, true));
         QCOMPARE(pie.checkedCount(), std::size_t(1));
-        QVERIFY(!pie.setChecked({"leaf0"}, true)); // not a flip slice
+        // A plain slice takes a radio mark (LW-38), which is no switch: the
+        // count of what is on stays the flips'.
+        QVERIFY(pie.setChecked({"leaf0"}, true));
+        QCOMPARE(pie.checkedCount(), std::size_t(1));
+        QVERIFY(pie.setChecked({"leaf0"}, false));
         QVERIFY(!pie.setChecked({"nothing"}, true));
         // A stroke that ends on a flip slice flips it and closes (rule 2.26).
         pie.pointerPressed(pie.levels().back().geometry.center);
