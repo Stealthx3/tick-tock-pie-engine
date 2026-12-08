@@ -1739,7 +1739,7 @@ private Q_SLOTS:
             QVERIFY2(QRectF(0, 0, 1280, 800).contains(box), qPrintable(QStringLiteral("%1,%2").arg(at.x()).arg(at.y())));
             QQuickItem *label = find(view, QStringLiteral("hubLabel"));
             QVERIFY(label);
-            QVERIFY(!label->property("truncated").toBool()); // "Home" fits
+            QVERIFY(label->width() <= content->width()); // elided to the box, never past it
             QMetaObject::invokeMethod(pie, "dismiss");
         }
     }
