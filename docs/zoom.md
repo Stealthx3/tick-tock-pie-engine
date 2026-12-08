@@ -18,7 +18,7 @@ Maintainer decision, 2026-12-01 (`docs/decisions.md`): **each pie and The Timepi
 
 - **Written at once.** Every change is synced to disk immediately, so nothing is lost on a crash or a logout.
 - **Never reset silently.** A stored value is rewritten only when the user changes it: by zooming, or through the settings page's set or reset. A value outside the limits is clamped when used, but stays in the file as written. A value that is not a number reads as the default and stays too. A version bump or a changed menu never touches it, because the key is the pie, not the menu's contents.
-- **Live everywhere.** A change made in one process (by zooming, or on the settings page) reaches every host through KConfigWatcher. A pie that is open under that key resizes at once, and the next summon starts there. Summons also reread the file, so this holds even without a session D-Bus.
+- **Live everywhere.** A change made in one process (by zooming, or on the settings page) reaches every host through KConfigWatcher. A pie that is open under that key resizes at once, and the next summon starts there. Summons also reread the file, so this holds even without a session D-Bus. The file itself is watched too (audit LW-78): a `ticktockrc` copied in, synced from another machine or edited by hand applies live, also after an atomic replace.
 - **Settable outside the gesture.** There is a per-key API and a documented file, for the shell's settings page (see "For the settings page").
 
 ### Where it is kept
