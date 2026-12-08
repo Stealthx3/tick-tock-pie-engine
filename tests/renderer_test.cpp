@@ -1562,6 +1562,131 @@ private Q_SLOTS:
         QVERIFY(!look->property("soundMuted").toBool());
     }
 
+    // Audit PE-07, PE-08, PE-14, PE-16 and the controls' note on the pull's
+    // hub line: the placeholder look's words come from the engine's
+    // catalogue; the aim is announced once, not on every live value; icons
+    // and the hub sit on whole pixels; labels fit their sector; the hub's
+    // line takes two lines before it elides.
+    void placeholderLookDetails()
+    {
+        QTemporaryDir dir;
+        QImage icon(32, 32, QImage::Format_ARGB32);
+        icon.fill(Qt::darkCyan);
+        const QString iconFile = dir.filePath(QStringLiteral("i.png"));
+        QVERIFY(icon.save(iconFile));
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                property alias view: view
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; controlsAvailable: true }
+                PieView { id: view; anchors.fill: parent; controller: pie; motionScale: 0 }
+                function summon(json, x, y, held) { return pie.summonJson(json, x, y, PieController.NodeChain, false, held) }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        auto *view = root->property("view").value<QQuickItem *>();
+        auto *look = view->property("lookItem").value<QQuickItem *>();
+        QVERIFY(look);
+        const auto summon = [&](const QString &json, qreal x, qreal y, bool held) {
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json), Q_ARG(QVariant, x), Q_ARG(QVariant, y), Q_ARG(QVariant, held));
+            return ok.toBool();
+        };
+        // By the visual tree: Repeater delegates are not QObject children of the look.
+        std::function<void(QQuickItem *, const QString &, QList<QQuickItem *> &)> walk = [&](QQuickItem *item, const QString &name, QList<QQuickItem *> &out) {
+            if (item->objectName() == name && item->isVisible()) {
+                out << item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                walk(child, name, out);
+            }
+        };
+        const auto visibleNamed = [&](const QString &name) {
+            QList<QQuickItem *> out;
+            walk(look, name, out);
+            return out;
+        };
+
+        // PE-07: the pane's name is the engine's translated word.
+        QCOMPARE(pie->property("accessibleName").toString(), QStringLiteral("Pie menu"));
+        QCOMPARE(QQmlProperty(look, QStringLiteral("Accessible.name"), qmlContext(look)).read().toString(), QStringLiteral("Pie menu"));
+        QString back;
+        QMetaObject::invokeMethod(pie, "backTo", Q_RETURN_ARG(QString, back), Q_ARG(QString, QStringLiteral("Files")));
+        QCOMPARE(back, QStringLiteral("Back to Files"));
+
+        // PE-14: a hub at half pixels still puts icons and the hub on whole ones.
+        const QString withIcons = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "d", "label": "Downloads", "items": [
+            {"id": "dl", "label": "Download", "icon": "%1", "description": "56%", "action": {"type": "t"}},
+            {"id": "b", "label": "B", "icon": "%1", "action": {"type": "t"}}, {"id": "c", "label": "C", "icon": "%1", "action": {"type": "t"}}]}})").arg(iconFile);
+        QSignalSpy announced(look, SIGNAL(announced(QString)));
+        QVERIFY(summon(withIcons, 640.5, 400.5, false));
+        const auto icons = visibleNamed(QStringLiteral("sliceIcon"));
+        QCOMPARE(icons.size(), 3);
+        for (QQuickItem *i : icons) {
+            QCOMPARE(i->x(), std::round(i->x()));
+            QCOMPARE(i->y(), std::round(i->y()));
+        }
+        QQuickItem *hubContent = visibleNamed(QStringLiteral("hubContent")).value(0);
+        QVERIFY(hubContent);
+        QQuickItem *hub = hubContent->parentItem();
+        QCOMPARE(hub->x(), std::round(hub->x()));
+        QCOMPARE(hub->y(), std::round(hub->y()));
+
+        // PE-08: aiming announces once; the aimed item's live line changing
+        // only updates the pane's description.
+        const int before = announced.count();
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640.5), Q_ARG(qreal, 400.5 - 100)); // slice "dl", up
+        QCOMPARE(pie->property("aimedIndex").toInt(), 0);
+        QCOMPARE(announced.count(), before + 1);
+        QCOMPARE(announced.last().first().toString(), QStringLiteral("Download, 56%"));
+        bool ok = false;
+        QMetaObject::invokeMethod(pie, "setDescription", Q_RETURN_ARG(bool, ok), Q_ARG(QStringList, {QStringLiteral("dl")}), Q_ARG(QString, QStringLiteral("57%")), Q_ARG(QVariant, QVariant()));
+        QVERIFY(ok);
+        QMetaObject::invokeMethod(pie, "setDescription", Q_RETURN_ARG(bool, ok), Q_ARG(QStringList, {QStringLiteral("dl")}), Q_ARG(QString, QStringLiteral("58%")), Q_ARG(QVariant, QVariant()));
+        QCOMPARE(announced.count(), before + 1);
+        QCOMPARE(QQmlProperty(look, QStringLiteral("Accessible.description"), qmlContext(look)).read().toString(), QStringLiteral("58%"));
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640.5 + 100), Q_ARG(qreal, 400.5 + 60)); // another slice
+        QCOMPARE(announced.count(), before + 2);
+        QMetaObject::invokeMethod(pie, "dismiss");
+
+        // PE-16: in an eight-slice corner fan no label is wider than its sector's chord.
+        QString eight = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 1, "menu": {"id": "f", "label": "Places", "items": [)");
+        const QStringList names{QStringLiteral("Documents"), QStringLiteral("Pictures"), QStringLiteral("Music"), QStringLiteral("Downloads"),
+                                QStringLiteral("Videos"), QStringLiteral("Volume"), QStringLiteral("Desktop"), QStringLiteral("Templates")};
+        for (int k = 0; k < names.size(); ++k) {
+            eight += QStringLiteral(R"(%1{"id": "i%2", "label": "%3", "action": {"type": "t"}})").arg(k ? QStringLiteral(",") : QString()).arg(k).arg(names[k]);
+        }
+        eight += QStringLiteral("]}}");
+        QVERIFY(summon(eight, 5, 795, false));
+        const QVariantMap fan = pie->property("levels").toList().value(0).toMap();
+        QCOMPARE(fan.value(QStringLiteral("form")).toInt(), 2); // CornerFan
+        const auto labels = visibleNamed(QStringLiteral("sliceLabel"));
+        QCOMPARE(labels.size(), 8);
+        for (QQuickItem *l : labels) {
+            QVERIFY2(l->property("contentWidth").toReal() <= l->property("chord").toReal() + 0.5,
+                     qPrintable(l->property("text").toString()));
+        }
+        QMetaObject::invokeMethod(pie, "dismiss");
+
+        // The pull's hub line at 1x: wrapped, not elided.
+        QVERIFY(summon(QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "q", "label": "Quick", "items": [
+            {"id": "open", "label": "Open", "action": {"type": "t"}},
+            {"id": "delete", "label": "Delete", "control": {"type": "pull"}, "action": {"type": "file.trash"}}]}})"), 640, 400, true));
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640), Q_ARG(qreal, 400 + 120));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("Release early to cancel"));
+        QQuickItem *line = visibleNamed(QStringLiteral("hubDescription")).value(0);
+        QVERIFY(line);
+        QVERIFY(!line->property("truncated").toBool());
+        QVERIFY(line->property("lineCount").toInt() <= 3);
+        QMetaObject::invokeMethod(pie, "dismiss");
+    }
+
     void pieViewHostsTheLookItIsGiven()
     {
         QQmlComponent component(&m_engine);

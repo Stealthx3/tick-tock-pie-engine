@@ -95,18 +95,29 @@ Item {
     // Screen readers (docs/accessibility.md): the pie takes no keyboard focus
     // from its host, so what is aimed is announced as it changes: the aimed
     // slice's name and its line of metadata, or the level's at rest.
+    // The words are the engine's, translated with its catalogue (audit PE-07).
     Accessible.role: Accessible.Pane
-    Accessible.name: qsTr("Pie menu")
-    readonly property string spokenAim: {
+    Accessible.name: view.controller.accessibleName
+    // What is aimed is announced once, when the aim moves; a live line that
+    // changes under it ("56%", "57%") is only described, so a screen reader
+    // is not cut off every second (audit PE-08).
+    Accessible.description: view.controller.open ? (view.controller.hubAccessibleDescription ?? view.controller.hubDescription) : ""
+    readonly property string aimKey: {
         const c = view.controller
-        if (!c.open) {
-            return ""
-        }
-        const name = c.backAimed ? qsTr("Back to %1").arg(c.hubLabel) : c.hubLabel
-        const spoken = c.hubAccessibleDescription ?? c.hubDescription
-        return spoken ? name + ", " + spoken : name
+        return c.open ? [view.levelsNow.length, c.aimedIndex, c.backAimed, c.hubAimed, c.hubLabel].join("|") : ""
     }
-    onSpokenAimChanged: if (spokenAim !== "") Accessible.announce(spokenAim)
+    /// The text of every announcement (for tests).
+    signal announced(string text)
+    onAimKeyChanged: {
+        const c = view.controller
+        if (aimKey === "")
+            return
+        const name = c.backAimed ? c.backTo(c.hubLabel) : c.hubLabel
+        const spoken = c.hubAccessibleDescription ?? c.hubDescription
+        const text = spoken ? name + ", " + spoken : name
+        Accessible.announce(text)
+        announced(text)
+    }
 
     function rad(deg) { return (deg - 90) * Math.PI / 180 }
 
@@ -265,7 +276,7 @@ Item {
                     Accessible.ignored: slice.modelData.gap === true
                     // Screen readers (docs/accessibility.md).
                     Accessible.role: modelData.back ? Accessible.Button : Accessible.MenuItem
-                    Accessible.name: modelData.back ? qsTr("Back to %1").arg(modelData.label) : modelData.label
+                    Accessible.name: modelData.back ? view.controller.backTo(modelData.label) : modelData.label
                     Accessible.description: [modelData.accessibleDescription ?? modelData.description ?? "", modelData.badge ?? ""].filter(t => t !== "").join(", ")
                     Accessible.checkable: modelData.flip === true
                     Accessible.checked: modelData.flip === true && modelData.checked === true
@@ -385,8 +396,10 @@ Item {
                         readonly property real r: slice.modelData.iconRadius ?? 0
                         width: Math.min(slice.modelData.iconSize ?? 0, 32 * view.controller.zoom)
                         height: width
-                        x: slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2
-                        y: slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2
+                        // Whole pixels: a painted icon at a fractional offset is
+                        // resampled soft (audit PE-14).
+                        x: Math.round(slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2)
+                        y: Math.round(slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2)
                     }
                     // An icon too small to read (iconSmall) shows magnified on a
                     // pill past the rim while its slice is aimed, with the aim
@@ -400,8 +413,8 @@ Item {
                         height: width
                         radius: width / 2
                         antialiasing: true
-                        x: (slice.modelData.previewX ?? 0) - width / 2
-                        y: (slice.modelData.previewY ?? 0) - height / 2
+                        x: Math.round((slice.modelData.previewX ?? 0) - width / 2)
+                        y: Math.round((slice.modelData.previewY ?? 0) - height / 2)
                         color: palette.base
                         border.color: palette.highlight
                         border.width: 2
@@ -419,9 +432,12 @@ Item {
                         objectName: "sliceLabel"
                         visible: !sliceIcon.valid && !view.slicesContentHidden
                         readonly property real r: (Math.max(slice.lv.innerRadius, slice.lv.hubRadius) + slice.lv.radius) / 2
-                        x: slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2
-                        y: slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2
-                        width: Math.max(40, (slice.lv.radius - Math.max(slice.lv.innerRadius, slice.lv.hubRadius)) * 1.1)
+                        x: Math.round(slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2)
+                        y: Math.round(slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2)
+                        // No wider than the sector's chord at the label's radius,
+                        // so neighbours in a narrow fan never overlap (audit PE-16).
+                        readonly property real chord: 2 * r * Math.sin(Math.min(90, slice.shownWidth / 2) * Math.PI / 180)
+                        width: Math.max(16, Math.min((slice.lv.radius - Math.max(slice.lv.innerRadius, slice.lv.hubRadius)) * 1.1, chord * 0.9))
                         horizontalAlignment: Text.AlignHCenter
                         // Break only between words; a word too long for the
                         // slice shrinks, then elides, never splits.
@@ -525,11 +541,14 @@ Item {
     // slice's name and its line of metadata (rule 1.3).
     Rectangle {
         id: hub
-        readonly property var lv: view.controller.levels.length > 0 ? view.controller.levels[view.controller.levels.length - 1] : null
+        // The levels already read for the delegates (audit PE-12: each read
+        // of controller.levels builds the whole list again).
+        readonly property var lv: view.levelsNow.length > 0 ? view.levelsNow[view.levelsNow.length - 1] : null
         visible: lv !== null && lv.form !== PieController.List && lv.form !== PieController.Reel && lv.form !== PieController.Control && (!lv.hubless || lv.hollow)
-        x: lv ? lv.x - width / 2 : 0
-        y: lv ? lv.y - height / 2 : 0
-        width: lv ? lv.hubRadius * 2 : 0
+        // Whole pixels, so the hollow ring's 1 px border stays crisp (PE-14).
+        x: lv ? Math.round(lv.x - width / 2) : 0
+        y: lv ? Math.round(lv.y - height / 2) : 0
+        width: lv ? Math.round(lv.hubRadius * 2) : 0
         height: width
         radius: width / 2
         antialiasing: true
@@ -548,7 +567,21 @@ Item {
             antialiasing: true
             color: palette.highlight
         }
+        // In a hollow ring the text sits over the content: on a small plate
+        // of its own so it stays readable (audit PE-16).
+        Rectangle {
+            objectName: "hubBacking"
+            visible: hubContent.visible && hub.lv !== null && hub.lv.hollow === true
+            x: hubContent.x - 4
+            y: hubContent.y - 2
+            width: hubContent.width + 8
+            height: hubContent.height + 4
+            radius: 4
+            antialiasing: true
+            color: Qt.alpha(palette.window, 0.85)
+        }
         Column {
+            id: hubContent
             objectName: "hubContent"
             // PLACEHOLDER: a hollow ring's hub text sits low in the opening;
             // with a plate (hubless) it is on the plate instead.
@@ -578,8 +611,13 @@ Item {
                 font.pixelSize: Math.max(10, 12 * view.controller.zoom)
             }
             Text {
+                objectName: "hubDescription"
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
+                // Up to three lines before it elides: "Release early to
+                // cancel" fits a hub at 1x in any font (controls' audit note).
+                wrapMode: Text.WordWrap
+                maximumLineCount: 3
                 elide: Text.ElideRight
                 visible: text.length > 0
                 text: view.controller.hubDescription
@@ -597,15 +635,15 @@ Item {
     // this plain one is the placeholder.
     Rectangle {
         id: plate
-        readonly property var lv: view.controller.levels.length > 0 ? view.controller.levels[view.controller.levels.length - 1] : null
+        readonly property var lv: view.levelsNow.length > 0 ? view.levelsNow[view.levelsNow.length - 1] : null
         readonly property real gap: 14 * view.controller.zoom
         readonly property real dir: lv ? view.rad(lv.spanStart + lv.span / 2) : 0
         readonly property real cx: lv ? lv.x + (lv.radius + gap + height / 2) * Math.cos(dir) : 0
         readonly property real cy: lv ? lv.y + (lv.radius + gap + height / 2) * Math.sin(dir) : 0
         objectName: "plate"
         visible: lv !== null && lv.hubless === true && lv.form !== PieController.Reel && lv.form !== PieController.Control && view.controller.hubLabel.length > 0
-        x: cx - width / 2
-        y: cy - height / 2
+        x: Math.round(cx - width / 2)
+        y: Math.round(cy - height / 2)
         width: Math.max(plateText.implicitWidth, plateDescription.implicitWidth) + 16
         height: plateColumn.implicitHeight + 8
         radius: 6
