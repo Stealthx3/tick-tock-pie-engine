@@ -6,6 +6,7 @@
 
 #include <QFile>
 #include <QTemporaryDir>
+#include <QRegularExpression>
 #include <QTest>
 
 using namespace ticktock::pieengine;
@@ -89,6 +90,43 @@ private Q_SLOTS:
         QCOMPARE(menu.root.items[3].items[0].icon, std::string("starred")); // a submenu item
         QCOMPARE(menu.root.items[3].items[1].icon, std::string("own"));
         QCOMPARE(*menu.root.layouts.fan, std::vector<std::string>{"item:settings"}); // layouts still read
+    }
+
+    // TH-32 (the maintainer, 2026-12-08): a pie emptied in the Pies settings
+    // page (every slot "empty") falls back to its default contents, and the
+    // log says so. For the full pie's order (pieLayout()) and for the fan
+    // and corner lists (applyPieLayouts()).
+    void emptiedPieFallsBackToItsDefault()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString rc = dir.filePath(QStringLiteral("ticktockrc"));
+        const QString descriptor = dir.filePath(QStringLiteral("file.json"));
+        QFile f(rc);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("[Layouts]\nfile=empty,empty,empty\nfile@corner=empty,empty,empty,empty,empty,empty,empty,empty\nfile@fan=item:b,empty\n");
+        f.close();
+        QFile d(descriptor);
+        QVERIFY(d.open(QIODevice::WriteOnly));
+        d.write(R"({"format": "org.ticktock.pie-descriptor", "version": 1, "id": "file", "layout": ["item:a", "item:b"], "layoutCorner": ["item:b", "item:a"]})");
+        d.close();
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("\\[Layouts\\] file places no slice")));
+        QCOMPARE(pieLayout("file", rc.toStdString(), descriptor.toStdString()), (std::vector<std::string>{"item:a", "item:b"}));
+        Menu menu = testmenus::flat(2);
+        menu.root.id = "file";
+        menu.root.items[0].id = "a";
+        menu.root.items[1].id = "b";
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral("file@corner places no slice")));
+        applyPieLayouts(menu, "file", rc.toStdString(), descriptor.toStdString());
+        QCOMPARE(*menu.root.layouts.corner, (std::vector<std::string>{"item:b", "item:a"})); // the default, not eight gaps
+        QCOMPARE(*menu.root.layouts.fan, (std::vector<std::string>{"item:b", "empty"})); // a list that places a slice is kept
+        // A stored order that places a slice is the person's, as before.
+        QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f.write("[Layouts]\nfile=item:b,empty\n");
+        f.close();
+        QCOMPARE(pieLayout("file", rc.toStdString(), descriptor.toStdString()), (std::vector<std::string>{"item:b", "empty"}));
+        // Neither stored nor described: empty.
+        QVERIFY(pieLayout("none", rc.toStdString(), dir.filePath(QStringLiteral("none.json")).toStdString()).empty());
     }
 
     void applyPieLayoutsReadsSettingsAndDescriptor()
