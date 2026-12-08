@@ -27,6 +27,12 @@ Item {
     /// slice borders, rim, ticks and the hub's disc stay, so the host can
     /// fade them with the view's opacity. Passed to a look that declares it.
     property bool slicesContentHidden: false
+    /// The host's word that the pie's sounds must stay silent now, on top of
+    /// the rule 1.18 gate every theme sound already follows (tick-tock-themes'
+    /// SoundGate: Do not disturb, playing media, a fullscreen app the host
+    /// reports there). Passed to a look that declares it (ThemedLook's
+    /// `soundMuted`; audit TH-02).
+    property bool soundMuted: false
     /// The factor for every effect now: the override, or AllEffects.
     readonly property real effectiveMotionScale: motionScale >= 0 ? motionScale : AnimationSpeed.allEffects
     /// One factor per pie effect (shell settings list): `opening`, `closing`,
@@ -125,6 +131,8 @@ Item {
             item.motionScale = Qt.binding(() => view.effectiveMotionScale);
         if ("slicesContentHidden" in item)
             item.slicesContentHidden = Qt.binding(() => view.slicesContentHidden);
+        if ("soundMuted" in item)
+            item.soundMuted = Qt.binding(() => view.soundMuted);
         if ("speed" in item)
             item.speed = view.speed;
         if (typeof item.closeDone === "function")

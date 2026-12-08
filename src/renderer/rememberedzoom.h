@@ -88,6 +88,8 @@ Q_SIGNALS:
     void changed();
 
 private:
+    /// Reads the stored zooms from the config as it is now (no reparse).
+    void readStored();
     // Private, so QML uses create() and every engine gets the one instance
     // (with a public default constructor QML would make one of its own).
     explicit RememberedZoom(QObject *parent);

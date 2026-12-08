@@ -195,6 +195,12 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
     if (m_form == SummonForm::List) {
         return layoutListFormLevel(i, at, enabled);
     }
+    // A level with a pull slice keeps room on screen for the pull to reach
+    // its notch past the rim (rules 2.14, 2.29; windows' e2e).
+    const bool hasPull = m_controlsAvailable && std::any_of(item.items.begin(), item.items.end(), [](const MenuItem &c) {
+        return c.control.type == ControlType::Pull && c.enabled;
+    });
+    const double pull = hasPull ? m_metrics.pullReach : 0;
     const std::size_t base = baseOf(i);
     if (m_mode == Mode::ChildRing && i > base && i < m_metrics.maxPieDepth) {
         // A child ring around the same hub, as a short arc outside the slice
@@ -222,7 +228,7 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
         return ring;
     }
     const Anchor *anchor = i == 0 && m_anchor ? &*m_anchor : nullptr;
-    PieGeometry g = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor);
+    PieGeometry g = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor, pull);
     // A fan in its own order (tick-tock-themes' layouts per form): the form
     // is known only now, from where the pie opens or from the host's anchor.
     if (g.form == PieForm::EdgeFan || g.form == PieForm::CornerFan) {
@@ -231,7 +237,7 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
             for (const auto &slot : *order) {
                 slotEnabled.push_back(slot && enabled[*slot]);
             }
-            PieGeometry arranged = layoutLevel(order->size(), slotEnabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor);
+            PieGeometry arranged = layoutLevel(order->size(), slotEnabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor, pull);
             if (arranged.form == g.form) { // More slots could make it a list: then as given.
                 arrangeSlices(arranged, *order);
                 g = std::move(arranged);
