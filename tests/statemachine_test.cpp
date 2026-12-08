@@ -766,6 +766,42 @@ private Q_SLOTS:
         QCOMPARE(rec.activated.size(), 1u);
     }
 
+    // Windows' e2e (close-pulled-past-the-rim): a category whose level holds
+    // a pull slice (Close), opened toward each screen edge, is placed so that
+    // every pull can be dragged past its rim to the notch on screen.
+    void pullLevelLeavesRoomForThePull()
+    {
+        // Summoned in the middle of a square 800 px screen, each category's
+        // level lands about 195 px from its edge: room for the rim, not for
+        // the pull (on main it opened as a whole pie, its notch off screen).
+        const Rect small{0, 0, 800, 800};
+        Menu m = testmenus::flat(4);
+        for (MenuItem &category : m.root.items) {
+            category.action = {};
+            category.items = testmenus::leaves(category.id + ".", 3);
+            category.items[0].id = "close";
+            category.items[0].control.type = ControlType::Pull;
+        }
+        // The category toward each edge (up, right, down, left) clicked mid-band.
+        const std::vector<std::pair<Point, std::size_t>> cases{{{400, 400}, 0}, {{400, 400}, 1}, {{400, 400}, 2}, {{400, 400}, 3}};
+        for (const auto &[at, slice] : cases) {
+            PieStateMachine pie;
+            pie.setControlsAvailable(true);
+            pie.summon(m, at, small, Mode::NodeChain, false, false);
+            const PieGeometry &root = pie.levels().front().geometry;
+            const Point p = pointAt(root.center, sliceFor(root, slice)->center, (root.hubRadius + root.radius) / 2);
+            pie.pointerPressed(p);
+            pie.pointerReleased(p);
+            QCOMPARE(pie.levels().size(), 2u);
+            const PieGeometry &g = pie.levels().back().geometry;
+            const SliceGeometry *close = sliceFor(g, 0);
+            QVERIFY(close);
+            const Point notch = pointAt(g.center, close->center, g.radius + pie.metrics().pullReach);
+            QVERIFY2(notch.x >= 0 && notch.x <= small.width && notch.y >= 0 && notch.y <= small.height,
+                     qPrintable(QStringLiteral("slice %1: notch at %2,%3").arg(slice).arg(notch.x).arg(notch.y)));
+        }
+    }
+
     // The rule's own test: the pointer goes all over the screen and past it,
     // past every rim and commit distance, with no activate input. Nothing is
     // selected, run, flipped, opened or closed; a held summon chooses only on

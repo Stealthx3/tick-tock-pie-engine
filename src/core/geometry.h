@@ -90,6 +90,12 @@ struct Metrics {
     /// every zoom, so the hub's own ring is never cut (audit XC-1, LW-29; the
     /// title-bar pie's rule). PLACEHOLDER.
     double hubEdgeMargin = 8;
+    /// How far past the rim a pull slice is dragged to its notch, at zoom 1
+    /// (rules 2.14, 2.29): placement keeps that much room on screen around a
+    /// level that has a pull slice, so the pull can always reach its notch
+    /// (windows' e2e: Close opened 865 px down an 800 px screen).
+    /// PLACEHOLDER: tick-tock-controls' notch distance, 72, plus its give, 25.
+    double pullReach = 72 + 25;
     std::size_t maxSlices = 8; ///< Rule 2.21: more than eight become a reel.
     /// Levels drawn as pies: the first pie and three levels of submenus under
     /// it; below the third submenu level the rest opens as a list (rule 2.23).
@@ -215,7 +221,10 @@ Point pointAt(Point origin, double angle, double dist);
 /// `enabled` may be empty (every slice enabled) or have `count` entries.
 /// `anchor`, for a first level (ring 0) that is not a list, places a fan with
 /// its apex exactly at `at`, in the anchor's form and direction, with no
-/// clamping to the screen and no edge rules.
+/// clamping to the screen and no edge rules. `pullReach` (px at zoom 1;
+/// Metrics::pullReach for a level with a pull slice): room kept on screen
+/// past the rim, so a pie that would leave less becomes a fan facing into
+/// the screen, and a hollow ring shifts until it has it.
 PieGeometry layoutLevel(std::size_t count,
                         const std::vector<bool> &enabled,
                         Point at,
@@ -225,7 +234,8 @@ PieGeometry layoutLevel(std::size_t count,
                         std::size_t ring,
                         const Metrics &metrics,
                         const PieGeometry *surrounds = nullptr,
-                        const Anchor *anchor = nullptr);
+                        const Anchor *anchor = nullptr,
+                        double pullReach = 0);
 
 /// Adds the Back slice to a whole pie (decided 2026-12-01): a sector centred
 /// on `backAngle`, the direction of the previous node. The pie then has one

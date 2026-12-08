@@ -40,13 +40,17 @@ if(TICKTOCK_BUILD_RENDERER)
         add_test(NAME tick-tock-pie-engine.renderer.pieview
             COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:tick-tock-pie-engine.renderer.pieview>)
     else()
-        add_test(NAME tick-tock-pie-engine.renderer.pieview COMMAND tick-tock-pie-engine.renderer.pieview)
+        # Never on the bus it was started from: its pies would close a real
+        # open pie there (audit PE-17). Built, not run.
+        message(STATUS "tick-tock-pie-engine.renderer.pieview is not run: it needs dbus-run-session for a bus of its own")
     endif()
     target_compile_definitions(tick-tock-pie-engine.renderer.pieview PRIVATE
         QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin"
         EXAMPLE_MENU="${PROJECT_SOURCE_DIR}/docs/examples/window-list.json"
         EXAMPLE_CONTROLS="${PROJECT_SOURCE_DIR}/docs/examples/controls.json")
-    set_tests_properties(tick-tock-pie-engine.renderer.pieview PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(TEST tick-tock-pie-engine.renderer.pieview)
+        set_tests_properties(tick-tock-pie-engine.renderer.pieview PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    endif()
     add_dependencies(tick-tock-pie-engine.renderer.pieview TickTockPieEngineQml)
 
     # The context-menu guard (src/renderer/contextmenuguard.h): importing the

@@ -395,6 +395,32 @@ private Q_SLOTS:
         }
     }
 
+    // A level with a pull slice keeps room for the pull past its rim to the
+    // notch (Metrics::pullReach) on screen, at all four edges, the corners
+    // and every zoom: every slice can be pulled to its notch (windows' e2e
+    // found Close opened with its rim off an 800 px screen).
+    void pullReachStaysOnScreen()
+    {
+        const double pull = m.pullReach;
+        for (double z : {0.5, 1.0, 2.0}) {
+            for (double x : {0.0, 120.0, 200.0, 260.0, 960.0, 1660.0, 1720.0, 1800.0, 1920.0}) {
+                for (double y : {0.0, 120.0, 200.0, 260.0, 540.0, 820.0, 880.0, 960.0, 1080.0}) {
+                    for (std::size_t n : {2, 3, 5, 8}) {
+                        const PieGeometry g = layoutLevel(n, {}, {x, y}, screen, z, 1, 0, m, nullptr, nullptr, pull);
+                        for (const SliceGeometry &s : g.slices) {
+                            const Point notch = pointAt(g.center, s.center, g.radius + pull * z);
+                            QVERIFY2(notch.x >= -1e-9 && notch.x <= screen.width + 1e-9 && notch.y >= -1e-9 && notch.y <= screen.height + 1e-9,
+                                     qPrintable(QStringLiteral("zoom %1 at %2,%3, %4 slices, slice at %5 deg").arg(z).arg(x).arg(y).arg(n).arg(s.center)));
+                        }
+                    }
+                }
+            }
+        }
+        // 230 px from the bottom: a whole pie without a pull, a fan with one.
+        QCOMPARE(int(layoutLevel(4, {}, {960, 850}, screen, 1.0, 1, 0, m).form), int(PieForm::Full));
+        QCOMPARE(int(layoutLevel(4, {}, {960, 850}, screen, 1.0, 1, 0, m, nullptr, nullptr, pull).form), int(PieForm::EdgeFan));
+    }
+
     // Audit LW-29 and XC-1: wherever a pie is summoned, at every zoom, its
     // hub stays a margin inside the screen, and a whole pie, a hollow ring
     // or a control keeps its rim and what a look draws past it on screen.
