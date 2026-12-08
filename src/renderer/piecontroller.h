@@ -251,7 +251,8 @@ public:
     /// let go (rule 2.14); its action runs and the pie closes. False for
     /// anything that is not an enabled pull slice of the newest level.
     Q_INVOKABLE bool confirmPull(int index);
-    /// Controls: a flip slice's bound value changed; `path` as in activated().
+    /// A flip slice's bound value changed, or a radio group's current choice
+    /// moved (a plain slice's `checked` mark, LW-38); `path` as in activated().
     Q_INVOKABLE bool setChecked(const QStringList &path, bool checked);
     /// A slice's description changed (a live value such as "56%"); `path` as
     /// in activated(), empty for the root. Shaped like setChecked: the open

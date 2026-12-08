@@ -58,8 +58,11 @@ void check(const MenuItem &item, const std::string &path, std::vector<std::strin
         }
         break;
     }
-    if (item.checked && !item.isFlip()) {
-        problems.push_back(path + ": only a flip slice can be checked");
+    // Checked: a flip slice's switch is on; a plain slice is the current
+    // choice of a radio group (tick-tock-timepiece's status pie, LW-38).
+    // Controls in the pie's place have their own value, not a mark.
+    if (item.checked && !item.isFlip() && item.control.type != ControlType::None) {
+        problems.push_back(path + ": a " + controlTypeName(item.control.type) + " cannot be checked");
     }
     std::set<std::string> ids;
     for (const MenuItem &child : item.items) {

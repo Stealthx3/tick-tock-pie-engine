@@ -1021,7 +1021,7 @@ bool PieStateMachine::setChecked(const std::vector<std::string> &path, bool chec
     if (!item) {
         return false;
     }
-    if (!item->isFlip()) {
+    if (item->gap || (!item->isFlip() && item->control.type != ControlType::None)) {
         return false;
     }
     if (item->checked != checked) {

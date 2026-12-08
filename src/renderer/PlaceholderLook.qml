@@ -278,8 +278,9 @@ Item {
                     Accessible.role: modelData.back ? Accessible.Button : Accessible.MenuItem
                     Accessible.name: modelData.back ? view.controller.backTo(modelData.label) : modelData.label
                     Accessible.description: [modelData.accessibleDescription ?? modelData.description ?? "", modelData.badge ?? ""].filter(t => t !== "").join(", ")
-                    Accessible.checkable: modelData.flip === true
-                    Accessible.checked: modelData.flip === true && modelData.checked === true
+                    // A plain slice marked checked is a radio group's current choice (LW-38).
+                    Accessible.checkable: modelData.flip === true || modelData.checked === true
+                    Accessible.checked: modelData.checked === true
                     Accessible.selected: modelData.aimed === true
                     Accessible.focused: modelData.aimed === true
                     enabled: modelData.enabled
@@ -353,10 +354,14 @@ Item {
                         preferredRendererType: Shape.CurveRenderer
                         ShapePath {
                             id: wedge
-                            strokeColor: slice.modelData.flip && slice.modelData.aimed ? palette.highlight : palette.mid
-                            strokeWidth: slice.modelData.flip && slice.modelData.aimed ? 4 : 1
+                            // A flip slice, or a radio choice (LW-38), is lit by its
+                            // state; aiming only outlines it.
+                            readonly property bool marked: slice.modelData.flip === true || slice.modelData.checked === true
+                            readonly property bool lit: slice.modelData.flip ? slice.shownChecked : slice.modelData.checked === true
+                            strokeColor: marked && slice.modelData.aimed ? palette.highlight : palette.mid
+                            strokeWidth: marked && slice.modelData.aimed ? 4 : 1
                             Behavior on strokeWidth { NumberAnimation { duration: view.outlineMs } }
-                            fillColor: slice.modelData.flip ? (slice.shownChecked ? palette.highlight : palette.button)
+                            fillColor: marked ? (lit ? palette.highlight : palette.button)
                                      : slice.modelData.aimed ? palette.highlight : (slice.modelData.chosen ? palette.midlight : palette.button)
                             Behavior on fillColor { enabled: !slice.modelData.flip; ColorAnimation { duration: slice.modelData.aimed ? view.fillMs : view.drainMs } }
                             startX: slice.lv.x + slice.lv.innerRadius * Math.cos(view.rad(slice.shownFrom))
@@ -447,7 +452,7 @@ Item {
                         maximumLineCount: 2
                         elide: Text.ElideRight
                         text: (slice.modelData.back ? "‹ " : "") + slice.modelData.label + (slice.modelData.submenu ? " ›" : "")
-                        color: (slice.modelData.flip ? slice.shownChecked : slice.modelData.aimed) ? palette.highlightedText : palette.buttonText
+                        color: (slice.modelData.flip ? slice.shownChecked : (slice.modelData.aimed || slice.modelData.checked === true)) ? palette.highlightedText : palette.buttonText
                         font.pixelSize: Math.max(10, 13 * view.controller.zoom)
                     }
                     // A badge on the slice's rim (plate nt-history): a small count.
