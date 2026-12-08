@@ -263,6 +263,18 @@ void offsetFromBack(PieGeometry &g, double backAngle);
 /// span. When the slices need the whole circle the ring stays whole.
 void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Metrics &m);
 
+/// Where the hub's text goes, and how big it may be, so it is never cut: a
+/// whole hub's middle; in an edge fan the visible half; in a corner fan,
+/// whose apex sits in the screen's corner and whose hub is cut to a quarter
+/// (XC-1), a box of two lines wholly inside that quarter. Logical px, zoom
+/// applied. Looks wrap or elide their text to `width`.
+struct HubTextBox {
+    Point center;
+    double width = 0;
+    double height = 0;
+};
+HubTextBox hubTextBox(const PieGeometry &level);
+
 /// Where a hubless fan's plate goes: on the fan's center line, `gap` past its
 /// rim (rule 4.2). For a hollow ring with a plate, straight below the ring
 /// (rule 2.39, plate p. 123).

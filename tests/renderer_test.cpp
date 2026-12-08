@@ -1687,6 +1687,63 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(pie, "dismiss");
     }
 
+    // XC-1 (the maintainer's decision, 2026-12-08): in a corner fan the hub
+    // is cut to the quarter on screen; PlaceholderLook keeps its text inside
+    // the box the engine gives, on screen, at all four corners.
+    void cornerHubTextStaysVisible()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                property alias view: view
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { id: view; anchors.fill: parent; controller: pie; motionScale: 0 }
+                function summon(x, y) {
+                    return pie.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 1, menu: { id: "h", label: "Home", items: [
+                        { id: "a", label: "A", action: { type: "t" } }, { id: "b", label: "B", action: { type: "t" } }] } }), x, y, PieController.NodeChain, false, false)
+                }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        auto *view = root->property("view").value<QQuickItem *>();
+        std::function<QQuickItem *(QQuickItem *, const QString &)> find = [&](QQuickItem *item, const QString &name) -> QQuickItem * {
+            if (item->objectName() == name && item->isVisible()) {
+                return item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                if (QQuickItem *found = find(child, name)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        for (const QPointF at : {QPointF(5, 5), QPointF(1275, 5), QPointF(1275, 795), QPointF(5, 795)}) {
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, at.x()), Q_ARG(QVariant, at.y()));
+            QVERIFY(ok.toBool());
+            const QVariantMap level = pie->property("levels").toList().value(0).toMap();
+            QCOMPARE(level.value(QStringLiteral("form")).toInt(), 2); // CornerFan
+            const QPointF apex(level.value(QStringLiteral("x")).toReal(), level.value(QStringLiteral("y")).toReal());
+            QVERIFY(apex.x() == 0 || apex.x() == 1280);
+            QVERIFY(apex.y() == 0 || apex.y() == 800);
+            QQuickItem *content = find(view, QStringLiteral("hubContent"));
+            QVERIFY(content);
+            QCOMPARE(content->width(), level.value(QStringLiteral("hubTextWidth")).toReal());
+            const QRectF box = content->mapRectToItem(view, QRectF(0, 0, content->width(), content->height()));
+            QVERIFY2(QRectF(0, 0, 1280, 800).contains(box), qPrintable(QStringLiteral("%1,%2").arg(at.x()).arg(at.y())));
+            QQuickItem *label = find(view, QStringLiteral("hubLabel"));
+            QVERIFY(label);
+            QVERIFY(!label->property("truncated").toBool()); // "Home" fits
+            QMetaObject::invokeMethod(pie, "dismiss");
+        }
+    }
+
     void pieViewHostsTheLookItIsGiven()
     {
         QQmlComponent component(&m_engine);

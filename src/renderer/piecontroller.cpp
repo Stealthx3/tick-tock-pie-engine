@@ -717,10 +717,7 @@ Point previewAt(const PieGeometry &g, const SliceGeometry &s, double pill, doubl
 
 Point hubText(const PieGeometry &g)
 {
-    if (g.form != PieForm::EdgeFan && g.form != PieForm::CornerFan) {
-        return g.center;
-    }
-    return pointAt(g.center, g.spanStart + g.span / 2, g.hubRadius * 0.5);
+    return hubTextBox(g).center;
 }
 } // namespace
 
@@ -856,6 +853,8 @@ QVariantList PieController::levels() const
                            {QStringLiteral("hubRadius"), g.hubRadius},
                            {QStringLiteral("hubTextX"), hubText(g).x - m_screen.x()},
                            {QStringLiteral("hubTextY"), hubText(g).y - m_screen.y()},
+                           {QStringLiteral("hubTextWidth"), hubTextBox(g).width},
+                           {QStringLiteral("hubTextHeight"), hubTextBox(g).height},
                            {QStringLiteral("hubless"), g.hubless},
                            {QStringLiteral("hollow"), g.hollow},
                            {QStringLiteral("homeDotRadius"), g.homeDotRadius},
