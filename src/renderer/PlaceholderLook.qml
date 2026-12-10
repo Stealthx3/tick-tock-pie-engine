@@ -230,9 +230,10 @@ Item {
                 }
             }
 
-            // A parent node of a chain.
+            // A parent node of a chain; none over a host's widget (nodeOnHost).
             Rectangle {
-                visible: level.asNode && !level.isList
+                objectName: "node"
+                visible: level.asNode && !level.isList && level.modelData.nodeOnHost !== true
                 x: level.modelData.x - width / 2
                 y: level.modelData.y - height / 2
                 width: level.modelData.nodeRadius * 2
@@ -596,17 +597,22 @@ Item {
             // A fan's text sits in the visible half of its hub (hubTextX/Y).
             anchors.horizontalCenterOffset: hub.lv ? (hub.lv.hubTextX ?? hub.lv.x) - hub.lv.x : 0
             anchors.verticalCenterOffset: hub.lv && hub.lv.hollow ? parent.height * 0.3 : (hub.lv ? (hub.lv.hubTextY ?? hub.lv.y) - hub.lv.y : 0)
-            width: parent.width * 0.8
+            // In a fan only part of the hub shows (a half at an edge, a
+            // quarter in a corner): the text keeps to the box the engine
+            // gives (XC-1, hubTextWidth).
+            readonly property bool inCorner: hub.lv !== null && (hub.lv.form === PieController.CornerFan || hub.lv.form === PieController.EdgeFan)
+            width: inCorner ? (hub.lv.hubTextWidth ?? parent.width * 0.8) : parent.width * 0.8
             // An aimed app previews its icon above its name (rule 1.3).
             PieIcon {
                 objectName: "hubIcon"
                 anchors.horizontalCenter: parent.horizontalCenter
                 name: view.controller.hubIcon
-                visible: view.controller.hubIsApp && valid
+                visible: view.controller.hubIsApp && valid && !hubContent.inCorner
                 width: Math.max(16, 24 * view.controller.zoom)
                 height: visible ? width : 0
             }
             Text {
+                objectName: "hubLabel"
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
                 elide: Text.ElideRight
@@ -622,7 +628,7 @@ Item {
                 // Up to three lines before it elides: "Release early to
                 // cancel" fits a hub at 1x in any font (controls' audit note).
                 wrapMode: Text.WordWrap
-                maximumLineCount: 3
+                maximumLineCount: hubContent.inCorner ? 1 : 3
                 elide: Text.ElideRight
                 visible: text.length > 0
                 text: view.controller.hubDescription

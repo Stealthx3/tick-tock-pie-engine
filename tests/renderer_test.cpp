@@ -324,12 +324,16 @@ private Q_SLOTS:
         QCOMPARE(level.value(QStringLiteral("y")).toDouble(), 770.0);
         QCOMPARE(level.value(QStringLiteral("form")).toInt(), 1); // EdgeFan
         // Its hub text sits above the apex, in the hub's visible half (so
-        // The Timepiece at the fan's base doesn't cover it): along the fan's
-        // centre line, half the hub's radius out.
+        // The Timepiece at the fan's base doesn't cover it): on the fan's
+        // centre line, out from the apex but inside the hub, in a box that
+        // fits that half (XC-1, themes' check).
         const qreal mid = (level.value(QStringLiteral("spanStart")).toReal() + level.value(QStringLiteral("span")).toReal() / 2) * M_PI / 180;
-        const qreal along = level.value(QStringLiteral("hubRadius")).toReal() * 0.5;
-        QCOMPARE(level.value(QStringLiteral("hubTextX")).toReal(), level.value(QStringLiteral("x")).toReal() + along * std::sin(mid));
-        QCOMPARE(level.value(QStringLiteral("hubTextY")).toReal(), level.value(QStringLiteral("y")).toReal() - along * std::cos(mid));
+        const qreal tx = level.value(QStringLiteral("hubTextX")).toReal() - level.value(QStringLiteral("x")).toReal();
+        const qreal ty = level.value(QStringLiteral("hubTextY")).toReal() - level.value(QStringLiteral("y")).toReal();
+        const qreal along = tx * std::sin(mid) - ty * std::cos(mid);
+        QVERIFY(std::abs(tx * std::cos(mid) + ty * std::sin(mid)) < 1e-6); // on the centre line
+        QVERIFY(along > 0 && along < level.value(QStringLiteral("hubRadius")).toReal());
+        QVERIFY(level.value(QStringLiteral("hubTextWidth")).toReal() < 2 * level.value(QStringLiteral("hubRadius")).toReal());
         // The fan's radius is what metrics says, times the zoom: what The
         // Timepiece checks before it summons (fit or flip).
         const QVariantMap metrics = pie->property("metrics").toMap();
@@ -1776,6 +1780,67 @@ private Q_SLOTS:
         QCOMPARE(root->property("commit").toReal(), mm * 4);
         pie->setProperty("pixelsPerMillimetre", 10.0);
         QCOMPARE(root->property("commit").toReal(), mm * 10);
+    }
+
+    // XC-1 (the maintainer's decision, 2026-12-08): in a corner fan the hub
+    // is cut to the quarter on screen; PlaceholderLook keeps its text inside
+    // the box the engine gives, on screen, at all four corners.
+    void cornerHubTextStaysVisible()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                property alias view: view
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { id: view; anchors.fill: parent; controller: pie; motionScale: 0 }
+                function summon(x, y) {
+                    return pie.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 1, menu: { id: "h", label: "Home", items: [
+                        { id: "a", label: "A", action: { type: "t" } }, { id: "b", label: "B", action: { type: "t" } }] } }), x, y, PieController.NodeChain, false, false)
+                }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        auto *view = root->property("view").value<QQuickItem *>();
+        std::function<QQuickItem *(QQuickItem *, const QString &)> find = [&](QQuickItem *item, const QString &name) -> QQuickItem * {
+            if (item->objectName() == name && item->isVisible()) {
+                return item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                if (QQuickItem *found = find(child, name)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        for (const QPointF at : {QPointF(5, 5), QPointF(1275, 5), QPointF(1275, 795), QPointF(5, 795)}) {
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, at.x()), Q_ARG(QVariant, at.y()));
+            QVERIFY(ok.toBool());
+            const QVariantMap level = pie->property("levels").toList().value(0).toMap();
+            QCOMPARE(level.value(QStringLiteral("form")).toInt(), 2); // CornerFan
+            const QPointF apex(level.value(QStringLiteral("x")).toReal(), level.value(QStringLiteral("y")).toReal());
+            QVERIFY(apex.x() == 0 || apex.x() == 1280);
+            QVERIFY(apex.y() == 0 || apex.y() == 800);
+            QQuickItem *content = find(view, QStringLiteral("hubContent"));
+            QVERIFY(content);
+            QCOMPARE(content->width(), level.value(QStringLiteral("hubTextWidth")).toReal());
+            QTRY_VERIFY(content->height() > 0); // the Column lays out its text on the next polish
+            const QRectF box = content->mapRectToItem(view, QRectF(0, 0, content->width(), content->height()));
+            QVERIFY2(QRectF(0, 0, 1280, 800).contains(box),
+                     qPrintable(QStringLiteral("summoned at %1,%2: text box %3,%4 %5x%6, engine's box centre %7,%8")
+                                    .arg(at.x()).arg(at.y()).arg(box.x()).arg(box.y()).arg(box.width()).arg(box.height())
+                                    .arg(level.value(QStringLiteral("hubTextX")).toReal()).arg(level.value(QStringLiteral("hubTextY")).toReal())));
+            QQuickItem *label = find(view, QStringLiteral("hubLabel"));
+            QVERIFY(label);
+            QVERIFY(label->width() <= content->width()); // elided to the box, never past it
+            QMetaObject::invokeMethod(pie, "dismiss");
+        }
     }
 
     // LW-11: hosts read the slice-arc floor and ask for the fan form.

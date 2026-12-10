@@ -761,10 +761,7 @@ Point previewAt(const PieGeometry &g, const SliceGeometry &s, double pill, doubl
 
 Point hubText(const PieGeometry &g)
 {
-    if (g.form != PieForm::EdgeFan && g.form != PieForm::CornerFan) {
-        return g.center;
-    }
-    return pointAt(g.center, g.spanStart + g.span / 2, g.hubRadius * 0.5);
+    return hubTextBox(g).center;
 }
 } // namespace
 
@@ -900,6 +897,8 @@ QVariantList PieController::levels() const
                            {QStringLiteral("hubRadius"), g.hubRadius},
                            {QStringLiteral("hubTextX"), hubText(g).x - m_screen.x()},
                            {QStringLiteral("hubTextY"), hubText(g).y - m_screen.y()},
+                           {QStringLiteral("hubTextWidth"), hubTextBox(g).width},
+                           {QStringLiteral("hubTextHeight"), hubTextBox(g).height},
                            {QStringLiteral("hubless"), g.hubless},
                            {QStringLiteral("hollow"), g.hollow},
                            {QStringLiteral("homeDotRadius"), g.homeDotRadius},
@@ -910,6 +909,9 @@ QVariantList PieController::levels() const
                            {QStringLiteral("width"), g.width},
                            {QStringLiteral("newest"), newest},
                            {QStringLiteral("nodeRadius"), m_engine.metrics().nodeRadius * m_engine.zoom()},
+                           // Anchored on a host widget (the Timepiece's clock): its
+                           // node would sit on the widget, which stands for it (LW-70).
+                           {QStringLiteral("nodeOnHost"), i == 0 && (g.anchorRadius > 0 || (g.hubless && !g.hollow))},
                            {QStringLiteral("nodeLabelAngle"), nodeLabelAngleDeg},
                            {QStringLiteral("nodeLabelX"), nodeLabel.x - m_screen.x()},
                            {QStringLiteral("nodeLabelY"), nodeLabel.y - m_screen.y()},

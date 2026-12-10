@@ -200,9 +200,12 @@ private Q_SLOTS:
         QCOMPARE(int(g.form), form);
         if (form != int(PieForm::Full)) {
             QCOMPARE(g.spanStart, spanStart);
-            // The hub stays whole on screen; every slice's direction points
-            // into the screen, so its drawn button is never cut off.
-            QVERIFY(g.center.x >= g.hubRadius && g.center.y >= g.hubRadius);
+            // The hub stays whole on screen (a corner fan's apex sits in the
+            // corner instead, XC-1: cornerFanSitsFlush()); every slice's
+            // direction points into the screen, so its button is never cut off.
+            if (g.form != PieForm::CornerFan) {
+                QVERIFY(g.center.x >= g.hubRadius && g.center.y >= g.hubRadius);
+            }
             for (const SliceGeometry &s : g.slices) {
                 const Point tip = pointAt(g.center, s.center, g.radius * 0.6);
                 QVERIFY2(tip.x >= 0 && tip.x <= screen.width && tip.y >= 0 && tip.y <= screen.height, QTest::currentDataTag());
@@ -432,6 +435,9 @@ private Q_SLOTS:
                 for (double y : {0.0, 10.0, 30.0, 100.0, 170.0, 540.0, 910.0, 1050.0, 1080.0}) {
                     const PieGeometry g = layoutLevel(8, {}, {x, y}, screen, z, 0, 0, m);
                     const QString at = QStringLiteral("zoom %1 at %2,%3").arg(z).arg(x).arg(y);
+                    if (g.form == PieForm::CornerFan) {
+                        continue; // its apex sits in the corner (XC-1): cornerFanSitsFlush()
+                    }
                     QVERIFY2(g.center.x - g.hubRadius >= margin - 1e-9 && g.center.y - g.hubRadius >= margin - 1e-9, qPrintable(at));
                     QVERIFY2(g.center.x + g.hubRadius <= screen.width - margin + 1e-9 && g.center.y + g.hubRadius <= screen.height - margin + 1e-9, qPrintable(at));
                     if (g.form == PieForm::Full) {
@@ -448,11 +454,76 @@ private Q_SLOTS:
                 }
             }
         }
-        // The corner of XC-1 (Meta at 30,30): a quarter fan with the hub clear of both edges.
-        const PieGeometry corner = layoutLevel(8, {}, {30, 30}, screen, 1.0, 0, 0, m);
-        QCOMPARE(int(corner.form), int(PieForm::CornerFan));
-        QCOMPARE(corner.center.x, m.hubRadius + margin);
-        QCOMPARE(corner.center.y, m.hubRadius + margin);
+    }
+
+    // XC-1 (the maintainer's decision, 2026-12-08): a corner fan's apex sits
+    // in the screen's corner, so both its straight edges are flush with the
+    // screen's; the hub stays, cut to the quarter on screen, and the box for
+    // its text lies wholly inside that quarter and on screen. All four
+    // corners, three zooms.
+    void cornerFanSitsFlush()
+    {
+        const std::vector<std::pair<Point, Point>> corners{{{30, 30}, {0, 0}}, {{1890, 30}, {1920, 0}}, {{1890, 1050}, {1920, 1080}}, {{30, 1050}, {0, 1080}}};
+        for (double z : {0.5, 1.0, 2.0}) {
+            for (const auto &[at, corner] : corners) {
+                const PieGeometry g = layoutLevel(8, {}, at, screen, z, 0, 0, m);
+                const QString where = QStringLiteral("zoom %1 at %2,%3").arg(z).arg(at.x).arg(at.y);
+                QCOMPARE(int(g.form), int(PieForm::CornerFan));
+                QCOMPARE(g.center.x, corner.x);
+                QCOMPARE(g.center.y, corner.y);
+                // Both straight edges run along the screen's edges, into the screen.
+                for (const double edge : {g.spanStart, g.spanStart + g.span}) {
+                    const Point p = pointAt(g.center, edge, g.radius);
+                    QVERIFY2((std::fabs(p.x - corner.x) < 1e-6 || std::fabs(p.y - corner.y) < 1e-6), qPrintable(where));
+                    QVERIFY2(p.x >= -1e-6 && p.x <= screen.width + 1e-6 && p.y >= -1e-6 && p.y <= screen.height + 1e-6, qPrintable(where));
+                }
+                // The text box: wholly in the hub's quarter on screen.
+                const HubTextBox box = hubTextBox(g);
+                QVERIFY(box.width > 0.5 * g.hubRadius && box.height > 0);
+                for (const double dx : {-box.width / 2, box.width / 2}) {
+                    for (const double dy : {-box.height / 2, box.height / 2}) {
+                        const Point c{box.center.x + dx, box.center.y + dy};
+                        QVERIFY2(c.x >= 0 && c.y >= 0 && c.x <= screen.width && c.y <= screen.height, qPrintable(where));
+                        QVERIFY2(distance(c, g.center) < g.hubRadius, qPrintable(where));
+                    }
+                }
+                // Every slice still runs to the screen edge.
+                expectSectorsReachEdge(g);
+            }
+        }
+    }
+
+    // Themes' check on XC-1: an edge fan's hub shows only its half on the
+    // fan's side; the text box lies wholly in that half, at all four edges
+    // (summoned, and anchored with the apex on the edge) and three zooms.
+    void edgeFanHubTextStaysInTheVisibleHalf()
+    {
+        const std::vector<std::pair<Point, double>> edges{{{960, 0}, 90}, {{1920, 540}, 180}, {{960, 1080}, 270}, {{0, 540}, 0}};
+        for (double z : {0.5, 1.0, 2.0}) {
+            for (const auto &[at, spanStart] : edges) {
+                Anchor a;
+                a.form = PieForm::EdgeFan;
+                a.spanStart = spanStart;
+                a.hubless = false;
+                for (const bool anchored : {false, true}) {
+                    const PieGeometry g = layoutLevel(6, {}, at, screen, z, 0, 0, m, nullptr, anchored ? &a : nullptr);
+                    QCOMPARE(int(g.form), int(PieForm::EdgeFan));
+                    const HubTextBox box = hubTextBox(g);
+                    const QString where = QStringLiteral("zoom %1 at %2,%3%4").arg(z).arg(at.x).arg(at.y).arg(anchored ? QStringLiteral(" anchored") : QString());
+                    QVERIFY2(box.width > 0.6 * g.hubRadius, qPrintable(where));
+                    const double dir = g.spanStart + g.span / 2;
+                    const Point u{std::sin(dir * M_PI / 180), -std::cos(dir * M_PI / 180)};
+                    for (const double dx : {-box.width / 2, box.width / 2}) {
+                        for (const double dy : {-box.height / 2, box.height / 2}) {
+                            const Point c{box.center.x + dx, box.center.y + dy};
+                            QVERIFY2(distance(c, g.center) < g.hubRadius, qPrintable(where)); // inside the hub
+                            QVERIFY2((c.x - g.center.x) * u.x + (c.y - g.center.y) * u.y > 0, qPrintable(where)); // on the fan's side
+                            QVERIFY2(c.x >= 0 && c.y >= 0 && c.x <= screen.width && c.y <= screen.height, qPrintable(where));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // LW-11 (the Timepiece's live walk): no fan crams slices narrower than
