@@ -187,6 +187,7 @@ bool PieController::summonFanJson(const QString &json,
                                   const QString &zoomKey,
                                   qreal anchorRadius,
                                   bool slicesUnderAnchor,
+                                  const QRectF &hostRect,
                                   const QString &summonForm)
 {
     SummonForm asked = SummonForm::Auto;
@@ -211,6 +212,9 @@ bool PieController::summonFanJson(const QString &json,
     anchor.deadRadius = deadRadius;
     anchor.anchorRadius = anchorRadius;
     anchor.slicesUnderAnchor = slicesUnderAnchor;
+    if (hostRect.isValid()) {
+        anchor.hostRect = {hostRect.x(), hostRect.y(), hostRect.width(), hostRect.height()};
+    }
     summonAnchored(*r.menu, {x, y}, anchor, mode, isHome, buttonHeld, zoomKey, asked);
     return true;
 }

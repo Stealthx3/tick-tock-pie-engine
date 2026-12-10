@@ -160,6 +160,11 @@ struct Anchor {
     /// With `anchorRadius`: the slices start at the apex, under the widget
     /// (inner radius 0); false: at the widget's edge.
     bool slicesUnderAnchor = true;
+    /// The host's whole widget on screen (the Timepiece's clock and band), in
+    /// screen coordinates; empty (width or height 0): none. A submenu opened
+    /// from this fan as a pie keeps its rim, and what is drawn or pulled past
+    /// it, clear of this rect by Metrics::hubEdgeMargin (audit LW-70).
+    Rect hostRect;
 
     /// A hollow ring (rule 2.32), with form Full: a whole ring around content
     /// that must stay in view (a thumbnail, a file icon, a text selection, a

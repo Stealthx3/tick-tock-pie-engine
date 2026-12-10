@@ -260,7 +260,7 @@ private Q_SLOTS:
                 property bool ok: false
                 function summon() {
                     if (shape === "fan")
-                        ok = pie.summonFanJson(json, 640, 800, PieController.EdgeFan, 270, true, -1, PieController.NodeChain, false, true, "", -1, true, askForm)
+                        ok = pie.summonFanJson(json, 640, 800, PieController.EdgeFan, 270, true, -1, PieController.NodeChain, false, true, "", -1, true, Qt.rect(0, 0, 0, 0), askForm)
                     else if (shape === "ring")
                         ok = pie.summonRingJson(json, 600, 380, 80, 40, false, PieController.NodeChain, false, true, "", askForm)
                     else

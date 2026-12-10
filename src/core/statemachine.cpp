@@ -845,17 +845,57 @@ Point PieStateMachine::besideAnchor(Point at, double pull) const
     // A submenu of a pie anchored on a host widget (The Timepiece's clock and
     // band, rule 4.2) opens as a whole pie on screen and clear of the widget,
     // never squeezed into a fan against the edge the host sits on, where the
-    // host's band covers it (audit LW-70): moved in from the edges by its rim
-    // and what is drawn or pulled past it, and away from the widget by the
-    // widget's radius and its own.
+    // host's band covers it (audit LW-70). Its rim and what is drawn or
+    // pulled past it (rim overhang, pull reach) stay inside the screen, a
+    // margin clear of the widget's circle and of the host's rect if it gave
+    // one; of the points that do, the nearest to where it would open.
     const PieGeometry &root = m_levels[0].geometry;
     const double reach = (m_metrics.radius + std::max(m_metrics.rimOverhang, pull)) * m_zoom;
+    const double margin = m_metrics.hubEdgeMargin;
     const double left = m_screen.x, top = m_screen.y, right = m_screen.x + m_screen.width, bottom = m_screen.y + m_screen.height;
     const auto inside = [&](Point p) {
         return Point{std::clamp(p.x, left + reach, std::max(left + reach, right - reach)), std::clamp(p.y, top + reach, std::max(top + reach, bottom - reach))};
     };
     const double widget = std::max(root.anchorRadius, root.hubRadius);
-    const double away = widget + m_metrics.radius * m_zoom + m_metrics.hubEdgeMargin;
+    const double away = widget + reach + margin;
+    const Rect host = m_anchor ? m_anchor->hostRect : Rect{};
+    const bool hasHost = host.width > 0 && host.height > 0;
+    const auto clear = [&](Point c) {
+        if (c.x < left + reach - 1e-9 || c.x > right - reach + 1e-9 || c.y < top + reach - 1e-9 || c.y > bottom - reach + 1e-9) {
+            return false;
+        }
+        if (distance(c, root.center) < away - 1e-9) {
+            return false;
+        }
+        if (hasHost) {
+            const double dx = std::max({host.x - c.x, 0.0, c.x - (host.x + host.width)});
+            const double dy = std::max({host.y - c.y, 0.0, c.y - (host.y + host.height)});
+            if (std::hypot(dx, dy) < reach + margin - 1e-9) {
+                return false;
+            }
+        }
+        return true;
+    };
+    if (clear(inside(at))) {
+        return inside(at);
+    }
+    // Rings of growing distance around where it would open; the first ring
+    // with a clear point gives the nearest one.
+    const double far = std::hypot(m_screen.width, m_screen.height);
+    for (double d = 2; d <= far; d += 2) {
+        std::optional<Point> best;
+        for (int k = 0; k < 360; ++k) {
+            const Point c = inside(pointAt(at, double(k), d));
+            if (clear(c) && (!best || distance(c, at) < distance(*best, at))) {
+                best = c;
+            }
+        }
+        if (best) {
+            return *best;
+        }
+    }
+    // Nowhere is clear (a screen too small for the pie): away from the
+    // widget along the way it opened, as far as the screen allows.
     Point c = inside(at);
     if (distance(c, root.center) < away) {
         c = inside(pointAt(root.center, angleOf(root.center, c), away));
