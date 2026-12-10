@@ -1736,7 +1736,10 @@ private Q_SLOTS:
             QVERIFY(content);
             QCOMPARE(content->width(), level.value(QStringLiteral("hubTextWidth")).toReal());
             const QRectF box = content->mapRectToItem(view, QRectF(0, 0, content->width(), content->height()));
-            QVERIFY2(QRectF(0, 0, 1280, 800).contains(box), qPrintable(QStringLiteral("%1,%2").arg(at.x()).arg(at.y())));
+            QVERIFY2(QRectF(0, 0, 1280, 800).contains(box),
+                     qPrintable(QStringLiteral("summoned at %1,%2: text box %3,%4 %5x%6, engine's box centre %7,%8")
+                                    .arg(at.x()).arg(at.y()).arg(box.x()).arg(box.y()).arg(box.width()).arg(box.height())
+                                    .arg(level.value(QStringLiteral("hubTextX")).toReal()).arg(level.value(QStringLiteral("hubTextY")).toReal())));
             QQuickItem *label = find(view, QStringLiteral("hubLabel"));
             QVERIFY(label);
             QVERIFY(label->width() <= content->width()); // elided to the box, never past it

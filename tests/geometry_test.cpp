@@ -200,9 +200,12 @@ private Q_SLOTS:
         QCOMPARE(int(g.form), form);
         if (form != int(PieForm::Full)) {
             QCOMPARE(g.spanStart, spanStart);
-            // The hub stays whole on screen; every slice's direction points
-            // into the screen, so its drawn button is never cut off.
-            QVERIFY(g.center.x >= g.hubRadius && g.center.y >= g.hubRadius);
+            // The hub stays whole on screen (a corner fan's apex sits in the
+            // corner instead, XC-1: cornerFanSitsFlush()); every slice's
+            // direction points into the screen, so its button is never cut off.
+            if (g.form != PieForm::CornerFan) {
+                QVERIFY(g.center.x >= g.hubRadius && g.center.y >= g.hubRadius);
+            }
             for (const SliceGeometry &s : g.slices) {
                 const Point tip = pointAt(g.center, s.center, g.radius * 0.6);
                 QVERIFY2(tip.x >= 0 && tip.x <= screen.width && tip.y >= 0 && tip.y <= screen.height, QTest::currentDataTag());
