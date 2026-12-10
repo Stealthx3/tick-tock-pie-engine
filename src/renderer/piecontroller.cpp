@@ -625,6 +625,16 @@ void PieController::setControlsAvailable(bool available)
     }
 }
 
+QString PieController::accessibleName() const
+{
+    return i18nc("@info:whatsthis what a screen reader calls the pie", "Pie menu");
+}
+
+QString PieController::backTo(const QString &label) const
+{
+    return i18nc("@info:whatsthis a screen reader's name for the Back slice; %1 is the level it goes back to", "Back to %1", label);
+}
+
 bool PieController::homeEnabled() const
 {
     return m_homeEnabled.value_or(isSignalConnected(QMetaMethod::fromSignal(&PieController::homeRequested)));

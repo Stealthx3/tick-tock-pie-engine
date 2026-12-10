@@ -76,7 +76,10 @@ struct MenuItem {
     bool enabled = true; ///< false: stays in its slot, dimmed (rules 2.28, 2.30).
     Action action;
     Control control; ///< Format version 2: the slice is a control (rule 2.7).
-    bool checked = false; ///< Flip slices only: the switch is on (rule 2.12).
+    /// A flip slice: the switch is on (rule 2.12). A plain slice: the current
+    /// choice of a radio group, drawn as a flip slice's on state; choosing it
+    /// runs its action as usual and the host moves the mark (setChecked()).
+    bool checked = false;
     /// Format version 2: still loading (a scan not in yet, decision 46). The
     /// slice keeps its slot, shows a spinner instead of its icon, is dimmed
     /// and takes no aim; it cannot be chosen.

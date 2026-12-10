@@ -13,6 +13,7 @@
 #include <QQmlEngine>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QSaveFile>
 #include <QTest>
 #include <QRegularExpression>
 #include <QXmlStreamReader>
@@ -432,6 +433,31 @@ private Q_SLOTS:
         writeOther(u"timepiece/clock"_s, u"1.4"_s);
         QTRY_COMPARE(zoom(m_b), 1.75);
         QTRY_COMPARE(m_root->property("clock").toReal(), 1.4);
+    }
+
+    // Audit LW-78: a ticktockrc copied in, synced or edited by hand changes
+    // the file with no KConfig notice; the open pie still follows it, also
+    // after an atomic replace (a new file renamed over the old one, which
+    // drops it from a plain file watch). Needs no session bus.
+    void fileChangedOnDiskAppliesLive()
+    {
+        QVERIFY(call("fan", u"timepiece/status"_s));
+        const auto replace = [](const QByteArray &value) {
+            QSaveFile f(configFile());
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("[Pie][Zoom]\ntimepiece/status=" + value + "\n");
+            QVERIFY(f.commit());
+        };
+        replace("1.6");
+        QTRY_COMPARE(zoom(m_b), 1.6);
+        replace("1.3"); // the watch was re-armed after the first replace
+        QTRY_COMPARE(zoom(m_b), 1.3);
+        {
+            QFile f(configFile()); // written in place, as a plain copy does
+            QVERIFY(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            f.write("[Pie][Zoom]\ntimepiece/status=2\n");
+        }
+        QTRY_COMPARE(zoom(m_b), 2.0);
     }
 
 private:

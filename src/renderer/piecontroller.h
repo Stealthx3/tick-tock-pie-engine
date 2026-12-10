@@ -126,6 +126,9 @@ class PieController : public QObject
     /// a host that does not open home never offers it (audit LW-14). A host
     /// that opens home some other way sets it true; false hides it.
     Q_PROPERTY(bool homeEnabled READ homeEnabled WRITE setHomeEnabled RESET resetHomeEnabled NOTIFY changed)
+    /// What a screen reader calls the pie ("Pie menu"), translated in the
+    /// engine's catalogue; looks use it for their pane (audit PE-07).
+    Q_PROPERTY(QString accessibleName READ accessibleName CONSTANT)
     /// Set just before a summon whose pie takes another's place in the same
     /// spot (home to a context pie, audit F-04): that summon opens in place,
     /// and the property goes back to false. The host closes the pie it
@@ -257,7 +260,8 @@ public:
     /// let go (rule 2.14); its action runs and the pie closes. False for
     /// anything that is not an enabled pull slice of the newest level.
     Q_INVOKABLE bool confirmPull(int index);
-    /// Controls: a flip slice's bound value changed; `path` as in activated().
+    /// A flip slice's bound value changed, or a radio group's current choice
+    /// moved (a plain slice's `checked` mark, LW-38); `path` as in activated().
     Q_INVOKABLE bool setChecked(const QStringList &path, bool checked);
     /// A slice's description changed (a live value such as "56%"); `path` as
     /// in activated(), empty for the root. Shaped like setChecked: the open
@@ -270,6 +274,9 @@ public:
     /// Table's Resize while Lock in place is on; shaped like setChecked. False
     /// for an unknown path or an empty one (the root is no slice).
     Q_INVOKABLE bool setEnabled(const QStringList &path, bool enabled);
+    /// "Back to <label>", translated: a screen reader's name for the Back
+    /// slice and for an aimed Back (audit PE-07). Looks may call it.
+    Q_INVOKABLE QString backTo(const QString &label) const;
 
     bool isOpen() const;
     bool listForm() const;
@@ -308,6 +315,9 @@ public:
     qreal pixelsPerMillimetre() const;
     void setPixelsPerMillimetre(qreal pixelsPerMm);
     void resetPixelsPerMillimetre();
+    bool homeEnabled() const;
+    void setHomeEnabled(bool enabled);
+    void resetHomeEnabled();
     void setScreen(const QRectF &screen);
     QString lastError() const;
     QPointF pointer() const;
@@ -315,9 +325,7 @@ public:
     void setControlsAvailable(bool available);
     bool controlActive() const;
     bool held() const;
-    bool homeEnabled() const;
-    void setHomeEnabled(bool enabled);
-    void resetHomeEnabled();
+    QString accessibleName() const;
     bool swapIn() const;
     void setSwapIn(bool swapIn);
     bool swappedIn() const;

@@ -167,7 +167,9 @@ public:
     {
         return m_open && m_pressed;
     }
-    /// The bound value of a flip slice changed elsewhere; `path` as in activated().
+    /// The bound value of a flip slice changed elsewhere, or a radio group's
+    /// current choice moved (a plain slice's mark, LW-38); `path` as in
+    /// activated(). False for an unknown path, a gap or a control.
     bool setChecked(const std::vector<std::string> &path, bool checked);
     /// A slice's description changed elsewhere, such as a live value ("56%"
     /// on the status pie's Volume); `path` as in activated(), empty for the

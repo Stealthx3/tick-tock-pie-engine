@@ -250,7 +250,7 @@ private Q_SLOTS:
                 width: 1280; height: 800; visible: true
                 property alias controller: pie
                 property alias view: pieView
-                function summon(json) { return pie.summonJson(json, 640, 640, PieController.NodeChain, false, false) }
+                function summon(json) { return pie.summonJson(json, 640, 620, PieController.NodeChain, false, false) }
                 PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
                 PieView { id: pieView; anchors.fill: parent; controller: pie; motionScale: 1 }
             }
@@ -263,7 +263,7 @@ private Q_SLOTS:
         QVariant ok;
         QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QString::fromUtf8(f.readAll()))));
         QVERIFY(ok.toBool());
-        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 0); // Full: 160 px from the bottom
+        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 0); // Full: 180 px from the bottom, past rim and overhang (171)
         auto *window = qobject_cast<QQuickWindow *>(root.data());
         QVERIFY(QTest::qWaitForWindowExposed(window));
         // The look's items are visual children, not QObject children.
@@ -282,7 +282,7 @@ private Q_SLOTS:
         QTRY_VERIFY((slice = findSlice0(window->contentItem())));
         const qreal before = slice->property("shownCenter").toReal();
 
-        QMetaObject::invokeMethod(pie, "zoomBy", Q_ARG(int, 1)); // 168 px: past the bottom edge
+        QMetaObject::invokeMethod(pie, "zoomBy", Q_ARG(int, 1)); // rim and overhang 191.5 px: past the bottom edge
         QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 1); // EdgeFan
         const qreal target = slice->property("targetCenter").toReal();
         QVERIFY(std::fabs(std::remainder(target - before, 360.0)) > 1); // it has somewhere to go
@@ -1494,6 +1494,198 @@ private Q_SLOTS:
             }
             QMetaObject::invokeMethod(pie, "dismiss");
         }
+    }
+
+    // Notifications' NT-38 (audit 2026-12-06): a held press on a pill opens
+    // the notification fan (an edge fan anchored on the pill's top edge, not
+    // hubless, held); the release over a slice must choose it. The engine
+    // does, with notifications' exact summon, so the cause is outside it.
+    void heldAnchoredFanChoosesOnRelease()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { screen: Qt.rect(0, 0, 1366, 768); rememberZoom: false; controlsAvailable: true }
+                function summon(json) {
+                    return controller.summonFanJson(json, 700, 600, PieController.EdgeFan, 270, false, -1, PieController.NodeChain, false, true, "notification")
+                }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QSignalSpy activated(pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QVariant ok;
+        QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "n", "label": "Sam", "items": [
+            {"id": "copy", "label": "Copy", "action": {"type": "copy"}}, {"id": "reply", "label": "Reply", "action": {"type": "reply"}},
+            {"id": "mute", "label": "Mute", "action": {"type": "mute"}}]}})")));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        QVERIFY(pie->property("held").toBool());
+        // Copy is the first slice of the fan (left, 270 to 330): moves, then the release there.
+        for (int k = 1; k <= 5; ++k) {
+            QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 700 - 20.0 * k), Q_ARG(qreal, 600 - 8.0 * k));
+        }
+        QCOMPARE(pie->property("aimedIndex").toInt(), 0);
+        QMetaObject::invokeMethod(pie, "pointerReleased", Q_ARG(qreal, 600), Q_ARG(qreal, 560));
+        QCOMPARE(activated.count(), 1);
+        QCOMPARE(activated.first().at(1).toString(), QStringLiteral("copy"));
+        QVERIFY(!pie->property("open").toBool());
+    }
+
+    // Audit TH-02: the host's mute reaches a look that declares soundMuted.
+    void soundMutedReachesTheLook()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Item {
+                width: 400; height: 300
+                property alias view: view
+                PieController { id: pie; rememberZoom: false }
+                PieView {
+                    id: view; anchors.fill: parent; controller: pie
+                    look: Component { Item { required property PieController controller; property bool soundMuted: false } }
+                }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *view = root->property("view").value<QObject *>();
+        QObject *look = view->property("lookItem").value<QObject *>();
+        QVERIFY(look);
+        QVERIFY(!look->property("soundMuted").toBool());
+        view->setProperty("soundMuted", true);
+        QVERIFY(look->property("soundMuted").toBool());
+        view->setProperty("soundMuted", false);
+        QVERIFY(!look->property("soundMuted").toBool());
+    }
+
+    // Audit PE-07, PE-08, PE-14, PE-16 and the controls' note on the pull's
+    // hub line: the placeholder look's words come from the engine's
+    // catalogue; the aim is announced once, not on every live value; icons
+    // and the hub sit on whole pixels; labels fit their sector; the hub's
+    // line takes two lines before it elides.
+    void placeholderLookDetails()
+    {
+        QTemporaryDir dir;
+        QImage icon(32, 32, QImage::Format_ARGB32);
+        icon.fill(Qt::darkCyan);
+        const QString iconFile = dir.filePath(QStringLiteral("i.png"));
+        QVERIFY(icon.save(iconFile));
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                property alias view: view
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; controlsAvailable: true }
+                PieView { id: view; anchors.fill: parent; controller: pie; motionScale: 0 }
+                function summon(json, x, y, held) { return pie.summonJson(json, x, y, PieController.NodeChain, false, held) }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        auto *view = root->property("view").value<QQuickItem *>();
+        auto *look = view->property("lookItem").value<QQuickItem *>();
+        QVERIFY(look);
+        const auto summon = [&](const QString &json, qreal x, qreal y, bool held) {
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json), Q_ARG(QVariant, x), Q_ARG(QVariant, y), Q_ARG(QVariant, held));
+            return ok.toBool();
+        };
+        // By the visual tree: Repeater delegates are not QObject children of the look.
+        std::function<void(QQuickItem *, const QString &, QList<QQuickItem *> &)> walk = [&](QQuickItem *item, const QString &name, QList<QQuickItem *> &out) {
+            if (item->objectName() == name && item->isVisible()) {
+                out << item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                walk(child, name, out);
+            }
+        };
+        const auto visibleNamed = [&](const QString &name) {
+            QList<QQuickItem *> out;
+            walk(look, name, out);
+            return out;
+        };
+
+        // PE-07: the pane's name is the engine's translated word.
+        QCOMPARE(pie->property("accessibleName").toString(), QStringLiteral("Pie menu"));
+        QCOMPARE(QQmlProperty(look, QStringLiteral("Accessible.name"), qmlContext(look)).read().toString(), QStringLiteral("Pie menu"));
+        QString back;
+        QMetaObject::invokeMethod(pie, "backTo", Q_RETURN_ARG(QString, back), Q_ARG(QString, QStringLiteral("Files")));
+        QCOMPARE(back, QStringLiteral("Back to Files"));
+
+        // PE-14: a hub at half pixels still puts icons and the hub on whole ones.
+        const QString withIcons = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "d", "label": "Downloads", "items": [
+            {"id": "dl", "label": "Download", "icon": "%1", "description": "56%", "action": {"type": "t"}},
+            {"id": "b", "label": "B", "icon": "%1", "action": {"type": "t"}}, {"id": "c", "label": "C", "icon": "%1", "action": {"type": "t"}}]}})").arg(iconFile);
+        QSignalSpy announced(look, SIGNAL(announced(QString)));
+        QVERIFY(summon(withIcons, 640.5, 400.5, false));
+        const auto icons = visibleNamed(QStringLiteral("sliceIcon"));
+        QCOMPARE(icons.size(), 3);
+        for (QQuickItem *i : icons) {
+            QCOMPARE(i->x(), std::round(i->x()));
+            QCOMPARE(i->y(), std::round(i->y()));
+        }
+        QQuickItem *hubContent = visibleNamed(QStringLiteral("hubContent")).value(0);
+        QVERIFY(hubContent);
+        QQuickItem *hub = hubContent->parentItem();
+        QCOMPARE(hub->x(), std::round(hub->x()));
+        QCOMPARE(hub->y(), std::round(hub->y()));
+
+        // PE-08: aiming announces once; the aimed item's live line changing
+        // only updates the pane's description.
+        const int before = announced.count();
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640.5), Q_ARG(qreal, 400.5 - 100)); // slice "dl", up
+        QCOMPARE(pie->property("aimedIndex").toInt(), 0);
+        QCOMPARE(announced.count(), before + 1);
+        QCOMPARE(announced.last().first().toString(), QStringLiteral("Download, 56%"));
+        bool ok = false;
+        QMetaObject::invokeMethod(pie, "setDescription", Q_RETURN_ARG(bool, ok), Q_ARG(QStringList, {QStringLiteral("dl")}), Q_ARG(QString, QStringLiteral("57%")), Q_ARG(QVariant, QVariant()));
+        QVERIFY(ok);
+        QMetaObject::invokeMethod(pie, "setDescription", Q_RETURN_ARG(bool, ok), Q_ARG(QStringList, {QStringLiteral("dl")}), Q_ARG(QString, QStringLiteral("58%")), Q_ARG(QVariant, QVariant()));
+        QCOMPARE(announced.count(), before + 1);
+        QCOMPARE(QQmlProperty(look, QStringLiteral("Accessible.description"), qmlContext(look)).read().toString(), QStringLiteral("58%"));
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640.5 + 100), Q_ARG(qreal, 400.5 + 60)); // another slice
+        QCOMPARE(announced.count(), before + 2);
+        QMetaObject::invokeMethod(pie, "dismiss");
+
+        // PE-16: in an eight-slice corner fan no label is wider than its sector's chord.
+        QString eight = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 1, "menu": {"id": "f", "label": "Places", "items": [)");
+        const QStringList names{QStringLiteral("Documents"), QStringLiteral("Pictures"), QStringLiteral("Music"), QStringLiteral("Downloads"),
+                                QStringLiteral("Videos"), QStringLiteral("Volume"), QStringLiteral("Desktop"), QStringLiteral("Templates")};
+        for (int k = 0; k < names.size(); ++k) {
+            eight += QStringLiteral(R"(%1{"id": "i%2", "label": "%3", "action": {"type": "t"}})").arg(k ? QStringLiteral(",") : QString()).arg(k).arg(names[k]);
+        }
+        eight += QStringLiteral("]}}");
+        QVERIFY(summon(eight, 5, 795, false));
+        const QVariantMap fan = pie->property("levels").toList().value(0).toMap();
+        QCOMPARE(fan.value(QStringLiteral("form")).toInt(), 2); // CornerFan
+        const auto labels = visibleNamed(QStringLiteral("sliceLabel"));
+        QCOMPARE(labels.size(), 8);
+        for (QQuickItem *l : labels) {
+            QVERIFY2(l->property("contentWidth").toReal() <= l->property("chord").toReal() + 0.5,
+                     qPrintable(l->property("text").toString()));
+        }
+        QMetaObject::invokeMethod(pie, "dismiss");
+
+        // The pull's hub line at 1x: wrapped, not elided.
+        QVERIFY(summon(QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "q", "label": "Quick", "items": [
+            {"id": "open", "label": "Open", "action": {"type": "t"}},
+            {"id": "delete", "label": "Delete", "control": {"type": "pull"}, "action": {"type": "file.trash"}}]}})"), 640, 400, true));
+        QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640), Q_ARG(qreal, 400 + 120));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("Release early to cancel"));
+        QQuickItem *line = visibleNamed(QStringLiteral("hubDescription")).value(0);
+        QVERIFY(line);
+        QVERIFY(!line->property("truncated").toBool());
+        QVERIFY(line->property("lineCount").toInt() <= 3);
+        QMetaObject::invokeMethod(pie, "dismiss");
     }
 
     // Audit LW-14: the hub offers Home only where the host opens it. By

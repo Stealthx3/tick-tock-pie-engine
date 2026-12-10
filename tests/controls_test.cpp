@@ -141,6 +141,41 @@ private Q_SLOTS:
         QCOMPARE(r.warnings.size(), std::size_t(2));
     }
 
+    // LW-38 (the Timepiece's status pie): a plain slice may be checked, as
+    // a radio group's current choice. It reads, chooses like any slice (no
+    // flip), and the host moves the mark with setChecked(); a control other
+    // than a flip still cannot carry it.
+    void checkedPlainSliceIsARadioChoice()
+    {
+        const MenuReadResult r = readMenu(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"out","label":"Output","items":[
+            {"id":"speakers","label":"Speakers","checked":true,"action":{"type":"audio.output","args":{"id":"speakers"}}},
+            {"id":"headphones","label":"Headphones","action":{"type":"audio.output","args":{"id":"headphones"}}}]}})");
+        QVERIFY2(r.menu.has_value(), r.errors.empty() ? "" : r.errors.front().c_str());
+        QVERIFY(r.menu->root.items[0].checked);
+        QVERIFY(!r.menu->root.items[0].isFlip());
+        // Written back out, the mark survives.
+        const MenuReadResult again = readMenu(writeMenu(*r.menu));
+        QVERIFY(again.menu.has_value());
+        QVERIFY(again.menu->root.items[0].checked);
+
+        Recorder rec;
+        PieStateMachine pie({}, rec.callbacks());
+        pie.summon(*r.menu, centre, screen, Mode::NodeChain, false);
+        QCOMPARE(pie.checkedCount(), std::size_t(0)); // the switch count is for flips only
+        // Choosing the other output runs its action and closes; no flip.
+        click(pie, onSlice(pie, 1));
+        QCOMPARE(rec.activated.size(), std::size_t(1));
+        QVERIFY(rec.toggled.empty());
+        QVERIFY(!pie.isOpen());
+        // The host moves the mark.
+        pie.summon(*r.menu, centre, screen, Mode::NodeChain, false);
+        QVERIFY(pie.setChecked({"speakers"}, false));
+        QVERIFY(pie.setChecked({"headphones"}, true));
+        QVERIFY(!pie.levels().front().item->items[0].checked);
+        QVERIFY(pie.levels().front().item->items[1].checked);
+        QVERIFY(!pie.setChecked({"nothing"}, true));
+    }
+
     void validation_data()
     {
         QTest::addColumn<QString>("item");
@@ -151,7 +186,7 @@ private Q_SLOTS:
                                          << "has no items and no action";
         QTest::newRow("flip with items") << R"({"id":"a","label":"A","control":{"type":"flip"},"items":[{"id":"b","label":"B"}]})"
                                          << "a flip slice cannot have items";
-        QTest::newRow("checked leaf") << R"({"id":"a","label":"A","checked":true})" << "only a flip slice can be checked";
+        QTest::newRow("checked dial") << R"({"id":"a","label":"A","control":{"type":"dial","binding":"x"},"checked":true})" << "a dial cannot be checked";
         QTest::newRow("empty reel") << R"({"id":"a","label":"A","control":{"type":"reel"}})" << "a reel needs items";
         QTest::newRow("pull without action") << R"({"id":"a","label":"A","control":{"type":"pull"}})" << "needs the action it confirms";
     }
@@ -334,7 +369,11 @@ private Q_SLOTS:
         // The bound value changed elsewhere.
         QVERIFY(pie.setChecked({"wifi"}, true));
         QCOMPARE(pie.checkedCount(), std::size_t(1));
-        QVERIFY(!pie.setChecked({"leaf0"}, true)); // not a flip slice
+        // A plain slice takes a radio mark (LW-38), which is no switch: the
+        // count of what is on stays the flips'.
+        QVERIFY(pie.setChecked({"leaf0"}, true));
+        QCOMPARE(pie.checkedCount(), std::size_t(1));
+        QVERIFY(pie.setChecked({"leaf0"}, false));
         QVERIFY(!pie.setChecked({"nothing"}, true));
         // A stroke that ends on a flip slice flips it and closes (rule 2.26).
         pie.pointerPressed(pie.levels().back().geometry.center);
