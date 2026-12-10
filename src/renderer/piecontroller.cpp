@@ -16,6 +16,7 @@
 #include <QGuiApplication>
 #include <QMetaMethod>
 #include <QScreen>
+#include <QVariantAnimation>
 
 #include <cmath>
 
@@ -60,8 +61,20 @@ PieController::PieController(QObject *parent)
 {
     ContextMenuGuard::install(); // already done when the plugin loaded; cheap
     TriggerWatch::ensureWatching(); // Shift+right-click: the list (rule 2.41)
+    m_rotateBack = new QVariantAnimation(this);
+    m_rotateBack->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_rotateBack, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
+        m_shownRotation = v.toDouble();
+        Q_EMIT changed();
+    });
+    connect(m_rotateBack, &QVariantAnimation::finished, this, [this] {
+        m_shownLevel = -1;
+        m_shownRotation = 0;
+        Q_EMIT changed();
+    });
     Callbacks cb;
     cb.changed = [this] {
+        syncRotation();
         const bool controlNow = m_engine.isOpen() && m_engine.controlActive();
         const bool restoredNow = m_wasControlActive && !controlNow && m_engine.isOpen();
         m_wasControlActive = controlNow;
@@ -745,6 +758,75 @@ bool PieController::confirmPull(int index)
     return index >= 0 && m_engine.confirmPull(std::size_t(index));
 }
 
+bool PieController::setPullAngle(int index, qreal angle)
+{
+    return index >= 0 && m_engine.setPullAngle(std::size_t(index), angle);
+}
+
+void PieController::endPull()
+{
+    m_engine.endPull();
+}
+
+void PieController::setPullMotionScale(qreal scale)
+{
+    if (!std::isfinite(scale) || scale == m_pullMotionScale) {
+        return;
+    }
+    m_pullMotionScale = scale;
+    Q_EMIT changed();
+}
+
+void PieController::syncRotation()
+{
+    const auto &levels = m_engine.levels();
+    const auto reset = [this] {
+        m_rotateBack->stop();
+        m_shownLevel = -1;
+        m_shownRotation = 0;
+    };
+    if (!m_engine.isOpen()) {
+        reset();
+        return;
+    }
+    for (std::size_t i = 0; i < levels.size(); ++i) {
+        if (levels[i].rotation != 0) {
+            // A pull under way: drawn exactly where the engine turned it, every move.
+            m_rotateBack->stop();
+            m_shownLevel = int(i);
+            m_shownRotation = levels[i].rotation;
+            return;
+        }
+    }
+    if (m_shownLevel < 0 || std::size_t(m_shownLevel) >= levels.size()) {
+        reset();
+        return;
+    }
+    if (m_shownRotation == 0 || m_rotateBack->state() == QAbstractAnimation::Running) {
+        return;
+    }
+    // The pull ended: ease the ring back (PLACEHOLDER 360 ms, controls'
+    // spring-back, so the ring and the stretch settle together).
+    const double factor = m_pullMotionScale >= 0 ? m_pullMotionScale : AnimationSpeed::instance()->controls();
+    if (factor <= 0) {
+        reset(); // reduced motion: snap
+        return;
+    }
+    m_rotateBack->setStartValue(m_shownRotation);
+    m_rotateBack->setEndValue(0.0);
+    m_rotateBack->setDuration(std::max(1, int(360 * factor)));
+    m_rotateBack->start();
+}
+
+double PieController::shownRotation(std::size_t level) const
+{
+    if (m_shownLevel >= 0 && std::size_t(m_shownLevel) == level) {
+        return m_shownRotation;
+    }
+    const auto &levels = m_engine.levels();
+    return level < levels.size() ? levels[level].rotation : 0;
+}
+
 void PieController::done()
 {
     m_engine.done();
@@ -834,7 +916,15 @@ QVariantList PieController::levels() const
         // A level replaced by a control or reel in its place, or a control
         // that is no longer the newest, is not drawn (rule 2.7).
         const bool hidden = (i + 1 < levels.size() && levels[i + 1].inPlace) || (l.inPlace && i + 1 < levels.size());
-        const PieGeometry &g = l.geometry;
+        // The rotating pull: the ring is drawn turned by `rotation` (the
+        // engine's turn, or the ease back after it); the hub is not (the
+        // maintainer, 2026-12-10: it stays upright), so its keys come from
+        // the level's own angles.
+        const double rotation = shownRotation(i);
+        PieGeometry hub = l.geometry;
+        rotateGeometry(hub, -l.rotation);
+        PieGeometry g = hub;
+        rotateGeometry(g, rotation);
         const bool newest = i + 1 == levels.size();
         // The slice of the parent pie that opened this level: its direction
         // and the middle of its band, where a control's Back starts its orbit
@@ -942,10 +1032,11 @@ QVariantList PieController::levels() const
                            {QStringLiteral("spanStart"), g.spanStart},
                            {QStringLiteral("span"), g.span},
                            {QStringLiteral("hubRadius"), g.hubRadius},
-                           {QStringLiteral("hubTextX"), hubText(g).x - m_screen.x()},
-                           {QStringLiteral("hubTextY"), hubText(g).y - m_screen.y()},
-                           {QStringLiteral("hubTextWidth"), hubTextBox(g).width},
-                           {QStringLiteral("hubTextHeight"), hubTextBox(g).height},
+                           {QStringLiteral("rotation"), rotation},
+                           {QStringLiteral("hubTextX"), hubText(hub).x - m_screen.x()},
+                           {QStringLiteral("hubTextY"), hubText(hub).y - m_screen.y()},
+                           {QStringLiteral("hubTextWidth"), hubTextBox(hub).width},
+                           {QStringLiteral("hubTextHeight"), hubTextBox(hub).height},
                            {QStringLiteral("hubless"), g.hubless},
                            {QStringLiteral("hollow"), g.hollow},
                            {QStringLiteral("homeDotRadius"), g.homeDotRadius},

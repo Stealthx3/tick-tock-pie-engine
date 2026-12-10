@@ -796,9 +796,116 @@ private Q_SLOTS:
             const PieGeometry &g = pie.levels().back().geometry;
             const SliceGeometry *close = sliceFor(g, 0);
             QVERIFY(close);
-            const Point notch = pointAt(g.center, close->center, g.radius + pie.metrics().pullReach);
-            QVERIFY2(notch.x >= 0 && notch.x <= small.width && notch.y >= 0 && notch.y <= small.height,
-                     qPrintable(QStringLiteral("slice %1: notch at %2,%3").arg(slice).arg(notch.x).arg(notch.y)));
+            // Reachable in at least one direction: the rotating pull turns
+            // Close toward the pointer (decision 17 refined, 2026-12-10).
+            const double farthest = std::hypot(std::max(g.center.x, small.width - g.center.x), std::max(g.center.y, small.height - g.center.y));
+            QVERIFY2(farthest >= g.radius + pie.metrics().pullReach,
+                     qPrintable(QStringLiteral("slice %1: centre %2,%3").arg(slice).arg(g.center.x).arg(g.center.y)));
+        }
+    }
+
+    // The rotating pull (decision 17 refined, the maintainer, 2026-12-10):
+    // while a pull slice is pulled, the ring turns so the slice points at the
+    // pointer, every move; the hub does not turn; confirm or cancel turns it
+    // back to its own angles exactly.
+    void rotatingPullTracksThePointer()
+    {
+        Menu m = testmenus::flat(4); // up, right, down, left
+        m.root.items[2].control.type = ControlType::Pull; // the bottom slot
+        PieStateMachine pie;
+        Recorder rec;
+        pie.setCallbacks(rec.callbacks());
+        pie.setControlsAvailable(true);
+        pie.summon(m, {960, 540}, screen, Mode::NodeChain, false, false);
+        const PieGeometry before = pie.levels().back().geometry;
+        for (double a = 0; a < 360; a += 7.5) {
+            QVERIFY(pie.setPullAngle(2, a));
+            const Level &l = pie.levels().back();
+            const PieGeometry &g = l.geometry;
+            const QString where = QStringLiteral("pointer at %1 deg").arg(a);
+            QVERIFY2(std::fabs(std::remainder(sliceFor(g, 2)->center - a, 360.0)) < 1e-9, qPrintable(where));
+            QVERIFY2(std::fabs(std::remainder(l.rotation - (a - 180), 360.0)) < 1e-9, qPrintable(where));
+            for (std::size_t i = 0; i < 4; ++i) { // the whole ring turns as one
+                const double turned = std::remainder(sliceFor(g, i)->center - before.slices[i].center, 360.0);
+                QVERIFY2(std::fabs(std::remainder(turned - l.rotation, 360.0)) < 1e-9, qPrintable(where));
+                QVERIFY2(std::fabs(g.slices[i].to - g.slices[i].from - 90) < 1e-9, qPrintable(where));
+            }
+            QCOMPARE(g.center.x, before.center.x); // the hub stays
+            QCOMPARE(g.center.y, before.center.y);
+            QCOMPARE(g.hubRadius, before.hubRadius);
+            // The pointer out that way aims the pulled slice, so the pull is not dropped.
+            pie.pointerMoved(pointAt(g.center, a, g.radius + 30));
+            QVERIFY2(pie.aimed() == std::optional<std::size_t>(2), qPrintable(where));
+        }
+        // Cancel: back to its own angles exactly; twice is the same as once.
+        pie.endPull();
+        pie.endPull();
+        const PieGeometry &after = pie.levels().back().geometry;
+        QCOMPARE(pie.levels().back().rotation, 0.0);
+        for (std::size_t i = 0; i < 4; ++i) {
+            QVERIFY(std::fabs(after.slices[i].from - before.slices[i].from) < 1e-9);
+            QVERIFY(std::fabs(after.slices[i].to - before.slices[i].to) < 1e-9);
+            QVERIFY(std::fabs(after.slices[i].center - before.slices[i].center) < 1e-9);
+        }
+        QVERIFY(pie.isOpen());
+        QVERIFY(rec.activated.empty());
+
+        // A zoom step during the pull keeps the turn; Back ends it.
+        QVERIFY(pie.setPullAngle(2, 45));
+        pie.zoomBy(1);
+        QVERIFY(std::fabs(sliceFor(pie.levels().back().geometry, 2)->center - 45) < 1e-9);
+        pie.back();
+        QVERIFY(!pie.isOpen()); // the root: Back closes
+
+        // Only an enabled pull slice of a pie or fan turns, and only with controls.
+        PieStateMachine other;
+        other.setControlsAvailable(true);
+        other.summon(m, {960, 540}, screen, Mode::NodeChain, false, false);
+        QVERIFY(!other.setPullAngle(0, 90)); // a plain slice
+        QVERIFY(!other.setPullAngle(9, 90)); // no such slice
+        QVERIFY(!other.setPullAngle(2, std::nan("")));
+        QCOMPARE(other.levels().back().rotation, 0.0);
+        other.setControlsAvailable(false);
+        QVERIFY(!other.setPullAngle(2, 90));
+        Menu dimmed = m;
+        dimmed.root.items[2].enabled = false;
+        PieStateMachine off;
+        off.setControlsAvailable(true);
+        off.summon(dimmed, {960, 540}, screen, Mode::NodeChain, false, false);
+        QVERIFY(!off.setPullAngle(2, 90));
+        PieStateMachine list;
+        list.setControlsAvailable(true);
+        list.summon(m, {960, 540}, screen, Mode::NodeChain, false, false, 1.0, std::nullopt, SummonForm::List);
+        QVERIFY(!list.setPullAngle(2, 90));
+    }
+
+    // Confirm with the ring turned: the action runs, the pie closes, and a
+    // pie at the bottom edge confirms by pulling upward, where its notch has
+    // room (the destructive slot points down, at the edge).
+    void rotatingPullConfirmsUpwardAtTheBottom()
+    {
+        Menu m = testmenus::flat(4);
+        m.root.items[2].control.type = ControlType::Pull; // down
+        for (const double zoom : {1.0, 2.0}) {
+            PieStateMachine pie;
+            Recorder rec;
+            pie.setCallbacks(rec.callbacks());
+            pie.setControlsAvailable(true);
+            const Point at{960, 1080 - (150 + 25) * zoom}; // room for the rim, not for the pull below it
+            pie.summon(m, at, screen, Mode::NodeChain, false, false, zoom);
+            const PieGeometry &g = pie.levels().back().geometry;
+            QCOMPARE(int(g.form), int(PieForm::Full)); // a pull no longer makes it a fan
+            const double notchFrom = g.radius + pie.metrics().pullReach * zoom;
+            QVERIFY(g.center.y + notchFrom > screen.height); // straight down: off screen
+            // Pulled upward: the slice turns up, and its notch lies on screen.
+            QVERIFY(pie.setPullAngle(2, 0));
+            QVERIFY(std::fabs(sliceFor(pie.levels().back().geometry, 2)->center) < 1e-9);
+            QVERIFY(g.center.y - notchFrom >= 0);
+            QVERIFY(pie.confirmPull(2));
+            QCOMPARE(rec.activated.size(), 1u);
+            QCOMPARE(rec.activated.front().back(), m.root.items[2].id);
+            QVERIFY(!pie.isOpen());
+            QCOMPARE(pie.levels().empty() ? 0.0 : pie.levels().back().rotation, 0.0); // closed: turned back
         }
     }
 

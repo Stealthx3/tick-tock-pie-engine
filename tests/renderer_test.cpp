@@ -354,6 +354,113 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(pie, "dismiss");
     }
 
+    // The rotating pull (decision 17 refined, the maintainer, 2026-12-10):
+    // tick-tock-controls hands the pointer's direction to setPullAngle; the
+    // ring turns, the hub does not (its pixels are the same at 90 degrees as
+    // at 0), and endPull eases it back, or snaps it with no motion.
+    void rotatingPullTurnsTheRingNotTheHub()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true; color: "white"
+                property alias controller: pie
+                function summon() {
+                    return pie.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 2, menu: { id: "files", label: "Files", items: [
+                        { id: "open", label: "Open", action: { type: "t" } },
+                        { id: "copy", label: "Copy", action: { type: "t" } },
+                        { id: "delete", label: "Delete", action: { type: "t" }, control: { type: "pull" } },
+                        { id: "rename", label: "Rename", action: { type: "t" } }] } }), 640, 400, PieController.NodeChain, false, false)
+                }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; controlsAvailable: true; pullMotionScale: 0 }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok)));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        const auto level = [&] {
+            return pie->property("levels").toList().value(0).toMap();
+        };
+        const auto slice = [&](int i) {
+            return level().value(QStringLiteral("slices")).toList().value(i).toMap();
+        };
+        const QVariantMap still = level();
+        QCOMPARE(still.value(QStringLiteral("rotation")).toReal(), 0.0);
+        QCOMPARE(slice(2).value(QStringLiteral("center")).toReal(), 180.0); // Delete points down
+        const qreal hubR = still.value(QStringLiteral("hubRadius")).toReal();
+        QTest::qWait(50);
+        const QImage before = window->grabWindow();
+
+        bool turned = false;
+        QVERIFY(QMetaObject::invokeMethod(pie, "setPullAngle", Q_RETURN_ARG(bool, turned), Q_ARG(int, 2), Q_ARG(qreal, 60)));
+        QVERIFY(turned);
+        const QVariantMap rotated = level();
+        QCOMPARE(rotated.value(QStringLiteral("rotation")).toReal(), -120.0); // 60 is not a multiple of a slice: the boundaries move
+        QCOMPARE(slice(2).value(QStringLiteral("center")).toReal(), 60.0); // now toward the pointer
+        QCOMPARE(slice(0).value(QStringLiteral("center")).toReal(), 240.0); // the ring turned as one
+        // The hub's keys do not turn.
+        for (const char *key : {"x", "y", "hubRadius", "hubTextX", "hubTextY", "hubTextWidth", "hubTextHeight"}) {
+            QCOMPARE(rotated.value(QString::fromLatin1(key)).toReal(), still.value(QString::fromLatin1(key)).toReal());
+        }
+        // The icons turned with their slices: Delete's is up and right of the hub now.
+        QVERIFY(slice(2).value(QStringLiteral("iconX")).toReal() > 640 + hubR);
+        QTest::qWait(50);
+        const QImage after = window->grabWindow();
+        if (const QByteArray out = qgetenv("TICKTOCK_RENDERER_SNAPSHOT_PULL"); !out.isEmpty()) {
+            QVERIFY(after.save(QString::fromLocal8Bit(out)));
+        }
+        // The hub's pixels are the same; the ring's are not.
+        const qreal dpr = before.devicePixelRatio();
+        int hubDiff = 0, ringDiff = 0;
+        for (int y = -int(hubR); y <= int(hubR); ++y) {
+            for (int x = -int(hubR); x <= int(hubR); ++x) {
+                const qreal d = std::hypot(x, y);
+                const QPoint p(int((640 + x) * dpr), int((400 + y) * dpr));
+                if (d < hubR * 0.85 && before.pixel(p) != after.pixel(p)) {
+                    ++hubDiff;
+                }
+            }
+        }
+        for (int a = 0; a < 360; a += 5) {
+            const qreal r = (hubR + still.value(QStringLiteral("radius")).toReal()) / 2;
+            const QPoint p(int((640 + r * std::sin(qDegreesToRadians(a + 1.0))) * dpr), int((400 - r * std::cos(qDegreesToRadians(a + 1.0))) * dpr));
+            if (before.pixel(p) != after.pixel(p)) {
+                ++ringDiff;
+            }
+        }
+        QCOMPARE(hubDiff, 0);
+        QVERIFY(ringDiff > 0);
+
+        // Not for a plain slice.
+        QVERIFY(QMetaObject::invokeMethod(pie, "setPullAngle", Q_RETURN_ARG(bool, turned), Q_ARG(int, 0), Q_ARG(qreal, 90)));
+        QVERIFY(!turned);
+
+        // No motion: endPull snaps back.
+        QMetaObject::invokeMethod(pie, "endPull");
+        QCOMPARE(level().value(QStringLiteral("rotation")).toReal(), 0.0);
+        QCOMPARE(slice(2).value(QStringLiteral("center")).toReal(), 180.0);
+
+        // With motion: drawn turned back over the ease, then exactly home.
+        pie->setProperty("pullMotionScale", 1.0);
+        QVERIFY(QMetaObject::invokeMethod(pie, "setPullAngle", Q_RETURN_ARG(bool, turned), Q_ARG(int, 2), Q_ARG(qreal, 90)));
+        QVERIFY(turned);
+        QMetaObject::invokeMethod(pie, "endPull");
+        QTest::qWait(120);
+        const qreal midway = level().value(QStringLiteral("rotation")).toReal();
+        QVERIFY2(midway < 0 && midway > -90, qPrintable(QString::number(midway)));
+        QTRY_COMPARE(level().value(QStringLiteral("rotation")).toReal(), 0.0);
+        QCOMPARE(slice(2).value(QStringLiteral("center")).toReal(), 180.0);
+        QMetaObject::invokeMethod(pie, "dismiss");
+    }
+
     // Decisions 7, 8 and 11 (2026-12-01): a change of form while open (here a
     // zoom step that turns a pie into an edge fan) is animated: each slice
     // swings to its new place instead of jumping. Selection never waits.

@@ -292,33 +292,40 @@ Item {
 
                     // Where the slice is drawn: its direction and width, which
                     // follow the engine's through the morph (morphMs).
-                    readonly property real targetCenter: modelData.center
+                    // A rotating pull turns the ring by the level's `rotation`
+                    // every move (decision 17 refined, 2026-12-10): drawn at
+                    // once, not morphed, so only the slice's own angle morphs.
+                    readonly property real ringTurn: slice.lv.rotation || 0
+                    readonly property real targetCenter: modelData.center - ringTurn
                     readonly property real targetWidth: modelData.to - modelData.from
-                    property real shownCenter
+                    property real ownCenter
                     property real shownWidth
+                    readonly property real shownCenter: ownCenter + ringTurn
                     readonly property real shownFrom: shownCenter - shownWidth / 2
                     readonly property real shownTo: shownCenter + shownWidth / 2
-                    Component.onCompleted: { shownCenter = targetCenter; shownWidth = targetWidth }
+                    Component.onCompleted: { ownCenter = targetCenter; shownWidth = targetWidth }
                     onTargetCenterChanged: morph()
                     onTargetWidthChanged: morph()
                     function morph() {
                         // The short way round: never more than half a turn.
-                        const turn = ((targetCenter - shownCenter) % 360 + 540) % 360 - 180
+                        const turn = ((targetCenter - ownCenter) % 360 + 540) % 360 - 180
+                        if (Math.abs(turn) < 1e-6 && Math.abs(targetWidth - shownWidth) < 1e-6)
+                            return // a rotation alone: nothing of its own changed
                         if (view.morphMs <= 0) {
-                            shownCenter = targetCenter
+                            ownCenter = targetCenter
                             shownWidth = targetWidth
                             return
                         }
                         morphing.stop()
-                        centerMorph.from = shownCenter
-                        centerMorph.to = shownCenter + turn
+                        centerMorph.from = ownCenter
+                        centerMorph.to = ownCenter + turn
                         widthMorph.from = shownWidth
                         widthMorph.to = targetWidth
                         morphing.start()
                     }
                     ParallelAnimation {
                         id: morphing
-                        NumberAnimation { id: centerMorph; target: slice; property: "shownCenter"; duration: view.morphMs; easing.type: Easing.OutCubic }
+                        NumberAnimation { id: centerMorph; target: slice; property: "ownCenter"; duration: view.morphMs; easing.type: Easing.OutCubic }
                         NumberAnimation { id: widthMorph; target: slice; property: "shownWidth"; duration: view.morphMs; easing.type: Easing.OutCubic }
                     }
 
@@ -648,7 +655,8 @@ Item {
         id: plate
         readonly property var lv: view.levelsNow.length > 0 ? view.levelsNow[view.levelsNow.length - 1] : null
         readonly property real gap: 14 * view.controller.zoom
-        readonly property real dir: lv ? view.rad(lv.spanStart + lv.span / 2) : 0
+        // The hub stays upright in a rotating pull: so does its plate.
+        readonly property real dir: lv ? view.rad(lv.spanStart - (lv.rotation || 0) + lv.span / 2) : 0
         readonly property real cx: lv ? lv.x + (lv.radius + gap + height / 2) * Math.cos(dir) : 0
         readonly property real cy: lv ? lv.y + (lv.radius + gap + height / 2) * Math.sin(dir) : 0
         objectName: "plate"

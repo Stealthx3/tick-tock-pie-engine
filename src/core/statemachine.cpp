@@ -318,6 +318,7 @@ void PieStateMachine::relayout()
             at = pointAt(parent.center, angle, parent.radius + m_metrics.commitDistancePx());
         }
         m_levels[i].geometry = layoutFor(i, at);
+        rotateGeometry(m_levels[i].geometry, m_levels[i].rotation); // a pull under way keeps its turn
     }
 }
 
@@ -619,6 +620,7 @@ void PieStateMachine::back()
     if (!m_open) {
         return;
     }
+    endPull();
     if (m_levels.size() > 1) {
         truncateTo(m_levels.size() - 2);
     } else {
@@ -1052,6 +1054,53 @@ bool PieStateMachine::confirmPull(std::size_t index)
     return true;
 }
 
+bool PieStateMachine::setPullAngle(std::size_t index, double angle)
+{
+    if (!m_open || m_levels.empty() || !m_controlsAvailable || !std::isfinite(angle)) {
+        return false;
+    }
+    Level &level = m_levels.back();
+    if (level.inPlace || index >= level.item->items.size()) {
+        return false;
+    }
+    const MenuItem &item = level.item->items[index];
+    if (item.control.type != ControlType::Pull || !item.enabled) {
+        return false;
+    }
+    const PieForm form = level.geometry.form;
+    if (form == PieForm::List || form == PieForm::Reel || form == PieForm::Control) {
+        return false;
+    }
+    const SliceGeometry *slice = sliceFor(level.geometry, index);
+    if (!slice) {
+        return false;
+    }
+    // The slice's own direction is its drawn one less the turn already made.
+    const double own = slice->center - level.rotation;
+    const double rotation = std::remainder(angle - own, 360.0);
+    if (rotation != level.rotation) {
+        rotateGeometry(level.geometry, rotation - level.rotation);
+        level.rotation = rotation;
+        notify();
+    }
+    return true;
+}
+
+void PieStateMachine::endPull()
+{
+    bool turned = false;
+    for (Level &level : m_levels) {
+        if (level.rotation != 0) {
+            rotateGeometry(level.geometry, -level.rotation);
+            level.rotation = 0;
+            turned = true;
+        }
+    }
+    if (turned) {
+        notify();
+    }
+}
+
 void PieStateMachine::done()
 {
     if (m_open) {
@@ -1190,6 +1239,10 @@ void PieStateMachine::setBackTarget(const std::string &target)
 void PieStateMachine::close(CloseReason reason)
 {
     m_open = false;
+    for (Level &level : m_levels) { // a pull's turn ends with the pie
+        rotateGeometry(level.geometry, -level.rotation);
+        level.rotation = 0;
+    }
     applyPendingMode(); // mode() reads the latest input's for the next summon
     m_backTarget.clear(); // a later summon never inherits it
     m_pressed = false;
