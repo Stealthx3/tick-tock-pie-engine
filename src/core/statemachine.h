@@ -42,6 +42,9 @@ struct Level {
     /// 2.7): it adds no node to a chain, and the pie it replaced is hidden
     /// until Back. Its input is the control's, not the engine's.
     bool inPlace = false;
+    /// Degrees the ring is turned by a rotating pull (setPullAngle()); its
+    /// geometry is already turned by it. 0 when no pull turns it.
+    double rotation = 0;
 };
 
 /// How a summon shows its menu.
@@ -183,6 +186,18 @@ public:
     /// pie closes. Nothing else runs a pull slice: a click, a stroke, Enter or
     /// its shortcut only aims it. False, and nothing happens, for any other item.
     bool confirmPull(std::size_t index);
+    /// The rotating pull (decision 17 refined, the maintainer, 2026-12-10):
+    /// while pull slice `index` of the newest level is pulled, the level's
+    /// ring turns so that slice's direction points at `angle` (degrees
+    /// clockwise from 12: the pointer's direction from the centre), every
+    /// move; the hub does not turn. tick-tock-controls calls it once the pull
+    /// engages. False, and nothing turns, for anything but an enabled pull
+    /// slice of a newest level drawn as a pie or fan.
+    bool setPullAngle(std::size_t index, double angle);
+    /// The pull ended (confirmed, cancelled, Esc, left): every level turns
+    /// back to its own angles. Idempotent; Back and close call it too. The
+    /// renderer eases the drawn ring back.
+    void endPull();
     /// A button, finger or stroke is held down on the pie: a press, or the
     /// summon's own press while it lasts. Controls read it to grab a slice.
     bool held() const

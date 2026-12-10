@@ -268,6 +268,13 @@ void addBackSlice(PieGeometry &g, double backAngle);
 /// between two slices nothing moves. Only for PieForm::Full.
 void offsetFromBack(PieGeometry &g, double backAngle, const Metrics &m = Metrics{});
 
+/// Turns a level's ring by `degrees` clockwise about its centre: every
+/// slice's from, to and direction, the Back slice and a fan's spanStart. The
+/// hub (centre, radii) does not turn (the rotating pull, decision 17 refined,
+/// 2026-12-10: the hub stays upright). Lists, reels and controls are left as
+/// they are.
+void rotateGeometry(PieGeometry &g, double degrees);
+
 /// Shapes a child ring (`ring` > 0, laid out by layoutLevel()) as a short
 /// arc outside the slice it came from (decided 2026-12-04): its slices take
 /// Metrics::childArcSliceAngle each, in order clockwise, centred on `around`

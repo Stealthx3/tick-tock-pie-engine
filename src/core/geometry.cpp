@@ -215,9 +215,11 @@ void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, co
                 std::clamp(at.y, top + keep, std::max(top + keep, bottom - keep))};
 
     // Too close to an edge for the whole pie, with what a look draws past
-    // its rim, or a pull's room to its notch where larger: a fan facing into
-    // the screen (rule 1.6).
-    const double reach = (m.radius + std::max(m.rimOverhang, pullReach)) * zoom;
+    // its rim: a fan facing into the screen (rule 1.6). A pull's room to its
+    // notch is not needed toward every edge any more: during a pull the ring
+    // turns the pulled slice toward the pointer (decision 17 refined,
+    // 2026-12-10), so the notch only needs room in one direction (below).
+    const double reach = (m.radius + m.rimOverhang) * zoom;
     const bool nearL = g.center.x - left < reach, nearR = right - g.center.x < reach;
     const bool nearT = g.center.y - top < reach, nearB = bottom - g.center.y < reach;
     const int nearCount = int(nearL) + int(nearR) + int(nearT) + int(nearB);
@@ -260,6 +262,12 @@ void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, co
         }
     }
 
+    // A pull's notch stays reachable in at least one direction: the screen
+    // corner farthest from the centre is at least half the screen's diagonal
+    // away, which holds radius + pullReach at every zoom up to maxZoom on
+    // any screen of 1366 x 768 or more (geometry_test's
+    // pullNotchReachableInOneDirection). `pullReach` no longer changes the form.
+    (void)pullReach;
 }
 
 void assignSlices(PieGeometry &g, std::size_t count, const std::function<bool(std::size_t)> &isEnabled)
@@ -372,6 +380,35 @@ void offsetFromBack(PieGeometry &g, double backAngle, const Metrics &m)
         s.center = norm((s.from + s.to) / 2);
         return;
     }
+}
+
+void rotateGeometry(PieGeometry &g, double degrees)
+{
+    if (!std::isfinite(degrees) || degrees == 0 || g.form == PieForm::List || g.form == PieForm::Reel || g.form == PieForm::Control) {
+        return;
+    }
+    const auto turn = [degrees](SliceGeometry &s) {
+        s.from += degrees;
+        s.to += degrees;
+        // Keep each sector within one turn of 0 to 360, as layoutLevel() does,
+        // so hitTest()'s one-turn tolerance holds.
+        while (s.from >= 360) {
+            s.from -= 360;
+            s.to -= 360;
+        }
+        while (s.to <= 0) {
+            s.from += 360;
+            s.to += 360;
+        }
+        s.center = norm(s.center + degrees);
+    };
+    for (SliceGeometry &s : g.slices) {
+        turn(s);
+    }
+    if (g.hasBack) {
+        turn(g.back);
+    }
+    g.spanStart = norm(g.spanStart + degrees);
 }
 
 void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Metrics &m)

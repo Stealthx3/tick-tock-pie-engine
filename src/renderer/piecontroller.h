@@ -16,6 +16,8 @@
 
 #include <statemachine.h>
 
+class QVariantAnimation;
+
 class PieController : public QObject
 {
     Q_OBJECT
@@ -120,6 +122,11 @@ class PieController : public QObject
     /// A button, finger or stroke is held on the pie (a press, or the summon's
     /// own). tick-tock-controls reads it to grab a pull slice (rule 2.14).
     Q_PROPERTY(bool held READ held NOTIFY changed)
+    /// The rotating pull's ease back (setPullAngle(), endPull()): the factor
+    /// on its PLACEHOLDER 360 ms, as PieView.motionScale is for the look's
+    /// effects. Negative (the default): AnimationSpeed.controls; 0 snaps
+    /// (reduced motion).
+    Q_PROPERTY(qreal pullMotionScale READ pullMotionScale WRITE setPullMotionScale NOTIFY changed)
     /// Whether a click on the hub of a pie that is not the home pie leads
     /// home: the hub reads "Home" under the pointer (hubAimed) and the click
     /// emits homeRequested. By default (unset, or after a reset) it is on
@@ -278,6 +285,25 @@ public:
     /// let go (rule 2.14); its action runs and the pie closes. False for
     /// anything that is not an enabled pull slice of the newest level.
     Q_INVOKABLE bool confirmPull(int index);
+    /// The rotating pull (decision 17 refined, the maintainer, 2026-12-10):
+    /// tick-tock-controls calls it on every move once a pull on slice
+    /// `index` engages, with the pointer's direction from the centre
+    /// (degrees clockwise from 12). The newest level's ring turns so that
+    /// slice points there; its hub does not. The level map's `rotation` and
+    /// every slice's from, to, center, icon and preview positions and the
+    /// level's spanStart carry the turn; the hub keys do not. False for
+    /// anything that is not an enabled pull slice of a pie or fan.
+    Q_INVOKABLE bool setPullAngle(int index, qreal angle);
+    /// The pull ended (confirmed, cancelled, Esc, left, the pie changing
+    /// under it): the ring turns back to its own angles, eased over a
+    /// PLACEHOLDER 360 ms (pullMotionScale; snapped under reduced motion).
+    /// Idempotent. On confirm call it before confirmPull.
+    Q_INVOKABLE void endPull();
+    qreal pullMotionScale() const
+    {
+        return m_pullMotionScale;
+    }
+    void setPullMotionScale(qreal scale);
     /// A flip slice's bound value changed, or a radio group's current choice
     /// moved (a plain slice's `checked` mark, LW-38); `path` as in activated().
     Q_INVOKABLE bool setChecked(const QStringList &path, bool checked);
@@ -395,6 +421,14 @@ private:
     QString m_lastError;
     QPointF m_pointer;
     bool m_wasControlActive = false;
+    // The rotating pull as drawn: the engine's turn while a pull is under
+    // way, then eased back to 0 after endPull().
+    void syncRotation();
+    double shownRotation(std::size_t level) const;
+    QVariantAnimation *m_rotateBack = nullptr;
+    int m_shownLevel = -1;
+    double m_shownRotation = 0;
+    qreal m_pullMotionScale = -1;
     std::optional<bool> m_homeEnabled; ///< Set by the host; unset: homeRequested is connected.
     /// Passes homeEnabled() to the engine (at summon, and when it is set).
     void applyHomeEnabled();
