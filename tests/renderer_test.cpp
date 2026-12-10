@@ -238,6 +238,122 @@ private Q_SLOTS:
         QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 0);
     }
 
+    // Rule 2.41 everywhere (the maintainer, 2026-12-10): any Shift+right-click
+    // opens that pie's classic list, with no help from the host. The host
+    // here summons from a MouseArea's press (or release) handler, as hosts
+    // do; the engine reads the button and Shift from that event. A plain
+    // right-click opens the pie; an explicit form wins; the fan and ring
+    // calls take the same `form`.
+    void shiftRightClickOpensTheList()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                property string json
+                property string askForm: ""
+                property string shape: "pie"
+                property bool onRelease: false
+                property bool ok: false
+                function summon() {
+                    if (shape === "fan")
+                        ok = pie.summonFanJson(json, 640, 800, PieController.EdgeFan, 270, true, -1, PieController.NodeChain, false, true, "", -1, true, askForm)
+                    else if (shape === "ring")
+                        ok = pie.summonRingJson(json, 600, 380, 80, 40, false, PieController.NodeChain, false, true, "", askForm)
+                    else
+                        ok = pie.summonJson(json, 640, 400, PieController.NodeChain, false, true, "", askForm)
+                }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onPressed: if (!onRelease) summon()
+                    onReleased: if (onRelease) summon()
+                }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QFile f(QStringLiteral(EXAMPLE_MENU));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        root->setProperty("json", QString::fromUtf8(f.readAll()));
+
+        struct Case {
+            const char *name;
+            const char *shape;
+            const char *form;
+            Qt::MouseButton button;
+            Qt::KeyboardModifiers modifiers;
+            bool onRelease;
+            bool list;
+        };
+        const Case cases[] = {
+            {"Shift+right press", "pie", "", Qt::RightButton, Qt::ShiftModifier, false, true},
+            {"plain right press", "pie", "", Qt::RightButton, Qt::NoModifier, false, false},
+            {"Shift+left press", "pie", "", Qt::LeftButton, Qt::ShiftModifier, false, false},
+            {"Shift+right release", "pie", "auto", Qt::RightButton, Qt::ShiftModifier, true, true},
+            {"Shift+right, explicit pie", "pie", "pie", Qt::RightButton, Qt::ShiftModifier, false, false},
+            {"plain right, explicit list", "pie", "list", Qt::RightButton, Qt::NoModifier, false, true},
+            {"fan, Shift+right", "fan", "", Qt::RightButton, Qt::ShiftModifier, false, true},
+            {"fan, plain right", "fan", "", Qt::RightButton, Qt::NoModifier, false, false},
+            {"fan, explicit list", "fan", "list", Qt::LeftButton, Qt::NoModifier, false, true},
+            {"ring, Shift+right", "ring", "", Qt::RightButton, Qt::ShiftModifier, false, true},
+            {"ring, Shift+right, explicit pie", "ring", "pie", Qt::RightButton, Qt::ShiftModifier, false, false},
+        };
+        for (const Case &k : cases) {
+            const QString where = QString::fromLatin1(k.name);
+            QMetaObject::invokeMethod(pie, "dismiss");
+            root->setProperty("shape", QString::fromLatin1(k.shape));
+            root->setProperty("askForm", QString::fromLatin1(k.form));
+            root->setProperty("onRelease", k.onRelease);
+            root->setProperty("ok", false);
+            QTest::mouseClick(window, k.button, k.modifiers, QPoint(640, 400));
+            QVERIFY2(root->property("ok").toBool(), qPrintable(where + QStringLiteral(": ") + pie->property("lastError").toString()));
+            QVERIFY2(pie->property("open").toBool(), qPrintable(where));
+            QVERIFY2(pie->property("listForm").toBool() == k.list, qPrintable(where));
+            const QVariantMap level = pie->property("levels").toList().value(0).toMap();
+            const int form = level.value(QStringLiteral("form")).toInt();
+            QVERIFY2((form == 3) == k.list, qPrintable(where + QStringLiteral(": form %1").arg(form))); // PieController.List
+            if (k.list && qstrcmp(k.shape, "ring") == 0) {
+                // Beside the content it would have ringed, not over it.
+                QVERIFY2(level.value(QStringLiteral("x")).toReal() >= 680 - 1e-6, qPrintable(where));
+            }
+        }
+
+        // The press is the trigger only for a moment: a summon long after it,
+        // with no pointer event of its own (a timer, D-Bus), opens the pie.
+        QMetaObject::invokeMethod(pie, "dismiss");
+        root->setProperty("shape", QStringLiteral("pie"));
+        root->setProperty("askForm", QString());
+        root->setProperty("onRelease", false);
+        QTest::mouseClick(window, Qt::RightButton, Qt::ShiftModifier, QPoint(640, 400));
+        QVERIFY(pie->property("listForm").toBool());
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QTest::qWait(450);
+        QMetaObject::invokeMethod(root.data(), "summon");
+        QVERIFY(pie->property("open").toBool());
+        QVERIFY(!pie->property("listForm").toBool());
+
+        // An unknown form is refused, on every summon call.
+        for (const char *shape : {"pie", "fan", "ring"}) {
+            QMetaObject::invokeMethod(pie, "dismiss");
+            root->setProperty("shape", QString::fromLatin1(shape));
+            root->setProperty("askForm", QStringLiteral("menu"));
+            QMetaObject::invokeMethod(root.data(), "summon");
+            QVERIFY(!root->property("ok").toBool());
+            QVERIFY(pie->property("lastError").toString().contains(QStringLiteral("\"pie\"")));
+            QVERIFY(!pie->property("open").toBool());
+        }
+        QMetaObject::invokeMethod(pie, "dismiss");
+    }
+
     // Decisions 7, 8 and 11 (2026-12-01): a change of form while open (here a
     // zoom step that turns a pie into an edge fan) is animated: each slice
     // swings to its new place instead of jumping. Selection never waits.

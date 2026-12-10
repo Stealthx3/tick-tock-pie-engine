@@ -54,7 +54,29 @@ enum class SummonForm {
     /// A to Z reel). Controls still open in place (rule 2.7). See
     /// docs/menu-model.md, "The List form".
     List,
+    /// Pies by the usual rules, as Auto, whatever the trigger: a host that
+    /// says so explicitly is never switched to the list by
+    /// summonFormFor() (an explicit form wins).
+    Pie,
 };
+
+/// What summoned a menu, as far as the host's input event tells it.
+struct SummonTrigger {
+    bool secondaryButton = false; ///< A right-button press or its release (a context click).
+    bool shift = false; ///< Shift was held in that event.
+};
+
+/// The form a summon opens in (rule 2.41; the maintainer, 2026-12-10): an
+/// explicit List or Pie stays as asked; Auto becomes List when the trigger
+/// was a right-button press or release with Shift held, so every pie, in
+/// every component, has its classic list one Shift+right-click away.
+constexpr SummonForm summonFormFor(SummonForm asked, SummonTrigger trigger)
+{
+    if (asked != SummonForm::Auto) {
+        return asked;
+    }
+    return trigger.secondaryButton && trigger.shift ? SummonForm::List : SummonForm::Auto;
+}
 
 struct Callbacks {
     /// A leaf was chosen; `path` holds the ids from the root's first level down.
