@@ -415,6 +415,18 @@ void fitArcOnScreen(PieGeometry &g, const PieGeometry &base, const Rect &screen,
     }
 }
 
+PieForm fanFormFor(std::size_t count, const Metrics &m)
+{
+    const double need = double(count) * std::max(0.0, m.minSliceArc);
+    if (need <= 90 + 1e-9) {
+        return PieForm::CornerFan;
+    }
+    if (need <= 180 + 1e-9) {
+        return PieForm::EdgeFan;
+    }
+    return PieForm::Full;
+}
+
 Point platePosition(const PieGeometry &g, double gap)
 {
     return pointAt(g.center, norm(g.spanStart + g.span / 2), g.radius + gap);

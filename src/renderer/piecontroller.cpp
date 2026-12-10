@@ -377,6 +377,7 @@ QVariantMap PieController::metrics() const
             {QStringLiteral("hollowGap"), m.hollowGap},
             {QStringLiteral("homeDotRadius"), m.homeDotRadius},
             {QStringLiteral("zoomStep"), m.zoomStep},
+            {QStringLiteral("minSliceArc"), m.minSliceArc},
             {QStringLiteral("minZoom"), m.minZoom},
             {QStringLiteral("maxZoom"), m.maxZoom}};
 }
@@ -607,6 +608,18 @@ void PieController::notePointer(qreal x, qreal y)
         Q_EMIT pointerChanged();
     }
 }
+PieController::Form PieController::fanFormFor(int count) const
+{
+    switch (ticktock::pieengine::fanFormFor(std::size_t(std::max(0, count)), m_engine.metrics())) {
+    case PieForm::CornerFan:
+        return CornerFan;
+    case PieForm::EdgeFan:
+        return EdgeFan;
+    default:
+        return Full;
+    }
+}
+
 QString PieController::lastError() const
 {
     return m_lastError;

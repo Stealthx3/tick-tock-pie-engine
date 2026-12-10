@@ -97,6 +97,11 @@ struct Metrics {
     /// PLACEHOLDER: tick-tock-controls' notch distance, 72, plus its give, 25.
     double pullReach = 72 + 25;
     std::size_t maxSlices = 8; ///< Rule 2.21: more than eight become a reel.
+    /// The narrowest a slice of a fan should be, in degrees (audit LW-11: the
+    /// Timepiece packed 7 to 8 slices into a quarter, 11 to 13 degrees each,
+    /// and its icons shrank to 6 to 8 px). Hosts that place their own fans
+    /// pick the form with fanFormFor(). PLACEHOLDER: the live walk's 30.
+    double minSliceArc = 30;
     /// Levels drawn as pies: the first pie and three levels of submenus under
     /// it; below the third submenu level the rest opens as a list (rule 2.23).
     /// Counted as the artbook's node-chain plate (p. 19) draws it: Home, then
@@ -271,6 +276,12 @@ void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Me
 /// fan the arc stays within the fan's span. When no turn fits, the arc stays
 /// where it was. Anything but an Arc is left alone.
 void fitArcOnScreen(PieGeometry &arc, const PieGeometry &base, const Rect &screen, double reach);
+
+/// The narrowest fan that gives `count` slices at least Metrics::minSliceArc
+/// each (audit LW-11): CornerFan (90 degrees) while it holds them, else
+/// EdgeFan (180), else Full. For hosts that anchor their own fans, such as
+/// The Timepiece at a screen corner choosing a half fan along its band.
+PieForm fanFormFor(std::size_t count, const Metrics &m);
 
 /// Where a hubless fan's plate goes: on the fan's center line, `gap` past its
 /// rim (rule 4.2). For a hollow ring with a plate, straight below the ring

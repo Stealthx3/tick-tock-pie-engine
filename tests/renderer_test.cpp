@@ -1778,6 +1778,29 @@ private Q_SLOTS:
         QCOMPARE(root->property("commit").toReal(), mm * 10);
     }
 
+    // LW-11: hosts read the slice-arc floor and ask for the fan form.
+    void fanFormForFromQml()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { rememberZoom: false }
+                readonly property real minArc: controller.metrics.minSliceArc
+                readonly property int seven: controller.fanFormFor(7)
+                readonly property int five: controller.fanFormFor(5)
+                readonly property int three: controller.fanFormFor(3)
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QCOMPARE(root->property("minArc").toReal(), 30.0);
+        QCOMPARE(root->property("seven").toInt(), 0); // Full
+        QCOMPARE(root->property("five").toInt(), 1); // EdgeFan
+        QCOMPARE(root->property("three").toInt(), 2); // CornerFan
+    }
+
     void pieViewHostsTheLookItIsGiven()
     {
         QQmlComponent component(&m_engine);
