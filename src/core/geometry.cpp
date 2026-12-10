@@ -22,7 +22,7 @@ double norm(double a)
     return a < 0 ? a + 360.0 : a;
 }
 
-void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, const Metrics &m);
+void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, const Metrics &m, double pullReach);
 void assignSlices(PieGeometry &g, std::size_t count, const std::function<bool(std::size_t)> &isEnabled);
 
 // Smallest angular distance between two directions.
@@ -57,8 +57,10 @@ PieGeometry layoutLevel(std::size_t count,
                         std::size_t ring,
                         const Metrics &m,
                         const PieGeometry *surrounds,
-                        const Anchor *anchor)
+                        const Anchor *anchor,
+                        double pullReach)
 {
+    pullReach = std::isfinite(pullReach) ? std::max(0.0, pullReach) : 0.0;
     PieGeometry g;
     g.hubRadius = m.hubRadius * zoom;
     const auto isEnabled = [&](std::size_t i) {
@@ -92,7 +94,8 @@ PieGeometry layoutLevel(std::size_t count,
         // though it no longer centres on its content (decided 2026-12-01 for
         // the top edge; every edge alike, interpretation). A ring wider than
         // the screen keeps its top-left inside.
-        const double r = opening + depth;
+        // The look's overhang, or the pull's room to its notch where larger.
+        const double r = opening + depth + std::max(m.rimOverhang, pullReach) * zoom;
         const double left = screen.x, top = screen.y, right = screen.x + screen.width, bottom = screen.y + screen.height;
         g.center = {std::clamp(g.center.x, left + r, std::max(left + r, right - r)), std::clamp(g.center.y, top + r, std::max(top + r, bottom - r))};
         g.hollow = true;
@@ -151,7 +154,7 @@ PieGeometry layoutLevel(std::size_t count,
         g.spanStart = norm(anchor->spanStart);
         g.hubless = anchor->hubless;
     } else {
-        placeOnScreen(g, at, screen, zoom, m);
+        placeOnScreen(g, at, screen, zoom, m, pullReach);
     }
     assignSlices(g, count, isEnabled);
     return g;
@@ -191,7 +194,7 @@ PieGeometry layoutInPlace(PieForm form, std::size_t count, const std::vector<boo
     g.hubRadius = m.hubRadius * zoom;
     g.innerRadius = g.hubRadius;
     g.radius = m.radius * zoom;
-    const double r = g.radius;
+    const double r = g.radius + m.rimOverhang * zoom; // what the control draws past its rim too (audit LW-29)
     const double left = screen.x, top = screen.y, right = screen.x + screen.width, bottom = screen.y + screen.height;
     g.center = {std::clamp(at.x, left + r, std::max(left + r, right - r)), std::clamp(at.y, top + r, std::max(top + r, bottom - r))};
     for (std::size_t i = 0; i < count; ++i) {
@@ -202,15 +205,19 @@ PieGeometry layoutInPlace(PieForm form, std::size_t count, const std::vector<boo
 
 namespace
 {
-void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, const Metrics &m)
+void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, const Metrics &m, double pullReach)
 {
-    // The hub always stays whole on screen.
+    // The hub always stays whole on screen, a margin clear of the edge so
+    // its drawn ring is never cut (audit XC-1, LW-29).
     const double left = screen.x, top = screen.y, right = screen.x + screen.width, bottom = screen.y + screen.height;
-    g.center = {std::clamp(at.x, left + g.hubRadius, std::max(left + g.hubRadius, right - g.hubRadius)),
-                std::clamp(at.y, top + g.hubRadius, std::max(top + g.hubRadius, bottom - g.hubRadius))};
+    const double keep = g.hubRadius + m.hubEdgeMargin;
+    g.center = {std::clamp(at.x, left + keep, std::max(left + keep, right - keep)),
+                std::clamp(at.y, top + keep, std::max(top + keep, bottom - keep))};
 
-    // Too close to an edge for the whole pie: a fan facing into the screen (rule 1.6).
-    const double reach = m.radius * zoom;
+    // Too close to an edge for the whole pie, with what a look draws past
+    // its rim, or a pull's room to its notch where larger: a fan facing into
+    // the screen (rule 1.6).
+    const double reach = (m.radius + std::max(m.rimOverhang, pullReach)) * zoom;
     const bool nearL = g.center.x - left < reach, nearR = right - g.center.x < reach;
     const bool nearT = g.center.y - top < reach, nearB = bottom - g.center.y < reach;
     const int nearCount = int(nearL) + int(nearR) + int(nearT) + int(nearB);
@@ -361,6 +368,51 @@ void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Me
     g.form = PieForm::Arc;
     g.spanStart = norm(start);
     g.span = span;
+}
+
+void fitArcOnScreen(PieGeometry &g, const PieGeometry &base, const Rect &screen, double reach)
+{
+    if (g.form != PieForm::Arc || g.slices.empty() || !std::isfinite(reach) || g.span >= 360) {
+        return;
+    }
+    const double out = g.radius + std::max(0.0, reach);
+    const auto fits = [&](double turn) {
+        // Sample each sector's outer edge every few degrees, both ends included.
+        for (const SliceGeometry &s : g.slices) {
+            const double from = s.from + turn, to = s.to + turn;
+            const int steps = std::max(2, int(std::ceil((to - from) / 3)));
+            for (int k = 0; k <= steps; ++k) {
+                const Point p = pointAt(g.center, from + (to - from) * k / steps, out);
+                if (p.x < screen.x - 1e-9 || p.y < screen.y - 1e-9 || p.x > screen.x + screen.width + 1e-9 || p.y > screen.y + screen.height + 1e-9) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    const auto insideFan = [&](double turn) {
+        if (base.span >= 360) {
+            return true;
+        }
+        const double rel = std::fmod(std::fmod(g.spanStart + turn - base.spanStart, 360.0) + 360.0, 360.0);
+        return rel + g.span <= base.span + 1e-9;
+    };
+    if (fits(0)) {
+        return;
+    }
+    for (double d = 2; d <= 180; d += 2) {
+        for (const double turn : {d, -d}) {
+            if (insideFan(turn) && fits(turn)) {
+                for (SliceGeometry &s : g.slices) {
+                    s.from += turn;
+                    s.to += turn;
+                    s.center = norm(s.center + turn);
+                }
+                g.spanStart = norm(g.spanStart + turn);
+                return;
+            }
+        }
+    }
 }
 
 Point platePosition(const PieGeometry &g, double gap)

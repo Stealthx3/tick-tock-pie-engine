@@ -766,6 +766,84 @@ private Q_SLOTS:
         QCOMPARE(rec.activated.size(), 1u);
     }
 
+    // Windows' e2e (close-pulled-past-the-rim): a category whose level holds
+    // a pull slice (Close), opened toward each screen edge, is placed so that
+    // every pull can be dragged past its rim to the notch on screen.
+    void pullLevelLeavesRoomForThePull()
+    {
+        // Summoned in the middle of a square 800 px screen, each category's
+        // level lands about 195 px from its edge: room for the rim, not for
+        // the pull (on main it opened as a whole pie, its notch off screen).
+        const Rect small{0, 0, 800, 800};
+        Menu m = testmenus::flat(4);
+        for (MenuItem &category : m.root.items) {
+            category.action = {};
+            category.items = testmenus::leaves(category.id + ".", 3);
+            category.items[0].id = "close";
+            category.items[0].control.type = ControlType::Pull;
+        }
+        // The category toward each edge (up, right, down, left) clicked mid-band.
+        const std::vector<std::pair<Point, std::size_t>> cases{{{400, 400}, 0}, {{400, 400}, 1}, {{400, 400}, 2}, {{400, 400}, 3}};
+        for (const auto &[at, slice] : cases) {
+            PieStateMachine pie;
+            pie.setControlsAvailable(true);
+            pie.summon(m, at, small, Mode::NodeChain, false, false);
+            const PieGeometry &root = pie.levels().front().geometry;
+            const Point p = pointAt(root.center, sliceFor(root, slice)->center, (root.hubRadius + root.radius) / 2);
+            pie.pointerPressed(p);
+            pie.pointerReleased(p);
+            QCOMPARE(pie.levels().size(), 2u);
+            const PieGeometry &g = pie.levels().back().geometry;
+            const SliceGeometry *close = sliceFor(g, 0);
+            QVERIFY(close);
+            const Point notch = pointAt(g.center, close->center, g.radius + pie.metrics().pullReach);
+            QVERIFY2(notch.x >= 0 && notch.x <= small.width && notch.y >= 0 && notch.y <= small.height,
+                     qPrintable(QStringLiteral("slice %1: notch at %2,%3").arg(slice).arg(notch.x).arg(notch.y)));
+        }
+    }
+
+    // Child rings near an edge: an arc that would run off the screen (with
+    // the look's overhang, or a pull's room to its notch) turns until it
+    // fits, at each edge and zoom; every slice is still aimed where drawn.
+    void childRingArcsStayOnScreen()
+    {
+        Menu m = testmenus::deep(8, 2);
+        for (MenuItem &category : m.root.items) {
+            category.items.resize(4);
+            category.items[0].control.type = ControlType::Pull;
+        }
+        const std::vector<std::pair<Point, std::size_t>> cases{
+            {{960, 1080 - 180}, 4}, {{960, 180}, 0}, {{180, 540}, 6}, {{1920 - 180, 540}, 2}, {{180, 180}, 7}};
+        for (const bool pulls : {false, true}) {
+            for (const double zoom : {1.0, 1.4}) {
+                for (const auto &[at, slice] : cases) {
+                    PieStateMachine pie;
+                    pie.setControlsAvailable(pulls);
+                    pie.summon(m, at, screen, Mode::ChildRing, false, false, zoom);
+                    pie.step(int(slice) + 1);
+                    pie.select();
+                    QCOMPARE(pie.levels().size(), 2u);
+                    const PieGeometry &ring = pie.levels().back().geometry;
+                    if (ring.form != PieForm::Arc) {
+                        continue; // a whole ring or a list: not an arc to turn
+                    }
+                    const double reach = std::max(pie.metrics().rimOverhang, pulls ? pie.metrics().pullReach : 0.0) * zoom;
+                    for (const SliceGeometry &s : ring.slices) {
+                        for (const double a : {s.from, s.center, s.to}) {
+                            const Point p = pointAt(ring.center, a, ring.radius + reach);
+                            QVERIFY2(p.x >= -1e-6 && p.y >= -1e-6 && p.x <= screen.width + 1e-6 && p.y <= screen.height + 1e-6,
+                                     qPrintable(QStringLiteral("at %1,%2 zoom %3 pulls %4: %5 deg").arg(at.x).arg(at.y).arg(zoom).arg(pulls).arg(a)));
+                        }
+                        pie.pointerMoved(pointAt(ring.center, s.center, (ring.innerRadius + ring.radius) / 2));
+                        if (pie.levels().back().item->items[s.index].enabled && (pulls || s.index != 0)) {
+                            QCOMPARE(pie.aimed().value_or(99), s.index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // The rule's own test: the pointer goes all over the screen and past it,
     // past every rim and commit distance, with no activate input. Nothing is
     // selected, run, flipped, opened or closed; a held summon chooses only on
@@ -1231,11 +1309,14 @@ private Q_SLOTS:
     // rule it only places submenus.
     void commitDistanceIsPhysical()
     {
+        // A screen big enough that the submenu placed past the rim stays a
+        // whole pie, its hub clear of the edge margin (LW-29).
+        const Rect big{0, 0, 3840, 2160};
         for (const double pxPerMm : {96.0 / 25.4, 8.0}) {
             for (const double zoom : {1.0, 2.0}) {
                 PieStateMachine pie;
                 pie.setPixelsPerMillimetre(pxPerMm);
-                pie.summon(testmenus::deep(4, 2), {960, 540}, screen, Mode::NodeChain, false, true, zoom);
+                pie.summon(testmenus::deep(4, 2), {1920, 1080}, big, Mode::NodeChain, false, true, zoom);
                 const PieGeometry g = pie.levels().front().geometry;
                 const double commit = pie.metrics().commitDistanceMm * pxPerMm;
                 QCOMPARE(pie.metrics().commitDistancePx(), commit);

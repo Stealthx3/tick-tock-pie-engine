@@ -6,7 +6,12 @@
 #include "ticktock-pie.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QJSEngine>
+#include <QStandardPaths>
+#include <QTimer>
 
 #include <geometry.h>
 
@@ -61,8 +66,9 @@ RememberedZoom::RememberedZoom(QObject *parent)
     // what changed. Any group: cheap, and it does not depend on how nested
     // group names are reported.
     connect(m_watcher.data(), &KConfigWatcher::configChanged, this, [this] {
-        reload();
+        readStored(); // reparsed already (audit PE-13)
     });
+    watchFile();
 }
 
 RememberedZoom::~RememberedZoom()
@@ -82,9 +88,63 @@ KConfigGroup RememberedZoom::group() const
     return g;
 }
 
+void RememberedZoom::watchFile()
+{
+    // KConfigWatcher hears only writes made with KConfig::Notify. A file
+    // copied in, synced from another machine or edited by hand changes
+    // ticktockrc on disk with no notice: watch the file itself too (audit
+    // LW-78). Editors and sync tools replace it atomically (a new file
+    // renamed over the old), which drops it from the watch, so the folder is
+    // watched as well and the file added again whenever it is back.
+    m_filePath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QLatin1Char('/') + configName();
+    m_fileWatcher = new QFileSystemWatcher(this);
+    m_fileDebounce = new QTimer(this);
+    m_fileDebounce->setSingleShot(true);
+    m_fileDebounce->setInterval(50); // a save often comes as several events
+    connect(m_fileDebounce, &QTimer::timeout, this, &RememberedZoom::fileTouched);
+    connect(m_fileWatcher, &QFileSystemWatcher::fileChanged, m_fileDebounce, qOverload<>(&QTimer::start));
+    connect(m_fileWatcher, &QFileSystemWatcher::directoryChanged, this, [this] {
+        // The config folder changes all the time; only our file counts.
+        if (fileStamp() != m_fileStamp) {
+            m_fileDebounce->start();
+        }
+    });
+    const QString dir = QFileInfo(m_filePath).absolutePath();
+    QDir().mkpath(dir);
+    m_fileWatcher->addPath(dir);
+    rearmFile();
+}
+
+QString RememberedZoom::fileStamp() const
+{
+    const QFileInfo info(m_filePath);
+    return info.exists() ? QString::number(info.lastModified().toMSecsSinceEpoch()) + QLatin1Char('/') + QString::number(info.size())
+                         + QLatin1Char('/') + QString::number(info.fileTime(QFileDevice::FileMetadataChangeTime).toMSecsSinceEpoch())
+                         : QString();
+}
+
+void RememberedZoom::rearmFile()
+{
+    m_fileStamp = fileStamp();
+    if (QFileInfo::exists(m_filePath) && !m_fileWatcher->files().contains(m_filePath)) {
+        m_fileWatcher->addPath(m_filePath);
+    }
+}
+
+void RememberedZoom::fileTouched()
+{
+    rearmFile();
+    reload(); // reparse: nothing else has read it; reload() says what changed
+}
+
 void RememberedZoom::reload()
 {
     m_config->reparseConfiguration();
+    readStored();
+}
+
+void RememberedZoom::readStored()
+{
     const KConfigGroup g = group();
     QHash<QString, double> now;
     for (const QString &key : g.keyList()) {
@@ -136,7 +196,7 @@ void RememberedZoom::write(const QString &key, const double *zoom)
     }
     // At once: an accessibility setting must survive a crash or a logout.
     m_config->sync();
-    reload();
+    readStored(); // just reparsed and written: no third read (audit PE-13)
 }
 
 qreal RememberedZoom::zoomFor(const QString &key) const

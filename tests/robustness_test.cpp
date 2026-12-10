@@ -58,7 +58,11 @@ bool consistent(const PieStateMachine &pie, QString *why)
         return fail("zoom outside the limits");
     }
     if (!pie.isOpen()) {
-        return pie.levels().empty() || true; // levels may be kept for a close animation
+        // Levels may be kept for a close animation; nothing is aimed or held.
+        if (pie.aimed() || pie.held() || pie.hubAimed() || pie.backAimed()) {
+            return fail("a closed pie still aims or holds");
+        }
+        return true;
     }
     if (pie.levels().empty()) {
         return fail("open with no level");
@@ -80,6 +84,9 @@ bool consistent(const PieStateMachine &pie, QString *why)
         }
         if (g.form == PieForm::Arc && g.radius <= g.innerRadius) {
             return fail("a child-ring arc with no band (audit PE-03)");
+        }
+        if (g.form == PieForm::List && g.rowHeight <= 0) {
+            return fail("a list with no row height (audit PE-15)");
         }
         for (const SliceGeometry &s : g.slices) {
             if (!std::isfinite(s.from) || !std::isfinite(s.to) || !std::isfinite(s.center)) {
@@ -230,10 +237,12 @@ private Q_SLOTS:
             QCOMPARE(activated, 0);
             QVERIFY(pie.isOpen());
             // Far away but real: aims by angle, as any point to the screen
-            // edge; on a submenu slice in a node chain, hovering that far
-            // opens it (decided 2026-12-01).
+            // edge, and opens nothing (movement alone never opens a submenu,
+            // the pie navigation rule of 2026-12-01).
+            const std::size_t levelsBefore = pie.levels().size();
             pie.pointerMoved({960, 1e12});
-            QVERIFY(pie.aimed().has_value() || pie.levels().size() > 1);
+            QVERIFY(pie.aimed().has_value());
+            QCOMPARE(pie.levels().size(), levelsBefore);
             QVERIFY2(consistent(pie, &why), qPrintable(why));
         }
     }

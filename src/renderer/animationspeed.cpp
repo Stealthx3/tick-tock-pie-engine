@@ -69,8 +69,10 @@ AnimationSpeed::AnimationSpeed(QObject *parent)
 {
     reload();
     m_watcher = KConfigWatcher::create(m_config);
+    // The watcher has reparsed the shared config already: read it only
+    // (audit PE-13: each notice used to reparse ticktockrc again).
     connect(m_watcher.data(), &KConfigWatcher::configChanged, this, [this] {
-        reload();
+        readSettings();
     });
 }
 
@@ -84,6 +86,11 @@ AnimationSpeed::~AnimationSpeed()
 void AnimationSpeed::reload()
 {
     m_config->reparseConfiguration();
+    readSettings();
+}
+
+void AnimationSpeed::readSettings()
+{
     // An unknown step reads as Standard (all) or as following AllEffects (one effect).
     const qreal all = factorOf(m_config->group(QStringLiteral("Animation")).readEntry("AllEffects", QString())).value_or(1.0);
     bool different = all != m_all;

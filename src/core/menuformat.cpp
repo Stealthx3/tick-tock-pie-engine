@@ -7,6 +7,7 @@
 #include "menuformat.h"
 
 #include <QFile>
+#include <QtGlobal>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -14,6 +15,8 @@
 #include <QSet>
 #include <QStandardPaths>
 #include <QStringList>
+
+#include <algorithm>
 
 namespace ticktock::pieengine
 {
@@ -430,6 +433,39 @@ Groups readGroups(const QString &file)
     return groups;
 }
 
+/// A stored layout that places no slice ("empty" in every slot, as the Pies
+/// settings page can write): it counts as not set, so the pie's default
+/// applies, and the person is told in the log (audit TH-32).
+bool namesNoSlice(const std::vector<std::string> &list)
+{
+    return std::all_of(list.begin(), list.end(), [](const std::string &e) {
+        return e.empty() || e == "empty";
+    });
+}
+
+/// The stored list `key` of [Layouts] (the user's file first), unless it
+/// is missing, empty or places no slice; then nothing, with a warning for
+/// the last.
+std::optional<std::vector<std::string>> storedLayout(const std::vector<Groups> &configs, const QString &key)
+{
+    for (const Groups &all : configs) {
+        const QHash<QString, QString> c = all.value(QStringLiteral("Layouts"));
+        if (!c.contains(key)) {
+            continue;
+        }
+        std::vector<std::string> list = kconfigList(c.value(key));
+        if (list.empty()) {
+            return std::nullopt;
+        }
+        if (namesNoSlice(list)) {
+            qWarning("tick-tock-pie-engine: ticktockrc [Layouts] %s places no slice; using the pie's default (TH-32)", qPrintable(key));
+            return std::nullopt;
+        }
+        return list;
+    }
+    return std::nullopt;
+}
+
 void applyLevel(MenuItem &level, const std::string &key, const std::vector<Groups> &configs, const QJsonObject *descriptor)
 {
     // The person's icons (tick-tock-themes, [Icons][<pie id>]): by the item's
@@ -452,15 +488,7 @@ void applyLevel(MenuItem &level, const std::string &key, const std::vector<Group
         }
     }
     const auto stored = [&](const char *form) -> std::optional<std::vector<std::string>> {
-        const QString k = QString::fromStdString(key) + QLatin1Char('@') + QLatin1String(form);
-        for (const Groups &all : configs) { // the user's file first
-            const QHash<QString, QString> c = all.value(QStringLiteral("Layouts"));
-            if (c.contains(k)) {
-                std::vector<std::string> list = kconfigList(c.value(k));
-                return list.empty() ? std::nullopt : std::optional(list);
-            }
-        }
-        return std::nullopt;
+        return storedLayout(configs, QString::fromStdString(key) + QLatin1Char('@') + QLatin1String(form));
     };
     const auto byDefault = [&](const char *field) -> std::optional<std::vector<std::string>> {
         if (!descriptor || !descriptor->value(QLatin1String(field)).isArray()) {
@@ -490,7 +518,9 @@ void applyLevel(MenuItem &level, const std::string &key, const std::vector<Group
 }
 } // namespace
 
-void applyPieLayouts(Menu &menu, const std::string &pieId, const std::string &configFile, const std::string &descriptorFile)
+namespace
+{
+std::vector<Groups> readConfigs(const std::string &configFile)
 {
     std::vector<Groups> configs;
     const QStringList files = configFile.empty() ? QStandardPaths::locateAll(QStandardPaths::GenericConfigLocation, QStringLiteral("ticktockrc"))
@@ -498,6 +528,11 @@ void applyPieLayouts(Menu &menu, const std::string &pieId, const std::string &co
     for (const QString &f : files) {
         configs.push_back(readGroups(f));
     }
+    return configs;
+}
+
+QJsonObject readDescriptor(const std::string &pieId, const std::string &descriptorFile)
+{
     const QString path = descriptorFile.empty()
         ? QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("tick-tock/pies/%1.json").arg(QString::fromStdString(pieId)))
         : QString::fromStdString(descriptorFile);
@@ -505,6 +540,27 @@ void applyPieLayouts(Menu &menu, const std::string &pieId, const std::string &co
     if (QFile f(path); !path.isEmpty() && f.open(QIODevice::ReadOnly)) {
         descriptor = QJsonDocument::fromJson(f.readAll()).object();
     }
+    return descriptor;
+}
+} // namespace
+
+std::vector<std::string> pieLayout(const std::string &pieId, const std::string &configFile, const std::string &descriptorFile)
+{
+    if (auto list = storedLayout(readConfigs(configFile), QString::fromStdString(pieId))) {
+        return *list;
+    }
+    std::vector<std::string> fallback;
+    const QJsonObject descriptor = readDescriptor(pieId, descriptorFile);
+    for (const QJsonValue &e : descriptor.value(QLatin1String("layout")).toArray()) {
+        fallback.push_back(e.toString().toStdString());
+    }
+    return fallback;
+}
+
+void applyPieLayouts(Menu &menu, const std::string &pieId, const std::string &configFile, const std::string &descriptorFile)
+{
+    const std::vector<Groups> configs = readConfigs(configFile);
+    const QJsonObject descriptor = readDescriptor(pieId, descriptorFile);
     applyLevel(menu.root, pieId, configs, descriptor.isEmpty() ? nullptr : &descriptor);
 }
 
