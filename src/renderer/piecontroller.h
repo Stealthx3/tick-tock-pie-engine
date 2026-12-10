@@ -53,7 +53,9 @@ class PieController : public QObject
     /// density when read; kept for older hosts),
     /// listRowHeight, listWidth, hollowGap, homeDotRadius, zoomStep, minZoom,
     /// maxZoom (geometry.h, Metrics). Read only: hosts never change them.
-    Q_PROPERTY(QVariantMap metrics READ metrics CONSTANT)
+    /// Only commitDistance changes, with the screen's density
+    /// (pixelsPerMillimetre, screen), so it notifies (audit PE-09).
+    Q_PROPERTY(QVariantMap metrics READ metrics NOTIFY changed)
     /// On (the default): a summon starts at its pie's remembered zoom, zoomBy()
     /// saves the new size there at once, and a change made elsewhere (another
     /// process, the settings page) applies to the open pie live
