@@ -844,6 +844,40 @@ private Q_SLOTS:
         }
     }
 
+    // LW-70 (the Timepiece's live walk): a submenu of a pie anchored on the
+    // clock at the bottom edge opens as a whole pie on screen, clear of the
+    // clock, whichever slice opened it (also one pointing along the edge);
+    // never a fan pressed against the edge the band runs along.
+    void anchoredPieSubmenuOpensClearOfTheHost()
+    {
+        const Rect small{0, 0, 1366, 768};
+        Anchor a;
+        a.form = PieForm::EdgeFan;
+        a.spanStart = 270; // left, up, right
+        a.anchorRadius = 40; // the clock
+        Menu m = testmenus::deep(5, 2);
+        for (const double zoom : {1.0, 1.4}) {
+            for (std::size_t slice = 0; slice < 5; ++slice) {
+                PieStateMachine pie;
+                const Point apex{683, 740};
+                pie.summon(m, apex, small, Mode::NodeChain, false, false, zoom, a);
+                const PieGeometry &root = pie.levels().front().geometry;
+                const Point p = pointAt(apex, sliceFor(root, slice)->center, (root.anchorRadius + root.radius) / 2);
+                pie.pointerPressed(p);
+                pie.pointerReleased(p);
+                QCOMPARE(pie.levels().size(), 2u);
+                const PieGeometry &g = pie.levels().back().geometry;
+                const QString where = QStringLiteral("zoom %1, slice %2").arg(zoom).arg(slice);
+                QVERIFY2(g.form == PieForm::Full, qPrintable(where));
+                const double reach = g.radius + pie.metrics().rimOverhang * zoom;
+                QVERIFY2(g.center.x - reach >= -1e-6 && g.center.y - reach >= -1e-6 && g.center.x + reach <= small.width + 1e-6
+                             && g.center.y + reach <= small.height + 1e-6,
+                         qPrintable(where));
+                QVERIFY2(distance(g.center, apex) >= root.anchorRadius + g.radius, qPrintable(where)); // the clock is clear
+            }
+        }
+    }
+
     // The rule's own test: the pointer goes all over the screen and past it,
     // past every rim and commit distance, with no activate input. Nothing is
     // selected, run, flipped, opened or closed; a held summon chooses only on
