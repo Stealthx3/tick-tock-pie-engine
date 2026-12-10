@@ -342,7 +342,7 @@ private Q_SLOTS:
         // A parent node: the mode-node plate's 40 beside a 220 rim (themes#98).
         QCOMPARE(metrics.value(QStringLiteral("nodeRadius")).toDouble(), 150.0 * 40 / 220);
         QCOMPARE(metrics.value(QStringLiteral("maxZoom")).toDouble(), 3.0);
-        QCOMPARE(metrics.size(), 13);
+        QCOMPARE(metrics.size(), 14); // with minSliceArc (LW-11)
         QCOMPARE(metrics.value(QStringLiteral("commitDistanceMm")).toDouble(), 16.0);
         QVERIFY(metrics.value(QStringLiteral("commitDistance")).toDouble() > 0); // pixels, for older hosts
         // The density is read from the screen unless the host sets it.
