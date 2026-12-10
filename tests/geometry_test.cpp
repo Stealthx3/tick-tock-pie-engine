@@ -509,7 +509,7 @@ private Q_SLOTS:
                     const PieGeometry g = layoutLevel(6, {}, at, screen, z, 0, 0, m, nullptr, anchored ? &a : nullptr);
                     QCOMPARE(int(g.form), int(PieForm::EdgeFan));
                     const HubTextBox box = hubTextBox(g);
-                    const QString where = QStringLiteral("zoom %1 at %2,%3%4").arg(z).arg(at.x).arg(at.y).arg(anchored ? " anchored" : "");
+                    const QString where = QStringLiteral("zoom %1 at %2,%3%4").arg(z).arg(at.x).arg(at.y).arg(anchored ? QStringLiteral(" anchored") : QString());
                     QVERIFY2(box.width > 0.6 * g.hubRadius, qPrintable(where));
                     const double dir = g.spanStart + g.span / 2;
                     const Point u{std::sin(dir * M_PI / 180), -std::cos(dir * M_PI / 180)};
