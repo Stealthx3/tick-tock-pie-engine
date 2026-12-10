@@ -2050,21 +2050,46 @@ private Q_SLOTS:
 
     void listFormEdgesAndLongMenus()
     {
-        // Near the right and bottom edges the list opens left of and above the
-        // pointer, still clear of it; a submenu with no room on the right opens
-        // on its parent's left.
+        // Near the right and bottom edges the list opens left of the pointer,
+        // moved up only as far as the bottom needs, still clear of it; a
+        // submenu with no room on the right opens on its parent's left.
         PieStateMachine pie;
         pie.setControlsAvailable(true);
         const Point at{1900, 1070};
         pie.summon(testmenus::deep(8, 2), at, screen, Mode::NodeChain, false, true, 1.0, std::nullopt, SummonForm::List);
         const PieGeometry root = pie.levels().front().geometry;
         QCOMPARE(root.center.x + root.width, at.x - 1);
-        QCOMPARE(root.center.y + root.rowHeight * 8, at.y - 1);
+        QCOMPARE(root.center.y + root.rowHeight * 8, screen.height); // flush with the bottom, not flipped above
         pie.step(1);
         pie.select();
         const PieGeometry &sub = pie.levels().back().geometry;
         QCOMPARE(sub.form, PieForm::List);
         QCOMPARE(sub.center.x + sub.width, root.center.x);
+
+        // Dolphin's empty-folder list (the integration's live check, 1b): a
+        // click at y 500 on a 768 px screen, a list too tall for the room
+        // below. It moves up just enough, so its top is as near the pointer
+        // as it can be; the pointer stays outside it, on its left.
+        {
+            const Rect laptop{0, 0, 1366, 768};
+            const Point click{700, 500};
+            PieStateMachine dolphin;
+            dolphin.summon(testmenus::flat(13), click, laptop, Mode::NodeChain, false, true, 1.0, std::nullopt, SummonForm::List);
+            const PieGeometry &g = dolphin.levels().front().geometry;
+            QCOMPARE(g.form, PieForm::List);
+            const double height = g.rowHeight * 13;
+            QVERIFY(click.y + height > laptop.height); // it does not fit below
+            QCOMPARE(g.center.y + height, laptop.height); // moved up only as far as needed
+            QVERIFY(g.center.y > click.y - height); // not flipped whole above the pointer
+            QCOMPARE(g.center.x, click.x + 1); // just right of the pointer
+            QVERIFY(hitTest(g, click).kind == Hit::Kind::None); // the pointer starts outside
+            dolphin.pointerReleased(click); // the held summon's release chooses nothing
+            QVERIFY(dolphin.isOpen());
+            // Room below: just past the pointer, as before.
+            PieStateMachine roomy;
+            roomy.summon(testmenus::flat(3), click, laptop, Mode::NodeChain, false, false, 1.0, std::nullopt, SummonForm::List);
+            QCOMPARE(roomy.levels().front().geometry.center.y, click.y + 1);
+        }
 
         // More than eight items stay a list (no A to Z reel), even with controls.
         PieStateMachine longMenu;
