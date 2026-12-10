@@ -223,18 +223,26 @@ void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, co
     const int nearCount = int(nearL) + int(nearR) + int(nearT) + int(nearB);
 
     if (nearCount >= 2 && (nearL != nearR) && (nearT != nearB)) {
-        // A corner: PLACEHOLDER quarter fan into the screen.
+        // A corner: a quarter fan into the screen, its apex in the screen's
+        // corner so both straight edges lie flush with the screen's edges
+        // (the maintainer's decision on XC-1, 2026-12-08). The hub stays, cut
+        // to the quarter on screen; its text goes inside that quarter
+        // (hubTextBox()).
         g.form = PieForm::CornerFan;
         g.span = 90;
         // The quarter that opens into the screen, clockwise.
         if (nearT && nearL) {
             g.spanStart = 90; // right to down
+            g.center = {left, top};
         } else if (nearT && nearR) {
             g.spanStart = 180; // down to left
+            g.center = {right, top};
         } else if (nearB && nearR) {
             g.spanStart = 270; // left to up
+            g.center = {right, bottom};
         } else {
             g.spanStart = 0; // up to right
+            g.center = {left, bottom};
         }
     } else if (nearCount >= 1 && !(nearL && nearR) && !(nearT && nearB)) {
         // One edge: a half circle facing into the screen. PLACEHOLDER: the
@@ -413,6 +421,74 @@ void fitArcOnScreen(PieGeometry &g, const PieGeometry &base, const Rect &screen,
             }
         }
     }
+}
+
+HubTextBox hubTextBox(const PieGeometry &g)
+{
+    HubTextBox box;
+    const double h = g.hubRadius;
+    box.center = g.center;
+    box.width = 1.6 * h; // a whole hub: most of its diameter
+    if (g.form == PieForm::EdgeFan) {
+        // A box of two lines wholly inside the visible half (the side the fan
+        // opens to): a margin past the diameter, its far corners on a circle
+        // just inside the hub. The box is upright whatever way the fan faces,
+        // so find the widest one along the fan's centre line (themes' check on
+        // XC-1: a box as wide as the hub ran off a left or right edge).
+        const double m = 0.08 * h;
+        const double t = 0.5 * h; // two lines at the look's sizes (PLACEHOLDER)
+        const double reach = 0.95 * h;
+        const double dir = g.spanStart + g.span / 2;
+        const Point u{std::sin(dir * degToRad), -std::cos(dir * degToRad)};
+        const auto fits = [&](double d, double w) {
+            const Point c{g.center.x + u.x * d, g.center.y + u.y * d};
+            for (const double dx : {-w / 2, w / 2}) {
+                for (const double dy : {-t / 2, t / 2}) {
+                    const Point q{c.x + dx, c.y + dy};
+                    const double along = (q.x - g.center.x) * u.x + (q.y - g.center.y) * u.y;
+                    if (distance(q, g.center) > reach || along < m) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        };
+        double bestW = 0, bestD = m + t / 2;
+        for (int k = 0; k <= 48; ++k) {
+            const double d = m + reach * k / 48.0;
+            double lo = 0, hi = 2 * reach;
+            for (int it = 0; it < 30; ++it) {
+                const double mid = (lo + hi) / 2;
+                (fits(d, mid) ? lo : hi) = mid;
+            }
+            if (lo > bestW + 1e-9) {
+                bestW = lo;
+                bestD = d;
+            }
+        }
+        box.center = pointAt(g.center, dir, bestD);
+        box.width = bestW;
+        box.height = t;
+    } else if (g.form == PieForm::CornerFan) {
+        // A box of two lines wholly inside the visible quarter: its far
+        // corner on a circle just inside the hub, a margin off both edges.
+        const double m = 0.08 * h;
+        const double t = 0.5 * h; // two lines at the look's sizes (PLACEHOLDER)
+        const double reach = 0.95 * h;
+        const double w = std::max(0.0, std::sqrt(std::max(0.0, reach * reach - (m + t) * (m + t))) - m);
+        // The quarter opens along spanStart and spanStart + 90; one is
+        // horizontal (90 or 270) and the other vertical (0 or 180).
+        const double a = norm(g.spanStart), b = norm(g.spanStart + 90);
+        const bool aHorizontal = std::fabs(std::sin(a * degToRad)) > 0.5;
+        const double horizontal = aHorizontal ? a : b, vertical = aHorizontal ? b : a;
+        box.center = pointAt(pointAt(g.center, horizontal, m + w / 2), vertical, m + t / 2);
+        box.width = w;
+        box.height = t;
+    }
+    if (box.height <= 0) {
+        box.height = g.form == PieForm::EdgeFan ? 0.5 * h : 1.2 * h;
+    }
+    return box;
 }
 
 Point platePosition(const PieGeometry &g, double gap)
