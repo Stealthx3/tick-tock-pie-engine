@@ -1853,6 +1853,60 @@ private Q_SLOTS:
         QCOMPARE(anchored.summonForm(), SummonForm::Auto);
         QCOMPARE(anchored.levels().front().geometry.form, PieForm::Full);
     }
+
+    // Rule 2.41 everywhere (the maintainer, 2026-12-10): a Shift+right-click
+    // opens any pie as its classic list; a plain right-click opens the pie;
+    // an explicit form wins over the trigger either way.
+    void shiftRightClickOpensTheList()
+    {
+        const SummonTrigger shiftRight{true, true}, right{true, false}, shiftLeft{false, true}, none{};
+        static_assert(summonFormFor(SummonForm::Auto, SummonTrigger{true, true}) == SummonForm::List);
+        QCOMPARE(summonFormFor(SummonForm::Auto, shiftRight), SummonForm::List);
+        QCOMPARE(summonFormFor(SummonForm::Auto, right), SummonForm::Auto);
+        QCOMPARE(summonFormFor(SummonForm::Auto, shiftLeft), SummonForm::Auto); // Shift alone is not the context click
+        QCOMPARE(summonFormFor(SummonForm::Auto, none), SummonForm::Auto);
+        QCOMPARE(summonFormFor(SummonForm::Pie, shiftRight), SummonForm::Pie); // explicit pie
+        QCOMPARE(summonFormFor(SummonForm::List, none), SummonForm::List); // explicit list
+
+        // Pie lays out as Auto does: same forms, same anchor.
+        Anchor a;
+        a.form = PieForm::EdgeFan;
+        for (const SummonForm f : {SummonForm::Auto, SummonForm::Pie}) {
+            PieStateMachine pie;
+            pie.summon(testmenus::deep(5, 2), {960, 540}, screen, Mode::NodeChain, false, false, 1.0, std::nullopt, f);
+            QCOMPARE(pie.levels().front().geometry.form, PieForm::Full);
+            pie.step(1);
+            pie.select();
+            QCOMPARE(pie.levels().back().geometry.form, PieForm::Full);
+            PieStateMachine fan;
+            fan.summon(testmenus::flat(4), {960, 1040}, screen, Mode::NodeChain, false, false, 1.0, a, f);
+            QCOMPARE(fan.levels().front().geometry.form, PieForm::EdgeFan);
+        }
+        // The list keeps the items, their order, submenus and states.
+        Menu m = testmenus::deep(5, 2);
+        m.root.items[1].enabled = false;
+        m.root.items[3].control.type = ControlType::Flip;
+        m.root.items[3].items.clear();
+        m.root.items[3].checked = true;
+        PieStateMachine list;
+        list.summon(m, {960, 540}, screen, Mode::NodeChain, false, false, 1.0, a, summonFormFor(SummonForm::Auto, shiftRight));
+        const PieGeometry &g = list.levels().front().geometry;
+        QCOMPARE(g.form, PieForm::List);
+        QCOMPARE(g.slices.size(), 5u);
+        for (std::size_t i = 0; i < 5; ++i) {
+            QCOMPARE(g.slices[i].index, i);
+        }
+        QVERIFY(!g.slices[1].enabled);
+        QVERIFY(list.levels().front().item->items[3].checked);
+        list.step(1);
+        list.select(); // the first row's submenu opens as a list
+        QCOMPARE(list.levels().size(), 2u);
+        QCOMPARE(list.levels().back().geometry.form, PieForm::List);
+        list.back(); // Esc: back a level, then closed
+        QCOMPARE(list.levels().size(), 1u);
+        list.back();
+        QVERIFY(!list.isOpen());
+    }
 };
 
 QTEST_GUILESS_MAIN(StateMachineTest)

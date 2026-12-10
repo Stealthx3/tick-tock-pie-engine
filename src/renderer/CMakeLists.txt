@@ -12,6 +12,7 @@ target_sources(TickTockPieEngineQml PRIVATE
     piecontroller.cpp piecontroller.h
     pieicon.cpp pieicon.h
     rememberedzoom.cpp rememberedzoom.h
+    triggerwatch.cpp triggerwatch.h
 )
 # The engine's settings, generated from ticktock-pie.kcfg (KConfigXT,
 # decided 2026-12-01): PieSettings, on ticktockrc [Pie][Zoom].
