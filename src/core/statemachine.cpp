@@ -190,7 +190,19 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
         enabled.push_back(c.enabled && choosable(c));
     }
     if (m_levels[i].inPlace) {
-        return layoutInPlace(item.isSubmenu() ? PieForm::Reel : PieForm::Control, item.items.size(), enabled, at, m_screen, m_zoom, m_metrics);
+        const PieForm form = item.isSubmenu() ? PieForm::Reel : PieForm::Control;
+        PieGeometry g = layoutInPlace(form, item.items.size(), enabled, at, m_screen, m_zoom, m_metrics);
+        // In the place of an anchored pie (the Timepiece's Move, a reel of
+        // ten): clear of the host's widget and band like a submenu beside it
+        // (LW-70; timepiece#136): its rim and overhang off the widget's
+        // circle and the host's rect, the shortest clear way, on screen.
+        if (m_anchor && m_levels[0].geometry.form != PieForm::List) {
+            const Point c = besideAnchor(g.center, g.radius + m_metrics.rimOverhang * m_zoom);
+            if (c.x != g.center.x || c.y != g.center.y) {
+                g = layoutInPlace(form, item.items.size(), enabled, c, m_screen, m_zoom, m_metrics);
+            }
+        }
+        return g;
     }
     if (m_form == SummonForm::List) {
         return layoutListFormLevel(i, at, enabled);
@@ -232,7 +244,7 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
     }
     const Anchor *anchor = i == 0 && m_anchor ? &*m_anchor : nullptr;
     if (i == 1 && m_anchor && m_mode == Mode::NodeChain && !m_levels[0].inPlace && m_levels[0].geometry.form != PieForm::List) {
-        at = besideAnchor(at, pull);
+        at = besideAnchor(at, (m_metrics.radius + std::max(m_metrics.rimOverhang, pull)) * m_zoom);
     }
     PieGeometry g = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor, pull);
     // A fan in its own order (tick-tock-themes' layouts per form): the form
@@ -842,7 +854,7 @@ void PieStateMachine::openInPlace(std::size_t slice)
     notify();
 }
 
-Point PieStateMachine::besideAnchor(Point at, double pull) const
+Point PieStateMachine::besideAnchor(Point at, double reach) const
 {
     // A submenu of a pie anchored on a host widget (The Timepiece's clock and
     // band, rule 4.2) opens as a whole pie on screen and clear of the widget,
@@ -852,7 +864,6 @@ Point PieStateMachine::besideAnchor(Point at, double pull) const
     // margin clear of the widget's circle and of the host's rect if it gave
     // one; of the points that do, the nearest to where it would open.
     const PieGeometry &root = m_levels[0].geometry;
-    const double reach = (m_metrics.radius + std::max(m_metrics.rimOverhang, pull)) * m_zoom;
     const double margin = m_metrics.hubEdgeMargin;
     const double left = m_screen.x, top = m_screen.y, right = m_screen.x + m_screen.width, bottom = m_screen.y + m_screen.height;
     const auto inside = [&](Point p) {
