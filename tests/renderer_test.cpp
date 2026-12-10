@@ -324,12 +324,16 @@ private Q_SLOTS:
         QCOMPARE(level.value(QStringLiteral("y")).toDouble(), 770.0);
         QCOMPARE(level.value(QStringLiteral("form")).toInt(), 1); // EdgeFan
         // Its hub text sits above the apex, in the hub's visible half (so
-        // The Timepiece at the fan's base doesn't cover it): along the fan's
-        // centre line, half the hub's radius out.
+        // The Timepiece at the fan's base doesn't cover it): on the fan's
+        // centre line, out from the apex but inside the hub, in a box that
+        // fits that half (XC-1, themes' check).
         const qreal mid = (level.value(QStringLiteral("spanStart")).toReal() + level.value(QStringLiteral("span")).toReal() / 2) * M_PI / 180;
-        const qreal along = level.value(QStringLiteral("hubRadius")).toReal() * 0.5;
-        QCOMPARE(level.value(QStringLiteral("hubTextX")).toReal(), level.value(QStringLiteral("x")).toReal() + along * std::sin(mid));
-        QCOMPARE(level.value(QStringLiteral("hubTextY")).toReal(), level.value(QStringLiteral("y")).toReal() - along * std::cos(mid));
+        const qreal tx = level.value(QStringLiteral("hubTextX")).toReal() - level.value(QStringLiteral("x")).toReal();
+        const qreal ty = level.value(QStringLiteral("hubTextY")).toReal() - level.value(QStringLiteral("y")).toReal();
+        const qreal along = tx * std::sin(mid) - ty * std::cos(mid);
+        QVERIFY(std::abs(tx * std::cos(mid) + ty * std::sin(mid)) < 1e-6); // on the centre line
+        QVERIFY(along > 0 && along < level.value(QStringLiteral("hubRadius")).toReal());
+        QVERIFY(level.value(QStringLiteral("hubTextWidth")).toReal() < 2 * level.value(QStringLiteral("hubRadius")).toReal());
         // The fan's radius is what metrics says, times the zoom: what The
         // Timepiece checks before it summons (fit or flip).
         const QVariantMap metrics = pie->property("metrics").toMap();
