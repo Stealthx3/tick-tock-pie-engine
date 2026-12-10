@@ -430,9 +430,45 @@ HubTextBox hubTextBox(const PieGeometry &g)
     box.center = g.center;
     box.width = 1.6 * h; // a whole hub: most of its diameter
     if (g.form == PieForm::EdgeFan) {
-        // In the visible half, half the radius out along the centre line.
-        box.center = pointAt(g.center, g.spanStart + g.span / 2, h * 0.5);
-        box.width = 2 * std::sqrt(h * h - 0.25 * h * h) * 0.9;
+        // A box of two lines wholly inside the visible half (the side the fan
+        // opens to): a margin past the diameter, its far corners on a circle
+        // just inside the hub. The box is upright whatever way the fan faces,
+        // so find the widest one along the fan's centre line (themes' check on
+        // XC-1: a box as wide as the hub ran off a left or right edge).
+        const double m = 0.08 * h;
+        const double t = 0.5 * h; // two lines at the look's sizes (PLACEHOLDER)
+        const double reach = 0.95 * h;
+        const double dir = g.spanStart + g.span / 2;
+        const Point u{std::sin(dir * degToRad), -std::cos(dir * degToRad)};
+        const auto fits = [&](double d, double w) {
+            const Point c{g.center.x + u.x * d, g.center.y + u.y * d};
+            for (const double dx : {-w / 2, w / 2}) {
+                for (const double dy : {-t / 2, t / 2}) {
+                    const Point q{c.x + dx, c.y + dy};
+                    const double along = (q.x - g.center.x) * u.x + (q.y - g.center.y) * u.y;
+                    if (distance(q, g.center) > reach || along < m) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        };
+        double bestW = 0, bestD = m + t / 2;
+        for (int k = 0; k <= 48; ++k) {
+            const double d = m + reach * k / 48.0;
+            double lo = 0, hi = 2 * reach;
+            for (int it = 0; it < 30; ++it) {
+                const double mid = (lo + hi) / 2;
+                (fits(d, mid) ? lo : hi) = mid;
+            }
+            if (lo > bestW + 1e-9) {
+                bestW = lo;
+                bestD = d;
+            }
+        }
+        box.center = pointAt(g.center, dir, bestD);
+        box.width = bestW;
+        box.height = t;
     } else if (g.form == PieForm::CornerFan) {
         // A box of two lines wholly inside the visible quarter: its far
         // corner on a circle just inside the hub, a margin off both edges.

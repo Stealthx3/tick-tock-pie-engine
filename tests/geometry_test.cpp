@@ -493,6 +493,39 @@ private Q_SLOTS:
         }
     }
 
+    // Themes' check on XC-1: an edge fan's hub shows only its half on the
+    // fan's side; the text box lies wholly in that half, at all four edges
+    // (summoned, and anchored with the apex on the edge) and three zooms.
+    void edgeFanHubTextStaysInTheVisibleHalf()
+    {
+        const std::vector<std::pair<Point, double>> edges{{{960, 0}, 90}, {{1920, 540}, 180}, {{960, 1080}, 270}, {{0, 540}, 0}};
+        for (double z : {0.5, 1.0, 2.0}) {
+            for (const auto &[at, spanStart] : edges) {
+                Anchor a;
+                a.form = PieForm::EdgeFan;
+                a.spanStart = spanStart;
+                a.hubless = false;
+                for (const bool anchored : {false, true}) {
+                    const PieGeometry g = layoutLevel(6, {}, at, screen, z, 0, 0, m, nullptr, anchored ? &a : nullptr);
+                    QCOMPARE(int(g.form), int(PieForm::EdgeFan));
+                    const HubTextBox box = hubTextBox(g);
+                    const QString where = QStringLiteral("zoom %1 at %2,%3%4").arg(z).arg(at.x).arg(at.y).arg(anchored ? " anchored" : "");
+                    QVERIFY2(box.width > 0.6 * g.hubRadius, qPrintable(where));
+                    const double dir = g.spanStart + g.span / 2;
+                    const Point u{std::sin(dir * M_PI / 180), -std::cos(dir * M_PI / 180)};
+                    for (const double dx : {-box.width / 2, box.width / 2}) {
+                        for (const double dy : {-box.height / 2, box.height / 2}) {
+                            const Point c{box.center.x + dx, box.center.y + dy};
+                            QVERIFY2(distance(c, g.center) < g.hubRadius, qPrintable(where)); // inside the hub
+                            QVERIFY2((c.x - g.center.x) * u.x + (c.y - g.center.y) * u.y > 0, qPrintable(where)); // on the fan's side
+                            QVERIFY2(c.x >= 0 && c.y >= 0 && c.x <= screen.width && c.y <= screen.height, qPrintable(where));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     void anchoredFans_data()
     {
         QTest::addColumn<double>("x");

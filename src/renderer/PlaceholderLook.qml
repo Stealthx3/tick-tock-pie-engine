@@ -597,9 +597,10 @@ Item {
             // A fan's text sits in the visible half of its hub (hubTextX/Y).
             anchors.horizontalCenterOffset: hub.lv ? (hub.lv.hubTextX ?? hub.lv.x) - hub.lv.x : 0
             anchors.verticalCenterOffset: hub.lv && hub.lv.hollow ? parent.height * 0.3 : (hub.lv ? (hub.lv.hubTextY ?? hub.lv.y) - hub.lv.y : 0)
-            // In a corner fan the hub is cut to the quarter on screen: the
-            // text keeps to the box the engine gives (XC-1, hubTextWidth).
-            readonly property bool inCorner: hub.lv !== null && hub.lv.form === PieController.CornerFan
+            // In a fan only part of the hub shows (a half at an edge, a
+            // quarter in a corner): the text keeps to the box the engine
+            // gives (XC-1, hubTextWidth).
+            readonly property bool inCorner: hub.lv !== null && (hub.lv.form === PieController.CornerFan || hub.lv.form === PieController.EdgeFan)
             width: inCorner ? (hub.lv.hubTextWidth ?? parent.width * 0.8) : parent.width * 0.8
             // An aimed app previews its icon above its name (rule 1.3).
             PieIcon {
