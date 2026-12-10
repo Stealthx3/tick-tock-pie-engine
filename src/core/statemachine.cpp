@@ -392,7 +392,7 @@ void PieStateMachine::pointerMoved(Point p)
     }
     // A hub that leads home reads "Home" while the pointer is over it.
     const PieGeometry &g = m_levels.back().geometry;
-    const bool leadsHome = !m_isHome || m_levels.size() > 1 || hubLeadsBack();
+    const bool leadsHome = m_isHome ? (m_levels.size() > 1 || hubLeadsBack()) : m_homeAvailable;
     // A level opens with the pointer often already in its hub (a fan from the
     // Timepiece's band, a submenu at the stroke's end): the hub offers home
     // only once the pointer has left it since (the Timepiece's walk; rule
@@ -632,7 +632,7 @@ void PieStateMachine::home()
         return;
     }
     if (!m_isHome) {
-        if (m_cb.homeRequested) {
+        if (m_homeAvailable && m_cb.homeRequested) {
             m_cb.homeRequested();
         }
         return;
@@ -940,6 +940,18 @@ void PieStateMachine::setControlsAvailable(bool available)
     }
 }
 
+void PieStateMachine::setHomeAvailable(bool available)
+{
+    if (available == m_homeAvailable) {
+        return;
+    }
+    m_homeAvailable = available;
+    if (!available && m_hubAimed && !m_isHome) {
+        m_hubAimed = false;
+        notify();
+    }
+}
+
 void PieStateMachine::chooseItem(std::size_t index)
 {
     if (!m_open || m_levels.empty() || index >= m_levels.back().item->items.size()) {
@@ -1021,7 +1033,7 @@ bool PieStateMachine::setChecked(const std::vector<std::string> &path, bool chec
     if (!item) {
         return false;
     }
-    if (!item->isFlip()) {
+    if (item->gap || (!item->isFlip() && item->control.type != ControlType::None)) {
         return false;
     }
     if (item->checked != checked) {

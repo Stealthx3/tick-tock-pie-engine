@@ -48,6 +48,15 @@ std::string writeMenu(const Menu &menu, bool pretty = true);
 /// keyed by its whole layout entry, so give such items that entry as id).
 /// Call it whenever the menu is built, so changes written with
 /// KConfig::Notify show at the next summon. Reads only; changes nothing else.
+/// The full pie's slot order for `pieId` (each entry "item:<id>", an app
+/// or folder entry, or "empty"): the person's stored `[Layouts] <pie id>`
+/// in ticktockrc, else the descriptor's `layout`. A stored list that places
+/// no slice (every slot "empty") counts as not set and logs a warning, so a
+/// pie emptied in the settings page opens with its default contents (audit
+/// TH-32); applyPieLayouts() treats the fan and corner lists the same way.
+/// Empty when neither has one. Owners build their `items` from it.
+std::vector<std::string> pieLayout(const std::string &pieId, const std::string &configFile = {}, const std::string &descriptorFile = {});
+
 void applyPieLayouts(Menu &menu, const std::string &pieId, const std::string &configFile = {}, const std::string &descriptorFile = {});
 
 } // namespace ticktock::pieengine
