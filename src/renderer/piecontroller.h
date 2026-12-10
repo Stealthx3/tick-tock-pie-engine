@@ -153,12 +153,14 @@ public:
     explicit PieController(QObject *parent = nullptr);
     ~PieController() override;
 
-    // Every summon call takes a last, optional `zoomKey`: which pie this is,
+    // Every summon call takes an optional `zoomKey`: which pie this is,
     // for its remembered zoom (RememberedZoom, docs/zoom.md). Empty: the
     // controller's zoomKey, and when that is empty too, the menu root's id.
 
     /// For hosts in C++. `form` List: every level a list (rule 2.41; see
-    /// ticktock::pieengine::SummonForm).
+    /// ticktock::pieengine::SummonForm). Auto becomes List when the summon
+    /// comes from a Shift+right-click (summonFormFor(), "Shift+right-click"
+    /// below); Pie never does.
     void summon(const ticktock::pieengine::Menu &menu,
                 QPointF at,
                 Mode mode,
@@ -167,13 +169,20 @@ public:
                 const QString &zoomKey = QString(),
                 ticktock::pieengine::SummonForm form = ticktock::pieengine::SummonForm::Auto);
 
+    /// Shift+right-click (rule 2.41 everywhere; the maintainer, 2026-12-10):
+    /// every summon call takes a last, optional `form`. "auto" (or empty)
+    /// opens the usual pies, or the classic list when the summon comes from a
+    /// right-button press or its release with Shift held: the engine watches
+    /// its process's pointer events and reads the button and the modifiers
+    /// from the event itself, so a host that summons in that event's handler
+    /// needs nothing more. "list" always opens the list, "pie" never does (an
+    /// explicit form wins); anything else is refused with lastError. As a
+    /// list, a fan or ring opens beside its apex or content.
+    /// (docs/menu-model.md, "The List form".)
+
     /// For QML: a menu document (docs/menu-model.md). Returns false and sets
-    /// lastError when the document is refused. `form`: "auto" (or empty), the
-    /// usual pies; "list", the whole menu as a themed list beside (x, y), for
-    /// rule 2.41 (Shift held on a right-click, per app, or system-wide for
-    /// screen-reader users). Anything else is refused. The fan and ring calls
-    /// have no list form: a list replaces the placed shape, so a host opens it
-    /// with this call at the pointer (docs/menu-model.md, "The List form").
+    /// lastError when the document is refused. `form`: see above; "list" is
+    /// the whole menu as a themed list beside (x, y).
     Q_INVOKABLE bool summonJson(const QString &json,
                                 qreal x,
                                 qreal y,
@@ -190,7 +199,8 @@ public:
                         Mode mode,
                         bool isHome,
                         bool buttonHeld = false,
-                        const QString &zoomKey = QString());
+                        const QString &zoomKey = QString(),
+                        ticktock::pieengine::SummonForm form = ticktock::pieengine::SummonForm::Auto);
 
     /// For QML: a menu document opened as a fan with its apex at (x, y), in
     /// `form` (EdgeFan or CornerFan) starting at `spanStart` degrees clockwise
@@ -218,7 +228,8 @@ public:
                                    const QString &zoomKey = QString(),
                                    qreal anchorRadius = -1,
                                    bool slicesUnderAnchor = true,
-                                   const QRectF &hostRect = QRectF());
+                                   const QRectF &hostRect = QRectF(),
+                                   const QString &summonForm = QString());
 
     /// For QML: a menu document opened as a hollow ring (rule 2.32) around
     /// content that must stay in view, the rectangle (x, y, width, height):
@@ -235,7 +246,8 @@ public:
                                     Mode mode,
                                     bool isHome,
                                     bool buttonHeld = false,
-                                    const QString &zoomKey = QString());
+                                    const QString &zoomKey = QString(),
+                                    const QString &form = QString());
 
     Q_INVOKABLE void pointerMoved(qreal x, qreal y);
     Q_INVOKABLE void pointerPressed(qreal x, qreal y);
@@ -390,6 +402,8 @@ private:
     bool m_swappedIn = false;
     /// Moves a pending swapIn onto the summon being made.
     void takeSwapIn();
+    /// Reads a summon call's `form`; false (and lastError) for an unknown one.
+    bool readForm(const QString &form, ticktock::pieengine::SummonForm &out);
     bool m_rememberZoom = true;
     QString m_zoomKey;
     QString m_activeZoomKey;

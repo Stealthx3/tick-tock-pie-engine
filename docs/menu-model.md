@@ -56,12 +56,23 @@ Only a host that draws and drives controls (tick-tock-controls' `ControlHost`) t
 
 ### The List form
 
-A host can summon any menu as a themed list instead of pies (rule 2.41: with Shift held on a right-click, per app, or system-wide for screen-reader users). The menu document is the same; only the form changes. From QML, `summonJson(json, x, y, mode, isHome, buttonHeld, zoomKey, "list")`; from C++, `summon(..., SummonForm::List)`. `"auto"` (or empty) is the usual pie, and any other value is refused with `lastError`. `PieController.listForm` says which form the open menu has.
+A host can summon any menu as a themed list instead of pies (rule 2.41: with Shift held on a right-click, per app, or system-wide for screen-reader users). The menu document is the same; only the form changes. `PieController.listForm` says which form the open menu has.
+
+**Shift+right-click, everywhere (the maintainer, 2026-12-10).** Any pie summoned from a right-button press, or its release, with Shift held opens as its list, in every component, with no code of the component's own: the engine watches its process's pointer events and takes the button and the modifiers from the event itself (not from a keyboard query, which a surface without keyboard focus cannot make on Wayland). A summon counts as triggered by the newest button press or release of the process if it comes within 300 ms of it (PLACEHOLDER); hosts summon in that event's handler, or in a handler of `PieInputArea.summonRequested`, which tick-tock-input emits from it. A plain right-click, a left-click and a summon with no pointer event of its own (Meta, a timer, D-Bus) open the pie.
+
+**The `form` argument.** Every summon call takes it last: `summonJson(json, x, y, mode, isHome, buttonHeld, zoomKey, form)`, `summonFanJson(…, anchorRadius, slicesUnderAnchor, hostRect, form)`, `summonRingJson(…, buttonHeld, zoomKey, form)`; from C++, `summon(…, SummonForm)` and `summonAnchored(…, zoomKey, SummonForm)`.
+- `"auto"` (or empty; `SummonForm::Auto`): the usual pie, or the list on a Shift+right-click.
+- `"list"` (`SummonForm::List`): always the list. For a host that knows Shift was held when the engine's process could not see it: a summon from another process (context-pies' Qt bridge, the KWin title-bar hook, a D-Bus summon method) or from an event that does not reach a Qt window of this process. It passes `"list"` when that event had Shift and the right button, as `summonFormFor()` decides.
+- `"pie"` (`SummonForm::Pie`): always pies, whatever the trigger.
+- Anything else is refused with `lastError`.
+
+Pies opened from a surface without keyboard focus are the one gap: Wayland sends the modifiers only to the client with keyboard focus, so a click on such a surface (a layer-shell panel that does not take focus) may carry no Shift. Such a host passes `"list"` from what it knows, or the engine adds a keyboard-state source; an open point (`docs/status.md`).
 
 - Every level is a list: the root, every submenu and levels of more than eight (no A to Z reel). Control slices still open in the list's place (rule 2.7); flip and pull slices behave as in a pie.
 - Placement, as a classic menu (interpretation; the design documents do not draw it): the first list opens just right of and below the summon point, or left of it or above it where the screen has no room, so the pointer always starts outside it. A held summon press released there chooses nothing and the list stays open; a press dragged onto a row and released there chooses it. A submenu opens beside its row, on its parent's left where the right has no room. Only the newest list takes the pointer; Back (Esc) returns to the one before.
 - Zoom: the list scales with the menu's remembered zoom, under the same key as its pie (`docs/zoom.md`). A host that wants a separate size passes its own key.
-- The fan and ring summons (`summonFanJson`, `summonRingJson`) have no list form: a list replaces the placed shape, so a host opens it with `summonJson` at the pointer.
+- A fan or ring summoned as a list drops its shape: a fan's list opens beside its apex, a ring's beside the content it would have ringed, from the content's top right corner (interpretation).
+- Accessibility: each list is a `PopupMenu` of `MenuItem`s with their states, as any level (`docs/accessibility.md`); from the keyboard, as in a pie, tick-tock-input's keys call `step` (row by row, skipping dimmed rows), `select` and `back` (Esc: back a level, then closed; rule 1.12).
 
 ## The document
 

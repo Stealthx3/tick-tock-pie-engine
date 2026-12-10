@@ -258,7 +258,7 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
         if (m_metrics.backSlice) {
             addBackSlice(g, back);
         } else {
-            offsetFromBack(g, back);
+            offsetFromBack(g, back, m_metrics);
         }
     }
     return g;

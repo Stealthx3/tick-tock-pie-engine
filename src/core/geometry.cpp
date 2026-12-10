@@ -325,24 +325,50 @@ void addBackSlice(PieGeometry &g, double backAngle)
     g.back.to = g.back.center + width / 2;
 }
 
-void offsetFromBack(PieGeometry &g, double backAngle)
+void offsetFromBack(PieGeometry &g, double backAngle, const Metrics &m)
 {
     const std::size_t n = g.slices.size();
     if (g.form != PieForm::Full || g.hollow || n < 2 || !std::isfinite(backAngle)) {
         return;
     }
     const double width = 360.0 / double(n);
+    const double floor = std::max(0.0, m.minSliceArc);
     for (std::size_t k = 0; k < n; ++k) {
         SliceGeometry &s = g.slices[k];
         const double off = std::remainder(backAngle - s.center, 360.0);
         if (std::fabs(off) >= width / 4) {
             continue;
         }
-        // It now starts at the back direction; its neighbour takes the rest.
-        const double newFrom = s.center + off;
+        // A boundary goes at the back direction, and the slice keeps the
+        // larger of its two parts (audit LW-69: a parent off the grid left
+        // the Timepiece's Detailed 27 degrees wide). Should that part still
+        // be under the floor, it takes the rest from the neighbour on its far
+        // side while that one stays at the floor too. Deltas, not absolute
+        // angles, so a slice that wraps past 360 keeps its own frame.
         SliceGeometry &before = g.slices[(k + n - 1) % n];
-        before.to += newFrom - s.from;
-        s.from = newFrom;
+        SliceGeometry &after = g.slices[(k + 1) % n];
+        const double back = s.center + off;
+        if (off > 0) {
+            // Back lies clockwise of the centre: keep from..back.
+            const double larger = back - s.from;
+            const double room = std::max(0.0, (before.to - before.from) - floor);
+            const double kept = larger + std::min(std::max(0.0, floor - larger), room);
+            const double newFrom = back - kept;
+            before.to += newFrom - s.from;
+            s.from = newFrom;
+            after.from += back - s.to;
+            s.to = back;
+        } else {
+            // Back lies counterclockwise (or on the centre): keep back..to.
+            const double larger = s.to - back;
+            const double room = std::max(0.0, (after.to - after.from) - floor);
+            const double kept = larger + std::min(std::max(0.0, floor - larger), room);
+            const double newTo = back + kept;
+            after.from += newTo - s.to;
+            s.to = newTo;
+            before.to += back - s.from;
+            s.from = back;
+        }
         s.center = norm((s.from + s.to) / 2);
         return;
     }

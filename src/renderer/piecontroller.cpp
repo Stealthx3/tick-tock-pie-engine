@@ -6,6 +6,7 @@
 #include "activepie.h"
 #include "contextmenuguard.h"
 #include "rememberedzoom.h"
+#include "triggerwatch.h"
 
 #include <algorithm>
 #include <cmath>
@@ -58,6 +59,7 @@ PieController::PieController(QObject *parent)
     : QObject(parent)
 {
     ContextMenuGuard::install(); // already done when the plugin loaded; cheap
+    TriggerWatch::ensureWatching(); // Shift+right-click: the list (rule 2.41)
     Callbacks cb;
     cb.changed = [this] {
         const bool controlNow = m_engine.isOpen() && m_engine.controlActive();
@@ -113,6 +115,9 @@ void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome,
     ActivePie::claim(this);
     applyHomeEnabled();
     takeSwapIn();
+    // Rule 2.41 everywhere: a Shift+right-click summon opens the list, unless
+    // the host asked for a form (summonFormFor()).
+    form = summonFormFor(form, TriggerWatch::current());
     m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), std::nullopt, form);
     notePointer(at.x(), at.y());
 }
@@ -120,11 +125,7 @@ void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome,
 bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey, const QString &form)
 {
     SummonForm summonForm = SummonForm::Auto;
-    if (form == QLatin1String("list")) {
-        summonForm = SummonForm::List;
-    } else if (!form.isEmpty() && form != QLatin1String("auto")) {
-        m_lastError = QStringLiteral("unknown form \"%1\": \"auto\" or \"list\"").arg(form);
-        Q_EMIT errorChanged();
+    if (!readForm(form, summonForm)) {
         return false;
     }
     const MenuReadResult r = readMenu(json.toStdString());
@@ -137,7 +138,23 @@ bool PieController::summonJson(const QString &json, qreal x, qreal y, Mode mode,
     return true;
 }
 
-void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor &anchor, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey)
+bool PieController::readForm(const QString &form, SummonForm &out)
+{
+    if (form.isEmpty() || form == QLatin1String("auto")) {
+        out = SummonForm::Auto;
+    } else if (form == QLatin1String("list")) {
+        out = SummonForm::List;
+    } else if (form == QLatin1String("pie")) {
+        out = SummonForm::Pie;
+    } else {
+        m_lastError = QStringLiteral("unknown form \"%1\": \"auto\", \"list\" or \"pie\"").arg(form);
+        Q_EMIT errorChanged();
+        return false;
+    }
+    return true;
+}
+
+void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor &anchor, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey, SummonForm form)
 {
     updateDensity();
     AnimationSpeed::instance()->reload(); // where no D-Bus carried a change
@@ -147,7 +164,14 @@ void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor 
     ActivePie::claim(this);
     applyHomeEnabled();
     takeSwapIn();
-    m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), anchor);
+    form = summonFormFor(form, TriggerWatch::current());
+    if (form == SummonForm::List && anchor.hollow) {
+        // A list beside the content it would have ringed, not over it
+        // (interpretation): from the content's top right corner.
+        apex = {anchor.target.x + anchor.target.width, anchor.target.y};
+    }
+    // As a list, the anchor is dropped: the list opens beside the apex.
+    m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), anchor, form);
 }
 
 bool PieController::summonFanJson(const QString &json,
@@ -163,8 +187,13 @@ bool PieController::summonFanJson(const QString &json,
                                   const QString &zoomKey,
                                   qreal anchorRadius,
                                   bool slicesUnderAnchor,
-                                  const QRectF &hostRect)
+                                  const QRectF &hostRect,
+                                  const QString &summonForm)
 {
+    SummonForm asked = SummonForm::Auto;
+    if (!readForm(summonForm, asked)) {
+        return false;
+    }
     if (form != EdgeFan && form != CornerFan) {
         m_lastError = QStringLiteral("an anchored pie is an EdgeFan or a CornerFan");
         Q_EMIT errorChanged();
@@ -186,12 +215,26 @@ bool PieController::summonFanJson(const QString &json,
     if (hostRect.isValid()) {
         anchor.hostRect = {hostRect.x(), hostRect.y(), hostRect.width(), hostRect.height()};
     }
-    summonAnchored(*r.menu, {x, y}, anchor, mode, isHome, buttonHeld, zoomKey);
+    summonAnchored(*r.menu, {x, y}, anchor, mode, isHome, buttonHeld, zoomKey, asked);
     return true;
 }
 
-bool PieController::summonRingJson(const QString &json, qreal x, qreal y, qreal width, qreal height, bool plate, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey)
+bool PieController::summonRingJson(const QString &json,
+                                   qreal x,
+                                   qreal y,
+                                   qreal width,
+                                   qreal height,
+                                   bool plate,
+                                   Mode mode,
+                                   bool isHome,
+                                   bool buttonHeld,
+                                   const QString &zoomKey,
+                                   const QString &form)
 {
+    SummonForm asked = SummonForm::Auto;
+    if (!readForm(form, asked)) {
+        return false;
+    }
     const MenuReadResult r = readMenu(json.toStdString());
     if (!r.menu) {
         m_lastError = q(r.errors.empty() ? std::string("unreadable menu") : r.errors.front());
@@ -203,7 +246,7 @@ bool PieController::summonRingJson(const QString &json, qreal x, qreal y, qreal 
     anchor.hollow = true;
     anchor.target = {x, y, width, height};
     anchor.hubless = plate;
-    summonAnchored(*r.menu, {x + width / 2, y + height / 2}, anchor, mode, isHome, buttonHeld, zoomKey);
+    summonAnchored(*r.menu, {x + width / 2, y + height / 2}, anchor, mode, isHome, buttonHeld, zoomKey, asked);
     return true;
 }
 

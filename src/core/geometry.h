@@ -258,13 +258,15 @@ void addBackSlice(PieGeometry &g, double backAngle);
 
 /// Offsets a child slice that points back at the previous node (decided
 /// 2026-12-01, 32; the slice is hard to hit there). In a whole pie, the slice
-/// whose direction lies within a quarter of a sector of `backAngle` gives up
-/// its counterclockwise part: it now starts at the back direction, and its
-/// counterclockwise neighbour runs up to it. Every other slice keeps its
-/// direction, so a default in line with the stroke stays one straight stroke
-/// away; with an odd count the back direction already falls between two
-/// slices and nothing moves. Only for PieForm::Full.
-void offsetFromBack(PieGeometry &g, double backAngle);
+/// whose direction lies within a quarter of a sector of `backAngle` is split
+/// there and keeps the larger part: it ends at the back direction when that
+/// lies clockwise of its direction, else starts there, and the neighbour on
+/// the back side runs up to it (audit LW-69). No slice ends up narrower than
+/// Metrics::minSliceArc: a kept part under it takes the rest from the far
+/// neighbour. Every other slice keeps its direction, so a default in line
+/// with the stroke stays one straight stroke away; with the back direction
+/// between two slices nothing moves. Only for PieForm::Full.
+void offsetFromBack(PieGeometry &g, double backAngle, const Metrics &m = Metrics{});
 
 /// Shapes a child ring (`ring` > 0, laid out by layoutLevel()) as a short
 /// arc outside the slice it came from (decided 2026-12-04): its slices take

@@ -548,6 +548,67 @@ private Q_SLOTS:
         }
     }
 
+    // LW-69 (the Timepiece's Clock face ring, live screenshot 05d): with the
+    // parent off the grid, offsetFromBack() left Detailed 27 degrees wide. For
+    // back directions all the way round, odd and even counts: every slice is
+    // at least minSliceArc, the slices still tile the ring, the back direction
+    // is a boundary or untouched, and the offset slice keeps its larger part.
+    void offsetFromBackKeepsSlicesWide()
+    {
+        for (std::size_t n = 2; n <= m.maxSlices; ++n) {
+            const PieGeometry base = layoutLevel(n, {}, {960, 540}, screen, 1.0, 1, 0, m);
+            QCOMPARE(int(base.form), int(PieForm::Full));
+            for (double back = 0; back < 360; back += 0.25) {
+                PieGeometry g = base;
+                offsetFromBack(g, back, m);
+                const QString where = QStringLiteral("%1 slices, back at %2").arg(n).arg(back);
+                double total = 0;
+                bool moved = false;
+                for (std::size_t i = 0; i < n; ++i) {
+                    const SliceGeometry &s = g.slices[i];
+                    const SliceGeometry &next = g.slices[(i + 1) % n];
+                    const double arc = s.to - s.from;
+                    total += arc;
+                    QVERIFY2(arc >= m.minSliceArc - 1e-9, qPrintable(where + QStringLiteral(": slice %1 is %2 degrees").arg(i).arg(arc)));
+                    QVERIFY2(std::fabs(std::remainder(next.from - s.to, 360.0)) < 1e-9, qPrintable(where + QStringLiteral(": gap after %1").arg(i)));
+                    const double inside = std::remainder(s.center - s.from, 360.0);
+                    QVERIFY2(inside > 0 && inside < arc, qPrintable(where + QStringLiteral(": slice %1 points outside itself").arg(i)));
+                    moved = moved || std::fabs(s.from - base.slices[i].from) > 1e-9 || std::fabs(s.to - base.slices[i].to) > 1e-9;
+                }
+                QVERIFY2(std::fabs(total - 360) < 1e-6, qPrintable(where));
+                if (!moved) {
+                    continue;
+                }
+                bool onBoundary = false;
+                for (const SliceGeometry &s : g.slices) {
+                    onBoundary = onBoundary || std::fabs(std::remainder(s.from - back, 360.0)) < 1e-9;
+                }
+                QVERIFY2(onBoundary, qPrintable(where + QStringLiteral(": the back direction is no boundary")));
+            }
+        }
+
+        // The live case: five slices, the parent at 153 degrees, Detailed's
+        // direction 144. Detailed keeps 108 to 153 and the slice after it
+        // runs from 153; Classic, before it, is untouched.
+        PieGeometry clock = layoutLevel(5, {}, {960, 540}, screen, 1.0, 1, 0, m);
+        offsetFromBack(clock, 153, m);
+        QCOMPARE(clock.slices[2].from, 108.0);
+        QCOMPARE(clock.slices[2].to, 153.0);
+        QCOMPARE(clock.slices[3].from, 153.0);
+        QCOMPARE(clock.slices[1].to, 108.0);
+        QCOMPARE(clock.slices[1].center, 72.0);
+
+        // Eight slices, back on a slice's direction: its larger half is 22.5,
+        // so it takes 7.5 more from the far neighbour, which keeps 37.5.
+        PieGeometry eight = layoutLevel(8, {}, {960, 540}, screen, 1.0, 1, 0, m);
+        offsetFromBack(eight, 90, m);
+        QCOMPARE(eight.slices[2].from, 90.0);
+        QCOMPARE(eight.slices[2].to, 120.0);
+        QCOMPARE(eight.slices[3].from, 120.0);
+        QCOMPARE(eight.slices[3].to - eight.slices[3].from, 37.5);
+        QCOMPARE(eight.slices[1].to, 90.0);
+    }
+
     void anchoredFans_data()
     {
         QTest::addColumn<double>("x");
