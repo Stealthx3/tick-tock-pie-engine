@@ -83,7 +83,7 @@ A new element picks a short lowercase key, with `component/element` when one com
 - `rememberZoom` (`bool`, default `true`): summons start at the key's zoom, `zoomBy()` saves the new size under it at once, and a change made elsewhere resizes the open pie live. When it is `false`, a summon starts at 1 (or keeps the open pie's size when it replaces an open pie), and nothing is read or saved. Use `false` for previews and tests.
 - Every summon call takes a last, optional `zoomKey`:
   - `summonJson(json, x, y, mode, isHome, buttonHeld = false, zoomKey = "")`
-  - `summonFanJson(json, x, y, form, spanStart, hubless, deadRadius, mode, isHome, buttonHeld = false, zoomKey = "", anchorRadius = -1, slicesUnderAnchor = true)` (`anchorRadius` is in px and not scaled by the pie zoom: the clock keeps its own size)
+  - `summonFanJson(json, x, y, form, spanStart, hubless, deadRadius, mode, isHome, buttonHeld = false, zoomKey = "", anchorRadius = -1, slicesUnderAnchor = true, hostRect = Qt.rect(0, 0, 0, 0))` (`anchorRadius` is in px and not scaled by the pie zoom: the clock keeps its own size; `hostRect`, in screen px, is the host's whole widget, which a submenu opened as a pie keeps its rim and overhang clear of, audit LW-70)
   - `summonRingJson(json, x, y, width, height, plate, mode, isHome, buttonHeld = false, zoomKey = "")`
   - C++: `summon(menu, at, mode, isHome, buttonHeld = false, zoomKey = {})` and `summonAnchored(menu, apex, anchor, mode, isHome, buttonHeld = false, zoomKey = {})`
 

@@ -873,7 +873,73 @@ private Q_SLOTS:
                 QVERIFY2(g.center.x - reach >= -1e-6 && g.center.y - reach >= -1e-6 && g.center.x + reach <= small.width + 1e-6
                              && g.center.y + reach <= small.height + 1e-6,
                          qPrintable(where));
-                QVERIFY2(distance(g.center, apex) >= root.anchorRadius + g.radius, qPrintable(where)); // the clock is clear
+                // The clock is clear of the rim and what is drawn past it (LW-70, 05c).
+                QVERIFY2(distance(g.center, apex) >= root.anchorRadius + reach + pie.metrics().hubEdgeMargin - 1e-6, qPrintable(where));
+            }
+        }
+    }
+
+    // LW-70 (the Timepiece, live screenshot 05c): with the host's footprint
+    // given (Anchor::hostRect: the clock and its band), a submenu opened as a
+    // pie keeps its rim and overhang clear of it, also one opened along the
+    // band (Move, the leftmost slice at bottom-centre); at bottom-centre and
+    // in a corner, at two zooms, with and without a pull past the rim.
+    void anchoredPieSubmenuClearsTheHostRect()
+    {
+        const Rect small{0, 0, 1366, 768};
+        struct Case {
+            const char *name;
+            PieForm form;
+            double spanStart;
+            Point apex;
+            Rect host;
+        };
+        const Case cases[] = {
+            {"bottom-centre", PieForm::EdgeFan, 270, {683, 740}, {0, 712, 1366, 56}}, // the band along the bottom
+            {"bottom-left corner", PieForm::CornerFan, 0, {0, 768}, {0, 712, 1366, 56}},
+            {"top-right corner", PieForm::CornerFan, 180, {1366, 0}, {1310, 0, 56, 768}}, // a band down the right
+        };
+        for (const Case &k : cases) {
+            Anchor a;
+            a.form = k.form;
+            a.spanStart = k.spanStart;
+            a.anchorRadius = 40;
+            a.hostRect = k.host;
+            const std::size_t n = k.form == PieForm::CornerFan ? 3 : 5;
+            Menu m = testmenus::deep(n, 2);
+            for (const bool pulled : {false, true}) {
+                if (pulled) {
+                    for (MenuItem &item : m.root.items) {
+                        for (MenuItem &child : item.items) {
+                            child.control.type = ControlType::Pull;
+                        }
+                    }
+                }
+                for (const double zoom : {1.0, 1.4}) {
+                    for (std::size_t slice = 0; slice < n; ++slice) {
+                        PieStateMachine pie;
+                        pie.setControlsAvailable(pulled);
+                        pie.summon(m, k.apex, small, Mode::NodeChain, false, false, zoom, a);
+                        const PieGeometry &root = pie.levels().front().geometry;
+                        const Point p = pointAt(k.apex, sliceFor(root, slice)->center, (root.anchorRadius + root.radius) / 2);
+                        pie.pointerPressed(p);
+                        pie.pointerReleased(p);
+                        QCOMPARE(pie.levels().size(), 2u);
+                        const PieGeometry &g = pie.levels().back().geometry;
+                        const QString where = QStringLiteral("%1, zoom %2, slice %3%4").arg(QString::fromLatin1(k.name)).arg(zoom).arg(slice).arg(pulled ? QStringLiteral(", pull") : QString());
+                        QVERIFY2(g.form == PieForm::Full, qPrintable(where));
+                        const Metrics &mm = pie.metrics();
+                        const double reach = g.radius + std::max(mm.rimOverhang, pulled ? mm.pullReach : 0.0) * zoom;
+                        QVERIFY2(g.center.x - reach >= -1e-6 && g.center.y - reach >= -1e-6 && g.center.x + reach <= small.width + 1e-6
+                                     && g.center.y + reach <= small.height + 1e-6,
+                                 qPrintable(where + QStringLiteral(": off screen at %1,%2").arg(g.center.x).arg(g.center.y)));
+                        QVERIFY2(distance(g.center, k.apex) >= root.anchorRadius + reach + mm.hubEdgeMargin - 1e-6, qPrintable(where));
+                        const double dx = std::max({k.host.x - g.center.x, 0.0, g.center.x - (k.host.x + k.host.width)});
+                        const double dy = std::max({k.host.y - g.center.y, 0.0, g.center.y - (k.host.y + k.host.height)});
+                        QVERIFY2(std::hypot(dx, dy) >= reach + mm.hubEdgeMargin - 1e-6,
+                                 qPrintable(where + QStringLiteral(": over the host at %1,%2").arg(g.center.x).arg(g.center.y)));
+                    }
+                }
             }
         }
     }

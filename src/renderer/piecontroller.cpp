@@ -162,7 +162,8 @@ bool PieController::summonFanJson(const QString &json,
                                   bool buttonHeld,
                                   const QString &zoomKey,
                                   qreal anchorRadius,
-                                  bool slicesUnderAnchor)
+                                  bool slicesUnderAnchor,
+                                  const QRectF &hostRect)
 {
     if (form != EdgeFan && form != CornerFan) {
         m_lastError = QStringLiteral("an anchored pie is an EdgeFan or a CornerFan");
@@ -182,6 +183,9 @@ bool PieController::summonFanJson(const QString &json,
     anchor.deadRadius = deadRadius;
     anchor.anchorRadius = anchorRadius;
     anchor.slicesUnderAnchor = slicesUnderAnchor;
+    if (hostRect.isValid()) {
+        anchor.hostRect = {hostRect.x(), hostRect.y(), hostRect.width(), hostRect.height()};
+    }
     summonAnchored(*r.menu, {x, y}, anchor, mode, isHome, buttonHeld, zoomKey);
     return true;
 }

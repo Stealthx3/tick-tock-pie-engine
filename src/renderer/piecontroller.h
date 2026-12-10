@@ -202,6 +202,9 @@ public:
     /// host widget at the apex, such as the clock. It is then the dead zone,
     /// in place of `deadRadius`, and the slices reach in under it with no gap,
     /// from the apex (`slicesUnderAnchor`) or from its edge (Anchor::anchorRadius).
+    /// `hostRect` (screen px; empty: none): the host's whole widget, such as
+    /// the clock with its band; a submenu opened as a pie keeps its rim and
+    /// overhang clear of it (Anchor::hostRect, audit LW-70).
     Q_INVOKABLE bool summonFanJson(const QString &json,
                                    qreal x,
                                    qreal y,
@@ -214,7 +217,8 @@ public:
                                    bool buttonHeld = false,
                                    const QString &zoomKey = QString(),
                                    qreal anchorRadius = -1,
-                                   bool slicesUnderAnchor = true);
+                                   bool slicesUnderAnchor = true,
+                                   const QRectF &hostRect = QRectF());
 
     /// For QML: a menu document opened as a hollow ring (rule 2.32) around
     /// content that must stay in view, the rectangle (x, y, width, height):
