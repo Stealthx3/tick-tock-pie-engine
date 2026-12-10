@@ -1051,6 +1051,67 @@ private Q_SLOTS:
         }
     }
 
+    // LW-70 (timepiece#136): a reel or control opened in the place of an
+    // anchored fan (the Timepiece's Move, ten items, a reel) keeps its rim
+    // and overhang clear of the host's rect and the clock's circle, on
+    // screen, at bottom-centre and bottom-right; before, it sat over the band.
+    void inPlaceLevelOfAnAnchoredPieClearsTheHost()
+    {
+        const Rect small{0, 0, 1366, 768};
+        const Rect band{0, 712, 1366, 56};
+        struct Case {
+            const char *name;
+            PieForm form;
+            double spanStart;
+            Point apex;
+        };
+        const Case cases[] = {
+            {"bottom-centre", PieForm::EdgeFan, 270, {683, 740}},
+            {"bottom-right", PieForm::CornerFan, 270, {1366, 768}},
+        };
+        Menu m = testmenus::flat(3);
+        m.root.items[0].action = {};
+        m.root.items[0].items = testmenus::leaves("move.", 10); // a reel of ten
+        m.root.items[1].control.type = ControlType::Dial; // a control in place
+        m.root.items[1].control.binding = "volume";
+        for (const Case &k : cases) {
+            Anchor a;
+            a.form = k.form;
+            a.spanStart = k.spanStart;
+            a.anchorRadius = 40;
+            a.hostRect = band;
+            for (const double zoom : {1.0, 1.4}) {
+                for (const std::size_t slice : {std::size_t(0), std::size_t(1)}) {
+                    PieStateMachine pie;
+                    pie.setControlsAvailable(true);
+                    pie.summon(m, k.apex, small, Mode::NodeChain, false, false, zoom, a);
+                    const PieGeometry &root = pie.levels().front().geometry;
+                    const Point p = pointAt(k.apex, sliceFor(root, slice)->center, (root.anchorRadius + root.radius) / 2);
+                    pie.pointerPressed(p);
+                    pie.pointerReleased(p);
+                    QCOMPARE(pie.levels().size(), 2u);
+                    QVERIFY(pie.levels().back().inPlace);
+                    const PieGeometry &g = pie.levels().back().geometry;
+                    const QString where = QStringLiteral("%1, zoom %2, %3 at %4,%5").arg(QString::fromLatin1(k.name)).arg(zoom).arg(slice == 0 ? QStringLiteral("reel") : QStringLiteral("dial")).arg(g.center.x).arg(g.center.y);
+                    QVERIFY2(g.form == (slice == 0 ? PieForm::Reel : PieForm::Control), qPrintable(where));
+                    const Metrics &mm = pie.metrics();
+                    const double reach = g.radius + mm.rimOverhang * zoom;
+                    QVERIFY2(g.center.x - reach >= -1e-6 && g.center.y - reach >= -1e-6 && g.center.x + reach <= small.width + 1e-6
+                                 && g.center.y + reach <= small.height + 1e-6,
+                             qPrintable(where + QStringLiteral(": off screen")));
+                    QVERIFY2(distance(g.center, k.apex) >= root.anchorRadius + reach + mm.hubEdgeMargin - 1e-6, qPrintable(where + QStringLiteral(": over the clock")));
+                    const double dx = std::max({band.x - g.center.x, 0.0, g.center.x - (band.x + band.width)});
+                    const double dy = std::max({band.y - g.center.y, 0.0, g.center.y - (band.y + band.height)});
+                    QVERIFY2(std::hypot(dx, dy) >= reach + mm.hubEdgeMargin - 1e-6, qPrintable(where + QStringLiteral(": over the band")));
+                    // Back returns to the fan, where it was.
+                    pie.back();
+                    QCOMPARE(pie.levels().size(), 1u);
+                    QCOMPARE(pie.levels().front().geometry.center.x, root.center.x);
+                }
+            }
+        }
+    }
+
     // The rule's own test: the pointer goes all over the screen and past it,
     // past every rim and commit distance, with no activate input. Nothing is
     // selected, run, flipped, opened or closed; a held summon chooses only on
