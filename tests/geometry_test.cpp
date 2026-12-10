@@ -526,6 +526,28 @@ private Q_SLOTS:
         }
     }
 
+    // LW-11 (the Timepiece's live walk): no fan crams slices narrower than
+    // Metrics::minSliceArc; a host picks the narrowest form that holds them.
+    void fanFormForKeepsSlicesWide()
+    {
+        QCOMPARE(m.minSliceArc, 30.0);
+        for (std::size_t n = 0; n <= 3; ++n) {
+            QCOMPARE(int(fanFormFor(n, m)), int(PieForm::CornerFan));
+        }
+        for (std::size_t n = 4; n <= 6; ++n) {
+            QCOMPARE(int(fanFormFor(n, m)), int(PieForm::EdgeFan));
+        }
+        for (std::size_t n = 7; n <= 8; ++n) {
+            QCOMPARE(int(fanFormFor(n, m)), int(PieForm::Full)); // the status fan's 8 never in a quarter
+        }
+        // Whatever it picks, every slice gets the minimum.
+        for (std::size_t n = 1; n <= 8; ++n) {
+            const PieForm f = fanFormFor(n, m);
+            const double span = f == PieForm::CornerFan ? 90 : f == PieForm::EdgeFan ? 180 : 360;
+            QVERIFY(span / double(n) >= m.minSliceArc - 1e-9);
+        }
+    }
+
     void anchoredFans_data()
     {
         QTest::addColumn<double>("x");

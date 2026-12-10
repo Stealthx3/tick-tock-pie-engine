@@ -52,7 +52,7 @@ class PieController : public QObject
     /// see pixelsPerMillimetre), commitDistance (the same in pixels at the
     /// density when read; kept for older hosts),
     /// listRowHeight, listWidth, hollowGap, homeDotRadius, zoomStep, minZoom,
-    /// maxZoom (geometry.h, Metrics). Read only: hosts never change them.
+    /// maxZoom, minSliceArc (degrees; audit LW-11) (geometry.h, Metrics). Read only: hosts never change them.
     /// Only commitDistance changes, with the screen's density
     /// (pixelsPerMillimetre, screen), so it notifies (audit PE-09).
     Q_PROPERTY(QVariantMap metrics READ metrics NOTIFY changed)
@@ -276,6 +276,11 @@ public:
     /// Table's Resize while Lock in place is on; shaped like setChecked. False
     /// for an unknown path or an empty one (the root is no slice).
     Q_INVOKABLE bool setEnabled(const QStringList &path, bool enabled);
+    /// For hosts that anchor their own fans (summonFanJson): the narrowest
+    /// form that gives `count` slices at least metrics.minSliceArc each,
+    /// CornerFan, EdgeFan or Full (audit LW-11). The Timepiece opens a half
+    /// fan along its band where a corner quarter would cram the slices.
+    Q_INVOKABLE Form fanFormFor(int count) const;
     /// "Back to <label>", translated: a screen reader's name for the Back
     /// slice and for an aimed Back (audit PE-07). Looks may call it.
     Q_INVOKABLE QString backTo(const QString &label) const;

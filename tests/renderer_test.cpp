@@ -342,7 +342,7 @@ private Q_SLOTS:
         // A parent node: the mode-node plate's 40 beside a 220 rim (themes#98).
         QCOMPARE(metrics.value(QStringLiteral("nodeRadius")).toDouble(), 150.0 * 40 / 220);
         QCOMPARE(metrics.value(QStringLiteral("maxZoom")).toDouble(), 3.0);
-        QCOMPARE(metrics.size(), 13);
+        QCOMPARE(metrics.size(), 14); // with minSliceArc (LW-11)
         QCOMPARE(metrics.value(QStringLiteral("commitDistanceMm")).toDouble(), 16.0);
         QVERIFY(metrics.value(QStringLiteral("commitDistance")).toDouble() > 0); // pixels, for older hosts
         // The density is read from the screen unless the host sets it.
@@ -1841,6 +1841,29 @@ private Q_SLOTS:
             QVERIFY(label->width() <= content->width()); // elided to the box, never past it
             QMetaObject::invokeMethod(pie, "dismiss");
         }
+    }
+
+    // LW-11: hosts read the slice-arc floor and ask for the fan form.
+    void fanFormForFromQml()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController controller: PieController { rememberZoom: false }
+                readonly property real minArc: controller.metrics.minSliceArc
+                readonly property int seven: controller.fanFormFor(7)
+                readonly property int five: controller.fanFormFor(5)
+                readonly property int three: controller.fanFormFor(3)
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QCOMPARE(root->property("minArc").toReal(), 30.0);
+        QCOMPARE(root->property("seven").toInt(), 0); // Full
+        QCOMPARE(root->property("five").toInt(), 1); // EdgeFan
+        QCOMPARE(root->property("three").toInt(), 2); // CornerFan
     }
 
     void pieViewHostsTheLookItIsGiven()
