@@ -230,9 +230,10 @@ Item {
                 }
             }
 
-            // A parent node of a chain.
+            // A parent node of a chain; none over a host's widget (nodeOnHost).
             Rectangle {
-                visible: level.asNode && !level.isList
+                objectName: "node"
+                visible: level.asNode && !level.isList && level.modelData.nodeOnHost !== true
                 x: level.modelData.x - width / 2
                 y: level.modelData.y - height / 2
                 width: level.modelData.nodeRadius * 2

@@ -231,6 +231,9 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
         return ring;
     }
     const Anchor *anchor = i == 0 && m_anchor ? &*m_anchor : nullptr;
+    if (i == 1 && m_anchor && m_mode == Mode::NodeChain && !m_levels[0].inPlace && m_levels[0].geometry.form != PieForm::List) {
+        at = besideAnchor(at, pull);
+    }
     PieGeometry g = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor, pull);
     // A fan in its own order (tick-tock-themes' layouts per form): the form
     // is known only now, from where the pie opens or from the host's anchor.
@@ -835,6 +838,29 @@ void PieStateMachine::openInPlace(std::size_t slice)
     m_pressTarget = {};
     m_leftHub = false;
     notify();
+}
+
+Point PieStateMachine::besideAnchor(Point at, double pull) const
+{
+    // A submenu of a pie anchored on a host widget (The Timepiece's clock and
+    // band, rule 4.2) opens as a whole pie on screen and clear of the widget,
+    // never squeezed into a fan against the edge the host sits on, where the
+    // host's band covers it (audit LW-70): moved in from the edges by its rim
+    // and what is drawn or pulled past it, and away from the widget by the
+    // widget's radius and its own.
+    const PieGeometry &root = m_levels[0].geometry;
+    const double reach = (m_metrics.radius + std::max(m_metrics.rimOverhang, pull)) * m_zoom;
+    const double left = m_screen.x, top = m_screen.y, right = m_screen.x + m_screen.width, bottom = m_screen.y + m_screen.height;
+    const auto inside = [&](Point p) {
+        return Point{std::clamp(p.x, left + reach, std::max(left + reach, right - reach)), std::clamp(p.y, top + reach, std::max(top + reach, bottom - reach))};
+    };
+    const double widget = std::max(root.anchorRadius, root.hubRadius);
+    const double away = widget + m_metrics.radius * m_zoom + m_metrics.hubEdgeMargin;
+    Point c = inside(at);
+    if (distance(c, root.center) < away) {
+        c = inside(pointAt(root.center, angleOf(root.center, c), away));
+    }
+    return c;
 }
 
 Point PieStateMachine::clearOfParent(std::size_t i, Point at) const
