@@ -57,7 +57,8 @@ private Q_SLOTS:
                 width: 1280; height: 800; visible: true
                 property alias controller: pie
                 function summon(json, x, y) { return pie.summonJson(json, x, y, PieController.NodeChain, false, false) }
-                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800) }
+                // A host that opens home from the hub (homeEnabled, audit LW-14).
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); onHomeRequested: (x, y) => {} }
                 PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
             }
         )", QUrl(QStringLiteral("file:///renderer_test.qml")));
@@ -1685,6 +1686,73 @@ private Q_SLOTS:
         QVERIFY(!line->property("truncated").toBool());
         QVERIFY(line->property("lineCount").toInt() <= 3);
         QMetaObject::invokeMethod(pie, "dismiss");
+    }
+
+    // Audit LW-14: the hub offers Home only where the host opens it. By
+    // default that is when something is connected to homeRequested; a host
+    // may say so itself with homeEnabled.
+    void hubOffersHomeOnlyWithAHandler()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property int homes: 0
+                property PieController bare: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                property PieController handled: PieController {
+                    screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false
+                    onHomeRequested: (x, y) => homes++
+                }
+                function summon(c) {
+                    return c.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 1,
+                        menu: { id: "t", label: "Table", items: [{ id: "a", label: "A", action: { type: "t" } }, { id: "b", label: "B", action: { type: "t" } }] } }), 640, 400, PieController.NodeChain, false, false)
+                }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *bare = root->property("bare").value<QObject *>();
+        QObject *handled = root->property("handled").value<QObject *>();
+        // Summons, leaves the hub and comes back, and clicks it; says whether
+        // the hub read Home (false when the summon failed: summoned is false).
+        bool summoned = false;
+        const auto hoverHubAndClick = [&](QObject *pie) {
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QVariant::fromValue(pie)));
+            summoned = ok.toBool();
+            QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640 + 200), Q_ARG(qreal, 400));
+            QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, 640), Q_ARG(qreal, 400));
+            const bool aimed = pie->property("hubAimed").toBool();
+            QMetaObject::invokeMethod(pie, "pointerPressed", Q_ARG(qreal, 640), Q_ARG(qreal, 400));
+            QMetaObject::invokeMethod(pie, "pointerReleased", Q_ARG(qreal, 640), Q_ARG(qreal, 400));
+            return aimed;
+        };
+        QVERIFY(!bare->property("homeEnabled").toBool());
+        QVERIFY(!hoverHubAndClick(bare));
+        QVERIFY(summoned);
+        QCOMPARE(bare->property("hubLabel").toString(), QStringLiteral("Table")); // never "Home"
+        QMetaObject::invokeMethod(bare, "dismiss");
+
+        QVERIFY(handled->property("homeEnabled").toBool());
+        QVERIFY(hoverHubAndClick(handled));
+        QCOMPARE(root->property("homes").toInt(), 1);
+        QMetaObject::invokeMethod(handled, "dismiss");
+
+        // The host's word wins: off with a handler, on without one.
+        handled->setProperty("homeEnabled", false);
+        QVERIFY(!hoverHubAndClick(handled));
+        QCOMPARE(root->property("homes").toInt(), 1);
+        QMetaObject::invokeMethod(handled, "dismiss");
+        bare->setProperty("homeEnabled", true);
+        QSignalSpy bareHome(bare, SIGNAL(homeRequested(qreal, qreal)));
+        QVERIFY(hoverHubAndClick(bare));
+        QCOMPARE(bareHome.count(), 1);
+        QMetaObject::invokeMethod(bare, "dismiss");
+        // A reset goes back to the default: connected (the spy), so on.
+        const QMetaProperty p = bare->metaObject()->property(bare->metaObject()->indexOfProperty("homeEnabled"));
+        QVERIFY(p.reset(bare));
+        QVERIFY(bare->property("homeEnabled").toBool());
     }
 
     void pieViewHostsTheLookItIsGiven()

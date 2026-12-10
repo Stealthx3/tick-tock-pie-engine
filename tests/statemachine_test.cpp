@@ -1128,6 +1128,43 @@ private Q_SLOTS:
         QVERIFY(hollow.hubAimed());
     }
 
+    // Audit LW-14: a host that does not open home (no homeRequested
+    // handler) says so; its hub then never reads "Home", and a click on it
+    // does nothing. The home pie's own submenus still lead to its top.
+    void hubOffersHomeOnlyWhereAvailable()
+    {
+        const Point c{960, 540};
+        Recorder rec;
+        PieStateMachine ctx({}, rec.callbacks());
+        ctx.setHomeAvailable(false);
+        ctx.summon(testmenus::deep(4, 2), c, screen, Mode::NodeChain, false, false);
+        ctx.pointerMoved({c.x + 200, c.y});
+        ctx.pointerMoved({c.x + 5, c.y + 5});
+        QVERIFY(!ctx.hubAimed());
+        ctx.pointerPressed({c.x + 5, c.y + 5});
+        ctx.pointerReleased({c.x + 5, c.y + 5});
+        QCOMPARE(rec.homeRequests, 0);
+        QVERIFY(ctx.isOpen());
+        ctx.home();
+        QCOMPARE(rec.homeRequests, 0);
+        // Turned on while the pointer rests in the hub: it reads Home at the next move.
+        ctx.setHomeAvailable(true);
+        ctx.pointerMoved({c.x + 6, c.y + 5});
+        QVERIFY(ctx.hubAimed());
+        ctx.setHomeAvailable(false);
+        QVERIFY(!ctx.hubAimed()); // off at once
+        // A home pie is not affected: inside a submenu its hub leads to the top.
+        PieStateMachine home;
+        home.setHomeAvailable(false);
+        home.summon(testmenus::deep(4, 2), c, screen, Mode::NodeChain, true, false);
+        home.step(1);
+        home.select();
+        const Point sub = home.levels().back().geometry.center;
+        home.pointerMoved({sub.x + 200, sub.y});
+        home.pointerMoved(sub);
+        QVERIFY(home.hubAimed());
+    }
+
     // The way back (the maintainer, 2026-12-04; plate hub-home): a home pie
     // opened from a context pie's hub leads back there from its own hub.
     void homeHubLeadsBackToItsContextPie()
