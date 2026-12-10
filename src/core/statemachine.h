@@ -312,6 +312,9 @@ private:
     /// Where level `levelIndex`, opened by the pointer at `at`, goes so that
     /// its parent's node stays clear of it at the current zoom.
     Point clearOfParent(std::size_t levelIndex, Point at) const;
+    /// Where a submenu of an anchored pie goes (LW-70): whole on screen, clear
+    /// of the host's widget. `pull`: Metrics::pullReach if it has a pull slice.
+    Point besideAnchor(Point at, double pull) const;
     /// The item at `path` (ids from the root down), or nullptr.
     MenuItem *itemAt(const std::vector<std::string> &path);
     PieGeometry layoutListFormLevel(std::size_t levelIndex, Point at, const std::vector<bool> &enabled) const;

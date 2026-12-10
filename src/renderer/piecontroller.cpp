@@ -897,6 +897,9 @@ QVariantList PieController::levels() const
                            {QStringLiteral("width"), g.width},
                            {QStringLiteral("newest"), newest},
                            {QStringLiteral("nodeRadius"), m_engine.metrics().nodeRadius * m_engine.zoom()},
+                           // Anchored on a host widget (the Timepiece's clock): its
+                           // node would sit on the widget, which stands for it (LW-70).
+                           {QStringLiteral("nodeOnHost"), i == 0 && (g.anchorRadius > 0 || (g.hubless && !g.hollow))},
                            {QStringLiteral("nodeLabelAngle"), nodeLabelAngleDeg},
                            {QStringLiteral("nodeLabelX"), nodeLabel.x - m_screen.x()},
                            {QStringLiteral("nodeLabelY"), nodeLabel.y - m_screen.y()},
