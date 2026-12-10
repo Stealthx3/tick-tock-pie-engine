@@ -1735,6 +1735,7 @@ private Q_SLOTS:
             QQuickItem *content = find(view, QStringLiteral("hubContent"));
             QVERIFY(content);
             QCOMPARE(content->width(), level.value(QStringLiteral("hubTextWidth")).toReal());
+            QTRY_VERIFY(content->height() > 0); // the Column lays out its text on the next polish
             const QRectF box = content->mapRectToItem(view, QRectF(0, 0, content->width(), content->height()));
             QVERIFY2(QRectF(0, 0, 1280, 800).contains(box),
                      qPrintable(QStringLiteral("summoned at %1,%2: text box %3,%4 %5x%6, engine's box centre %7,%8")
