@@ -134,6 +134,15 @@ public:
     /// than eight is a plain list and control slices are dimmed, as in format
     /// version 1. Set it before summon().
     void setControlsAvailable(bool available);
+    /// Whether the host opens the home pie when the hub of a pie that is not
+    /// the home pie is clicked (homeRequested). Off, such a hub never reads
+    /// "Home" and a click on it does nothing, so the pie never offers what
+    /// does not happen (audit LW-14). On by default.
+    void setHomeAvailable(bool available);
+    bool homeAvailable() const
+    {
+        return m_homeAvailable;
+    }
     bool controlsAvailable() const
     {
         return m_controlsAvailable;
@@ -247,7 +256,7 @@ public:
     /// The pointer is over a hub that leads home (artbook plate hub-home: the
     /// hub swaps the pie's name for Home while hovered): any pie but the home
     /// pie at its top level, and in a hollow ring only the dot in the middle
-    /// (rule 2.32). Nothing is aimed meanwhile. Only once the pointer has left
+    /// (rule 2.32). A pie that is not the home pie only while homeAvailable(). Nothing is aimed meanwhile. Only once the pointer has left
     /// the hub since the level opened, so a pie summoned with the pointer in
     /// its hub shows its title.
     bool hubAimed() const
@@ -321,6 +330,7 @@ private:
     bool m_open = false;
     bool m_isHome = false;
     bool m_controlsAvailable = false;
+    bool m_homeAvailable = true;
     SummonForm m_form = SummonForm::Auto;
     double m_zoom = 1.0;
     std::vector<Level> m_levels;

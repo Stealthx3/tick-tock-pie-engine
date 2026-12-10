@@ -9,6 +9,7 @@
 #pragma once
 
 #include <QObject>
+#include <optional>
 #include <QRectF>
 #include <QVariantList>
 #include <qqmlregistration.h>
@@ -119,6 +120,14 @@ class PieController : public QObject
     /// A button, finger or stroke is held on the pie (a press, or the summon's
     /// own). tick-tock-controls reads it to grab a pull slice (rule 2.14).
     Q_PROPERTY(bool held READ held NOTIFY changed)
+    /// Whether a click on the hub of a pie that is not the home pie leads
+    /// home: the hub reads "Home" under the pointer (hubAimed) and the click
+    /// emits homeRequested. By default (unset, or after a reset) it is on
+    /// exactly when something is connected to homeRequested, a QML
+    /// `onHomeRequested` handler or a C++ connection, read at each summon; so
+    /// a host that does not open home never offers it (audit LW-14). A host
+    /// that opens home some other way sets it true; false hides it.
+    Q_PROPERTY(bool homeEnabled READ homeEnabled WRITE setHomeEnabled RESET resetHomeEnabled NOTIFY changed)
     /// What a screen reader calls the pie ("Pie menu"), translated in the
     /// engine's catalogue; looks use it for their pane (audit PE-07).
     Q_PROPERTY(QString accessibleName READ accessibleName CONSTANT)
@@ -308,6 +317,9 @@ public:
     qreal pixelsPerMillimetre() const;
     void setPixelsPerMillimetre(qreal pixelsPerMm);
     void resetPixelsPerMillimetre();
+    bool homeEnabled() const;
+    void setHomeEnabled(bool enabled);
+    void resetHomeEnabled();
     void setScreen(const QRectF &screen);
     QString lastError() const;
     QPointF pointer() const;
@@ -362,6 +374,9 @@ private:
     QString m_lastError;
     QPointF m_pointer;
     bool m_wasControlActive = false;
+    std::optional<bool> m_homeEnabled; ///< Set by the host; unset: homeRequested is connected.
+    /// Passes homeEnabled() to the engine (at summon, and when it is set).
+    void applyHomeEnabled();
     bool m_swapIn = false;
     bool m_swappedIn = false;
     /// Moves a pending swapIn onto the summon being made.
