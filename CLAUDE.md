@@ -14,17 +14,17 @@ Scope, dependencies, prototype and done check are in `README.md`. Design sources
 - **QML first, C++ when measured.** Test in a nested `kwin_wayland` session (`--virtual` headless in CI); unit tests, QML tests and selenium-webdriver-at-spi end-to-end tests (case study, pp. 73 and 74).
 - **Shared interfaces** (menu model and data format, theme format, matrix data) change only through a pull request reviewed by `tick-tock-shell`, the integration project.
 - **Every Tick-Tock repository is public on GitHub** until Stealthx3 says otherwise. Never change a repository's visibility without Stealthx3's instruction. Never commit secrets: no tokens, keys, passwords, personal paths or account details; CI secrets live only in GitHub's secret store.
-- Work on a branch, open a pull request, keep this repository's `docs/status.md` current (status, open points, interface needs).
+- Work on a branch, open a pull request, and add that pull request's own status file, `docs/status/<YYYY-MM-DD>-<short-branch>.md` (status, open points, interface needs); `docs/status.md` only points there.
 - **Pull requests go through the integration session.** Never merge your own pull request. When one is open, message the integration session (`tick-tock-shell`) with its link and a short summary; it reviews it, sets it to merge once the required checks on `main` pass, and tells you to continue. No human review is needed.
 - **Stay in your own checkout.** Never `git checkout`, `git pull` or write files in another project's working tree: another session may be working there. Read other projects with `git fetch` and `git show origin/<branch>:<path>`, or `gh`.
 - The full plan: `docs/design/r1-development-plan.md` in `tick-tock-shell` (approved 29 Nov 2026).
 
 ## Start of every session
 
-1. Read `docs/USAGE-PLAN.md` in `tick-tock-shell` (TOKEN-USAGE-OPTIMIZATION-STANDARD: model and effort per task, agents in `.claude/agents/`, the latest handoff), then `README.md` and `docs/status.md` of this project.
+1. Read `docs/USAGE-PLAN.md` in `tick-tock-shell` (TOKEN-USAGE-OPTIMIZATION-STANDARD: model and effort per task, agents in `.claude/agents/`, the latest handoff), then `README.md`, `docs/status.md` and the newest files in `docs/status/` of this project.
 2. Read this component's subsection of section 5 of the plan, and the artbook rules it cites (`artbook-rules.md`).
-3. Check `docs/status.md` of the projects this one depends on for interface changes.
-4. Before ending, update `docs/status.md`: what was done, what is next, open points, interface needs.
+3. Check `docs/status.md` and the newest files in `docs/status/` of the projects this one depends on for interface changes.
+4. Before ending, write the pull request's `docs/status/<YYYY-MM-DD>-<short-branch>.md`: what was done, what is next, open points, interface needs.
 
 ## Build and test
 
