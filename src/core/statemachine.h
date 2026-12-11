@@ -223,6 +223,24 @@ public:
     /// stepping skips it. A level already open from it stays open. False for
     /// an unknown path or the root (it is no slice).
     bool setEnabled(const std::vector<std::string> &path, bool enabled);
+    /// One level of the menu and the slices it draws dimmed (audit LW-40).
+    struct DimmedLevel {
+        std::vector<std::string> path; ///< Submenu ids from the root down; empty: the root.
+        std::vector<std::string> ids; ///< The dimmed slices' ids, in slot order.
+        std::vector<std::string> reasons; ///< Each one's description: why it is dimmed.
+    };
+    /// Every level of the menu last summoned that has slices, open or not,
+    /// with the slices it draws dimmed: disabled, or a control the host
+    /// cannot run. A gap, or a slice only loading (busy), is not counted.
+    /// Levels with nothing dimmed are listed too, with no ids. Empty before
+    /// the first summon. Lets the Pies settings preview dim what a live pie
+    /// dims (PieController::dimmedSlices).
+    std::vector<DimmedLevel> dimmedLevels() const;
+    /// The id of the menu last summoned (its root's), empty before the first.
+    const std::string &menuId() const
+    {
+        return m_menu.root.id;
+    }
     /// Flip slices of the newest level that are on (the hub counts them, p. 42).
     std::size_t checkedCount() const;
     bool hasFlipSlices() const;

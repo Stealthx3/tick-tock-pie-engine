@@ -1157,6 +1157,35 @@ bool PieStateMachine::setEnabled(const std::vector<std::string> &path, bool enab
     return true;
 }
 
+std::vector<PieStateMachine::DimmedLevel> PieStateMachine::dimmedLevels() const
+{
+    std::vector<DimmedLevel> out;
+    if (m_menu.root.items.empty()) {
+        return out; // Nothing summoned yet.
+    }
+    std::vector<std::string> path;
+    const auto walk = [&](const auto &self, const MenuItem &level) -> void {
+        DimmedLevel d;
+        d.path = path;
+        for (const MenuItem &c : level.items) {
+            if (!c.gap && (!c.enabled || (!c.busy && !choosable(c)))) {
+                d.ids.push_back(c.id);
+                d.reasons.push_back(c.description);
+            }
+        }
+        out.push_back(std::move(d));
+        for (const MenuItem &c : level.items) {
+            if (!c.items.empty()) {
+                path.push_back(c.id);
+                self(self, c);
+                path.pop_back();
+            }
+        }
+    };
+    walk(walk, m_menu.root);
+    return out;
+}
+
 bool PieStateMachine::setChecked(const std::vector<std::string> &path, bool checked)
 {
     MenuItem *item = itemAt(path);
