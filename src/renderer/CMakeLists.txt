@@ -9,6 +9,7 @@ target_sources(TickTockPieEngineQml PRIVATE
     activepie.cpp activepie.h
     animationspeed.cpp animationspeed.h
     contextmenuguard.cpp contextmenuguard.h
+    dimmedslices.cpp dimmedslices.h
     piecontroller.cpp piecontroller.h
     pieicon.cpp pieicon.h
     rememberedzoom.cpp rememberedzoom.h

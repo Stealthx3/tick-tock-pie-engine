@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "piecontroller.h"
+#include "dimmedslices.h"
 #include "animationspeed.h"
 #include "activepie.h"
 #include "contextmenuguard.h"
@@ -132,6 +133,7 @@ void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome,
     // the host asked for a form (summonFormFor()).
     form = summonFormFor(form, TriggerWatch::current());
     m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), std::nullopt, form);
+    noteDims();
     notePointer(at.x(), at.y());
 }
 
@@ -185,6 +187,7 @@ void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor 
     }
     // As a list, the anchor is dropped: the list opens beside the apex.
     m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), anchor, form);
+    noteDims();
 }
 
 bool PieController::summonFanJson(const QString &json,
@@ -860,7 +863,39 @@ bool PieController::setEnabled(const QStringList &path, bool enabled)
     for (const QString &s : path) {
         p.push_back(s.toStdString());
     }
-    return m_engine.setEnabled(p, enabled);
+    if (!m_engine.setEnabled(p, enabled)) {
+        return false;
+    }
+    noteDims();
+    return true;
+}
+
+void PieController::noteDims()
+{
+    if (m_recordDims) {
+        DimmedSlices::record(!m_pieId.isEmpty() ? m_pieId : QString::fromStdString(m_engine.menuId()), m_engine.dimmedLevels());
+    }
+}
+
+QVariantMap PieController::dimmedSlices(const QString &pieId, const QStringList &submenuPath) const
+{
+    return DimmedSlices::read(pieId, submenuPath);
+}
+
+void PieController::setPieId(const QString &id)
+{
+    if (m_pieId != id) {
+        m_pieId = id;
+        Q_EMIT pieIdChanged();
+    }
+}
+
+void PieController::setRecordDims(bool record)
+{
+    if (m_recordDims != record) {
+        m_recordDims = record;
+        Q_EMIT recordDimsChanged();
+    }
 }
 
 namespace

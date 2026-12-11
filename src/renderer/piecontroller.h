@@ -147,6 +147,14 @@ class PieController : public QObject
     /// bloom, its slices unfolding from the hub, the disc and hub already
     /// there (motion studies, "Home and context swap in place").
     Q_PROPERTY(bool swappedIn READ swappedIn NOTIFY changed)
+    /// Records what this pie draws dimmed, under its menu's id, for the Pies
+    /// settings preview (dimmedSlices(), audit LW-40). On by default; a
+    /// preview turns it off, so its own pie never replaces the live record.
+    Q_PROPERTY(bool recordDims READ recordDims WRITE setRecordDims NOTIFY recordDimsChanged)
+    /// The id System Settings knows this pie by (its descriptor,
+    /// tick-tock/pies/<id>.json), where the menu's root id differs from it;
+    /// empty: the root id. What the pie dims is recorded under it.
+    Q_PROPERTY(QString pieId READ pieId WRITE setPieId NOTIFY pieIdChanged)
 
 public:
     enum Mode { NodeChain, ChildRing };
@@ -318,6 +326,24 @@ public:
     /// Table's Resize while Lock in place is on; shaped like setChecked. False
     /// for an unknown path or an empty one (the root is no slice).
     Q_INVOKABLE bool setEnabled(const QStringList &path, bool enabled);
+    /// What the live pie `pieId` (its menu's root id) drew dimmed when it was
+    /// last shown, in any process: the slices of the level at `submenuPath`
+    /// (submenu ids from the root down; empty: the root), each id mapped to
+    /// why (its description). Dimmed means disabled, or a control its host
+    /// cannot run; gaps and slices only loading are not. Empty when that pie
+    /// was never shown. For the Pies settings preview (audit LW-40), which
+    /// sets recordDims to false.
+    Q_INVOKABLE QVariantMap dimmedSlices(const QString &pieId, const QStringList &submenuPath = {}) const;
+    bool recordDims() const
+    {
+        return m_recordDims;
+    }
+    void setRecordDims(bool record);
+    QString pieId() const
+    {
+        return m_pieId;
+    }
+    void setPieId(const QString &id);
     /// For hosts that anchor their own fans (summonFanJson): the narrowest
     /// form that gives `count` slices at least metrics.minSliceArc each,
     /// CornerFan, EdgeFan or Full (audit LW-11). The Timepiece opens a half
@@ -387,6 +413,8 @@ public:
 Q_SIGNALS:
     void changed();
     void errorChanged();
+    void recordDimsChanged();
+    void pieIdChanged();
     void pointerChanged();
     void rememberZoomChanged();
     void zoomKeyChanged();
@@ -432,6 +460,11 @@ private:
     std::optional<bool> m_homeEnabled; ///< Set by the host; unset: homeRequested is connected.
     /// Passes homeEnabled() to the engine (at summon, and when it is set).
     void applyHomeEnabled();
+    bool m_recordDims = true;
+    QString m_pieId;
+    /// Records what the pie draws dimmed (recordDims), after a summon or a
+    /// live setEnabled().
+    void noteDims();
     bool m_swapIn = false;
     bool m_swappedIn = false;
     /// Moves a pending swapIn onto the summon being made.

@@ -83,6 +83,15 @@ if(TICKTOCK_BUILD_RENDERER)
     endif()
     set_tests_properties(tick-tock-pie-engine.renderer.rememberedzoom PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # Audit LW-40: what a live pie dims, for the Pies settings preview
+    # (src/renderer/dimmedslices.h), through the built QML module.
+    add_executable(pieengine_dimmedslices_test dimmedslices_test.cpp)
+    target_link_libraries(pieengine_dimmedslices_test PRIVATE Qt6::Qml Qt6::Test)
+    target_compile_definitions(pieengine_dimmedslices_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin")
+    add_dependencies(pieengine_dimmedslices_test TickTockPieEngineQml)
+    add_test(NAME tick-tock-pie-engine.renderer.dimmed-slices COMMAND pieengine_dimmedslices_test)
+    set_tests_properties(tick-tock-pie-engine.renderer.dimmed-slices PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # One pie at a time (src/renderer/activepie.h): two pies in this process
     # and one in a second process (the test runs itself with --child), on a
     # session bus of its own.
