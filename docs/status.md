@@ -1,5 +1,11 @@
 # Status
 
+## A corner keeps its quarter fan; a pull confirms again (2026-12-10)
+
+Design question 28 is answered: "Quarter fan wins". Eight slices summoned at a corner open as a flush quarter fan with every slice (11.25 degrees, below `minSliceArc`); `cornerFanKeepsEverySlice` locks it in, and `docs/decisions.md` records it.
+
+The maintainer saw Remove go dead after one confirmed Remove (13:36 build). `pullConfirmsAgainAfterAPull` (core and controller) confirms, cancels (released early, or Esc mid-pull) and pulls again, on the same machine or controller and on another. All pass. Before #104 the engine kept no pull state (`confirmPull` was stateless; #104 only added the turn), so leftover engine state is unlikely to have caused it. tick-tock-table#112 notes the later widgets sat low on the screen, where a pull that could only go along its slice may have lacked room; the rotating pull removed that limit.
+
 ## A list is its plate (live walk shift-list-2, 2026-12-10)
 
 The faint white bits behind the Shift+right-click list on a title bar (07c) were the window behind showing through the list, not pie layers. ThemedLook draws each row with a translucent border, which Qt Quick paints in place of the fill, so every seam between rows let the window show (routed to tick-tock-themes). The engine draws nothing of a pie in list form. Its placeholder had the same kind of hole under a disabled row (dimmed whole) and a gap (not drawn): now only the text dims, and a gap is an empty row of the plate. The renderer test `listFormDrawsOnlyItsPlate` renders a list over black and over white and requires the background outside the plate and the same pixels inside it. It covers a list replacing an open pie and a list summoned right after a pie closed. The rule is in `docs/looks.md`.

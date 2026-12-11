@@ -450,6 +450,67 @@ private Q_SLOTS:
         QVERIFY(!pie.isOpen());
     }
 
+    // The maintainer's 13:36 build (2026-12-10): after one confirmed Remove
+    // through the Table's widget pie, no later pie's Remove would run; since
+    // #104 it does. A finished pull leaves nothing behind: confirmed or
+    // cancelled (endPull, Esc), the next pie's pull, on the same machine or
+    // another, turns and confirms as the first did.
+    void pullConfirmsAgainAfterAPull()
+    {
+        Recorder rec;
+        PieStateMachine pie;
+        pie.setControlsAvailable(true);
+        pie.setCallbacks(rec.callbacks());
+        const auto pullOnce = [&](PieStateMachine &p, const char *where) {
+            p.summon(mixed(), centre, screen, Mode::NodeChain, false, true);
+            QVERIFY2(p.isOpen(), where);
+            QVERIFY2(!p.controlActive(), where);
+            QCOMPARE(p.levels().back().rotation, 0.0);
+            QVERIFY2(p.levels().back().geometry.slices[4].enabled, where);
+            p.pointerMoved(onSlice(p, 4));
+            QVERIFY2(p.setPullAngle(4, 180), where);
+            QVERIFY2(p.levels().back().rotation != 0, where);
+            const std::size_t before = rec.activated.size();
+            QVERIFY2(p.confirmPull(4), where);
+            p.endPull(); // as tick-tock-controls ends every pull
+            QCOMPARE(rec.activated.size(), before + 1);
+            QCOMPARE(rec.activated.back(), std::string("delete"));
+            QCOMPARE(rec.closed.back(), CloseReason::Chosen);
+            QVERIFY2(!p.isOpen(), where);
+        };
+        pullOnce(pie, "first pull");
+        pullOnce(pie, "second pull, same machine");
+        PieStateMachine other;
+        other.setControlsAvailable(true);
+        other.setCallbacks(rec.callbacks());
+        pullOnce(other, "a pull on another machine");
+        pullOnce(pie, "the first machine again");
+
+        // Cancelled: released early (endPull with the pie still open), then
+        // pulled again in the same pie.
+        pie.summon(mixed(), centre, screen, Mode::NodeChain, false, true);
+        QVERIFY(pie.setPullAngle(4, 200));
+        pie.endPull();
+        QCOMPARE(pie.levels().back().rotation, 0.0);
+        QVERIFY(pie.isOpen());
+        const std::size_t before = rec.activated.size();
+        QVERIFY(pie.setPullAngle(4, 150));
+        QVERIFY(pie.confirmPull(4));
+        pie.endPull();
+        QCOMPARE(rec.activated.size(), before + 1);
+        QVERIFY(!pie.isOpen());
+
+        // Cancelled by closing (Esc) mid-pull, then a new pie's pull.
+        pie.summon(mixed(), centre, screen, Mode::NodeChain, false, true);
+        QVERIFY(pie.setPullAngle(4, 90));
+        pie.dismiss();
+        pie.endPull();
+        QVERIFY(!pie.isOpen());
+        QCOMPARE(rec.activated.size(), before + 1);
+        pullOnce(pie, "a pull after one cancelled by Esc");
+        pullOnce(other, "the other machine after a cancel");
+    }
+
     // Decision 46 (Timepiece): an item still loading is `busy` (format
     // version 2, additive): it keeps its slot, takes no aim and cannot be
     // chosen; looks show a spinner in place of its icon.

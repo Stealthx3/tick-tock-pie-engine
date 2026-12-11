@@ -1012,6 +1012,87 @@ private Q_SLOTS:
         QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Delete"));
     }
 
+    // The maintainer's 13:36 build (2026-12-10): after one confirmed Remove
+    // through the Table's widget pie, no later pie's Remove would run. As the
+    // controls drive it, through PieController: a confirmed or cancelled
+    // pull leaves nothing behind, on this controller or another.
+    void pullConfirmsAgainAfterAPull()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController a: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; controlsAvailable: true; pullMotionScale: 0 }
+                property PieController b: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; controlsAvailable: true; pullMotionScale: 0 }
+                function summon(pie) {
+                    return pie.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 2, menu: { id: "w", label: "Clock widget", items: [
+                        { id: "settings", label: "Settings", action: { type: "t" } },
+                        { id: "remove", label: "Remove", control: { type: "pull" }, action: { type: "widget.remove" } }] } }),
+                        640, 400, PieController.NodeChain, false, true)
+                }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *a = root->property("a").value<QObject *>();
+        QObject *b = root->property("b").value<QObject *>();
+        QSignalSpy chosenA(a, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        QSignalSpy chosenB(b, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        const auto summon = [&](QObject *pie) {
+            QVariant ok;
+            QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, QVariant::fromValue(pie))));
+            QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        };
+        const auto pull = [&](QObject *pie, qreal angle) {
+            bool turned = false;
+            QMetaObject::invokeMethod(pie, "setPullAngle", Q_RETURN_ARG(bool, turned), Q_ARG(int, 1), Q_ARG(qreal, angle));
+            return turned;
+        };
+        const auto confirm = [&](QObject *pie) {
+            bool ran = false;
+            QMetaObject::invokeMethod(pie, "confirmPull", Q_RETURN_ARG(bool, ran), Q_ARG(int, 1));
+            QMetaObject::invokeMethod(pie, "endPull");
+            return ran;
+        };
+        const auto rotation = [](QObject *pie) {
+            return pie->property("levels").toList().value(0).toMap().value(QStringLiteral("rotation")).toReal();
+        };
+        const auto pullOnce = [&](QObject *pie, QSignalSpy &spy, const char *where) {
+            summon(pie);
+            QCOMPARE(rotation(pie), 0.0);
+            const int before = spy.size();
+            QVERIFY2(pull(pie, 200), where);
+            QVERIFY2(confirm(pie), where);
+            QCOMPARE(spy.size(), before + 1);
+            QCOMPARE(spy.last().at(1).toString(), QStringLiteral("widget.remove"));
+            QVERIFY2(!pie->property("open").toBool(), where);
+        };
+        pullOnce(a, chosenA, "first pull");
+        pullOnce(a, chosenA, "second pull, same controller");
+        pullOnce(b, chosenB, "a pull on another controller");
+        pullOnce(a, chosenA, "the first controller again");
+
+        // Released early, then pulled again in the same pie.
+        summon(a);
+        QVERIFY(pull(a, 120));
+        QMetaObject::invokeMethod(a, "endPull");
+        QCOMPARE(rotation(a), 0.0);
+        QVERIFY(a->property("open").toBool());
+        QVERIFY(pull(a, 240));
+        QVERIFY(confirm(a));
+        QCOMPARE(chosenA.size(), 4);
+
+        // Closed (Esc) mid-pull, then new pies on both controllers.
+        summon(a);
+        QVERIFY(pull(a, 90));
+        QMetaObject::invokeMethod(a, "dismiss");
+        QMetaObject::invokeMethod(a, "endPull");
+        QCOMPARE(chosenA.size(), 4);
+        pullOnce(a, chosenA, "a pull after one cancelled by Esc");
+        pullOnce(b, chosenB, "the other controller after a cancel");
+    }
+
     // IN-2 (audit 2026-12-06): a press that becomes another gesture (a
     // touch hold, a second finger) is cancelled. `held` drops at once, so an
     // aimed pull slice no longer reads as a held pull, and nothing runs.
