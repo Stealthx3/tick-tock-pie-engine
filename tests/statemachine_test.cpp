@@ -111,6 +111,36 @@ class StateMachineTest : public QObject
     Q_OBJECT
 
 private Q_SLOTS:
+    // Design question 28 (the maintainer, 2026-12-10): "Quarter fan wins,
+    // narrower is ok, that's what the icon bubble is designed to
+    // workaround." Eight slices summoned at a corner open as XC-1's flush
+    // quarter fan, every slice kept at 11.25 degrees, below minSliceArc;
+    // never a half fan, never fewer slices. Each slice is still aimed in
+    // its own direction.
+    void cornerFanKeepsEverySlice()
+    {
+        QCOMPARE(Metrics{}.minSliceArc, 30.0);
+        const std::vector<std::pair<Point, Point>> corners{{{5, 5}, {0, 0}}, {{1915, 5}, {1920, 0}}, {{1915, 1075}, {1920, 1080}}, {{5, 1075}, {0, 1080}}};
+        for (const auto &[at, corner] : corners) {
+            const QString where = QStringLiteral("at %1,%2").arg(at.x).arg(at.y);
+            PieStateMachine pie;
+            pie.summon(testmenus::flat(8), at, screen, Mode::NodeChain, false, false);
+            QVERIFY2(pie.isOpen(), qPrintable(where));
+            const PieGeometry &g = pie.levels().back().geometry;
+            QVERIFY2(g.form == PieForm::CornerFan, qPrintable(where + QStringLiteral(": form %1").arg(int(g.form))));
+            QCOMPARE(g.center.x, corner.x);
+            QCOMPARE(g.center.y, corner.y);
+            QCOMPARE(g.span, 90.0);
+            QCOMPARE(g.slices.size(), std::size_t(8));
+            for (std::size_t k = 0; k < g.slices.size(); ++k) {
+                const SliceGeometry &s = g.slices[k];
+                QVERIFY2(std::fabs((s.to - s.from) - 11.25) < 1e-9, qPrintable(where));
+                pie.pointerMoved(pointAt(g.center, s.center, g.radius - 5));
+                QVERIFY2(pie.aimed().value_or(99) == s.index, qPrintable(where + QStringLiteral(": slice %1").arg(k)));
+            }
+        }
+    }
+
     // A layout per form (tick-tock-themes' Fan and Half-fan tabs): opened as
     // an edge fan, the level shows its `layouts.fan` order along the sweep
     // from the counter-clockwise end; a corner fan its `layouts.corner`, else

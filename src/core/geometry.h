@@ -100,7 +100,11 @@ struct Metrics {
     /// The narrowest a slice of a fan should be, in degrees (audit LW-11: the
     /// Timepiece packed 7 to 8 slices into a quarter, 11 to 13 degrees each,
     /// and its icons shrank to 6 to 8 px). Hosts that place their own fans
-    /// pick the form with fanFormFor(). PLACEHOLDER: the live walk's 30.
+    /// pick the form with fanFormFor(), and offsetFromBack() keeps it. A pie
+    /// summoned at a corner is the exception: its flush quarter fan (XC-1)
+    /// keeps every slice, however narrow, and the icon preview bubble makes
+    /// up for it (design question 28, the maintainer, 2026-12-10: "Quarter
+    /// fan wins"). PLACEHOLDER: the live walk's 30.
     double minSliceArc = 30;
     /// Levels drawn as pies: the first pie and three levels of submenus under
     /// it; below the third submenu level the rest opens as a list (rule 2.23).

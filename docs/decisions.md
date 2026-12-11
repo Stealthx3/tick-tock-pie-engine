@@ -5,6 +5,12 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-10: a quarter fan at a corner keeps every slice (design question 28)
+
+The maintainer, relayed by the integration session, quoted: "Quarter fan wins, narrower is ok, that's what the icon bubble is designed to workaround."
+
+**Built as:** nothing new. A pie summoned at a corner opens as XC-1's flush quarter fan with all its slices, even when they are narrower than `Metrics::minSliceArc` (eight slices: 11.25 degrees each). The magnified preview for small icons (2026-12-04, evening) makes up for the width. The floor still holds everywhere else: `fanFormFor()` for hosts that place their own fans, and `offsetFromBack()`. Locked in by `cornerFanKeepsEverySlice` (statemachine test).
+
 ## 2026-12-04, evening: a magnified preview for small icons
 
 The maintainer, relayed by the integration session, quoted: "Accept small icons, but if the icons get too small to see clearly a magnified preview pill should appear on the outside edge of the slice, large enough to understand what it is." Details from the integration session: the aimed slice only, with the aim highlight's timing; threshold 16 px × zoom, preview 28 px × zoom, both theme-tunable; the pill stays on screen. Corrected the same day by the integration session after the maintainer saw the pill on a large pie and not on a small one: both sizes are fixed on-screen px, not scaled by zoom; `iconSmall` compares the icon's on-screen side with 16 px.
