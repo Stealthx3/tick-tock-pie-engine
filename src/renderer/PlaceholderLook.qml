@@ -507,9 +507,10 @@ Item {
                     delegate: Rectangle {
                         required property int index
                         readonly property var modelData: level.modelData.slices[index]
-                        // A gap keeps its row, empty and silent.
-                        visible: modelData.gap !== true
-                        Accessible.ignored: modelData.gap === true
+                        // A gap keeps its row, empty and silent: the plate
+                        // stays whole (live walk shift-list-2, 2026-12-10).
+                        readonly property bool gap: modelData.gap === true
+                        Accessible.ignored: gap
                         // Screen readers: list rows follow the slice convention.
                         Accessible.role: Accessible.MenuItem
                         Accessible.name: modelData.label
@@ -524,9 +525,11 @@ Item {
                         antialiasing: true
                         color: modelData.aimed ? palette.highlight : palette.base
                         border.color: palette.mid
-                        opacity: modelData.enabled ? 1 : 0.35
+                        // A disabled row dims its text, not its plate: the
+                        // window behind never shows through the list.
                         Text {
-                            visible: !view.slicesContentHidden
+                            visible: !view.slicesContentHidden && !parent.gap
+                            opacity: parent.modelData.enabled ? 1 : 0.35
                             anchors.fill: parent
                             anchors.leftMargin: 8
                             verticalAlignment: Text.AlignVCenter
@@ -536,7 +539,7 @@ Item {
                         }
                         Spinner {
                             objectName: "spinner"
-                            visible: parent.modelData.busy === true && !view.slicesContentHidden
+                            visible: parent.modelData.busy === true && !view.slicesContentHidden && !parent.gap
                             color: palette.text
                             anchors.right: parent.right
                             anchors.rightMargin: 8

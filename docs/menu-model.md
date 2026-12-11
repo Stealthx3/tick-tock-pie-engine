@@ -66,7 +66,7 @@ A host can summon any menu as a themed list instead of pies (rule 2.41: with Shi
 - `"pie"` (`SummonForm::Pie`): always pies, whatever the trigger.
 - Anything else is refused with `lastError`.
 
-Pies opened from a surface without keyboard focus are the one gap: Wayland sends the modifiers only to the client with keyboard focus, so a click on such a surface (a layer-shell panel that does not take focus) may carry no Shift. Such a host passes `"list"` from what it knows, or the engine adds a keyboard-state source; an open point (`docs/status.md`).
+Surfaces without keyboard focus, such as a layer-shell panel, need nothing more. The live walk of 2026-12-10 found that their clicks carry Shift too.
 
 - Every level is a list: the root, every submenu and levels of more than eight (no A to Z reel). Control slices still open in the list's place (rule 2.7); flip and pull slices behave as in a pie.
 - Placement, as a classic menu (interpretation; the design documents do not draw it): the first list opens just right of and below the summon point, on its left where the right has no room, and moved up only as far as it must where the bottom has none (never flipped whole above the pointer, as a classic context menu does), so the pointer always starts outside it. A held summon press released there chooses nothing and the list stays open; a press dragged onto a row and released there chooses it. A submenu opens beside its row, on its parent's left where the right has no room. Only the newest list takes the pointer; Back (Esc) returns to the one before.

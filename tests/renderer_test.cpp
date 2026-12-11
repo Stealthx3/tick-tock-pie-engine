@@ -20,7 +20,9 @@
 #include <QTemporaryDir>
 #include <QtMath>
 
+#include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 // Items of the visual tree by object name (Repeater delegates are not
 // QObject children of the look, so findChildren misses them).
@@ -351,6 +353,124 @@ private Q_SLOTS:
             QVERIFY(pie->property("lastError").toString().contains(QStringLiteral("\"pie\"")));
             QVERIFY(!pie->property("open").toBool());
         }
+        QMetaObject::invokeMethod(pie, "dismiss");
+    }
+
+    // Live walk shift-list-2 (07c, 2026-12-10): a classic list draws its
+    // plate and nothing else. Nothing of a pie (rim, ticks, hub, a pie still
+    // fading from the summon before) lies outside it, and the window behind
+    // never shows through it: not between rows, not under a disabled row or
+    // a gap. Drawn over black and over white, every pixel outside the plate
+    // is the background, and every pixel inside it is the same in both.
+    void listFormDrawsOnlyItsPlate()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 800; height: 600; visible: true
+                color: "black"
+                property alias controller: pie
+                property alias view: pieView
+                function summon(json, form) { return pie.summonJson(json, 300, 200, PieController.NodeChain, false, true, "", form) }
+                PieController { id: pie; screen: Qt.rect(0, 0, 800, 600); rememberZoom: false }
+                PieView { id: pieView; anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QObject *view = root->property("view").value<QObject *>();
+        // A title bar's menu, with a disabled row and a gap among the rows.
+        const QString json = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "w", "label": "Window", "items": [
+            {"id": "max", "label": "Maximize", "items": [{"id": "v", "label": "Vertically", "action": {"type": "t"}}]},
+            {"id": "top", "label": "Keep on top", "action": {"type": "t"}},
+            {"id": "shade", "label": "Shade", "enabled": false, "action": {"type": "t"}},
+            {"gap": true},
+            {"id": "close", "label": "Close", "action": {"type": "t"}},
+            {"id": "min", "label": "Minimize", "action": {"type": "t"}}]}})");
+        const auto summon = [&](const char *form) {
+            QVariant ok;
+            QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json), Q_ARG(QVariant, QString::fromLatin1(form))));
+            QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        };
+        const auto check = [&](const QString &where) {
+            const QVariantList levels = pie->property("levels").toList();
+            QCOMPARE(levels.size(), 1);
+            const QVariantMap level = levels.value(0).toMap();
+            QCOMPARE(level.value(QStringLiteral("form")).toInt(), 3); // PieController.List
+            const qreal rows = level.value(QStringLiteral("slices")).toList().size();
+            const QRectF plate(level.value(QStringLiteral("x")).toReal(), level.value(QStringLiteral("y")).toReal(),
+                               level.value(QStringLiteral("width")).toReal(), level.value(QStringLiteral("rowHeight")).toReal() * rows);
+            QVERIFY2(plate.width() > 0 && plate.height() > 0, qPrintable(where));
+            // Pixels the plate's edge only partly covers may blend.
+            const QRect inside(QPoint(qCeil(plate.left()), qCeil(plate.top())), QPoint(qFloor(plate.right()) - 1, qFloor(plate.bottom()) - 1));
+            const QRect touched(QPoint(qFloor(plate.left()), qFloor(plate.top())), QPoint(qCeil(plate.right()) - 1, qCeil(plate.bottom()) - 1));
+            root->setProperty("color", QColor(Qt::black));
+            const QImage onBlack = window->grabWindow();
+            root->setProperty("color", QColor(Qt::white));
+            const QImage onWhite = window->grabWindow();
+            root->setProperty("color", QColor(Qt::black));
+            QCOMPARE(onBlack.size(), onWhite.size());
+            if (const QByteArray out = qgetenv("TICKTOCK_RENDERER_SNAPSHOT_LIST_PLATE"); !out.isEmpty()) {
+                onWhite.save(QString::fromLocal8Bit(out));
+            }
+            // Over black and over white an opaque pixel differs by blending's
+            // rounding at most; the window showing through at any alpha a
+            // person could see (a seam, a dimmed row) differs by far more.
+            const auto apart = [](QRgb b, QRgb w) {
+                return std::max({std::abs(qRed(b) - qRed(w)), std::abs(qGreen(b) - qGreen(w)), std::abs(qBlue(b) - qBlue(w))});
+            };
+            int worst = 0;
+            int rounded = 0;
+            for (int y = 0; y < onBlack.height(); ++y) {
+                for (int x = 0; x < onBlack.width(); ++x) {
+                    const QPoint p(x, y);
+                    const QRgb b = onBlack.pixel(p);
+                    const QRgb w = onWhite.pixel(p);
+                    const QString at = where + QStringLiteral(": pixel (%1, %2), plate (%3, %4) %5 x %6, %7 over black, %8 over white")
+                                                   .arg(x).arg(y).arg(plate.x()).arg(plate.y()).arg(plate.width()).arg(plate.height())
+                                                   .arg(b & RGB_MASK, 6, 16, QLatin1Char('0')).arg(w & RGB_MASK, 6, 16, QLatin1Char('0'));
+                    if (!touched.contains(p)) {
+                        QVERIFY2((b & RGB_MASK) == 0x000000 && (w & RGB_MASK) == 0xffffff, qPrintable(at + QStringLiteral(": drawn outside the plate")));
+                    } else if (inside.contains(p)) {
+                        const int d = apart(b, w);
+                        worst = std::max(worst, d);
+                        rounded += d > 0 ? 1 : 0;
+                        QVERIFY2(d <= 2, qPrintable(at + QStringLiteral(": the window shows through the plate")));
+                    }
+                }
+            }
+            qDebug("%s: %d pixels of the plate differ by rounding, at most %d", qPrintable(where), rounded, worst);
+        };
+
+        // Opened as a list.
+        summon("list");
+        QTest::qWait(50);
+        check(QStringLiteral("list"));
+
+        // A pie that is open turns into the list.
+        QMetaObject::invokeMethod(pie, "dismiss");
+        summon("pie");
+        QVERIFY(!pie->property("listForm").toBool());
+        summon("list");
+        QTest::qWait(50);
+        check(QStringLiteral("list over an open pie"));
+
+        // With motion: a pie closed just before leaves nothing behind once
+        // the list has bloomed.
+        QMetaObject::invokeMethod(pie, "dismiss");
+        view->setProperty("motionScale", 1.0);
+        QTest::qWait(400);
+        summon("pie");
+        QTest::qWait(350);
+        QMetaObject::invokeMethod(pie, "dismiss");
+        summon("list");
+        QTest::qWait(800);
+        check(QStringLiteral("list after a pie closed"));
         QMetaObject::invokeMethod(pie, "dismiss");
     }
 
