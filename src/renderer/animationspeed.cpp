@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "animationspeed.h"
+#include "rcfilewatch.h"
 
 #include <QCoreApplication>
 #include <QJSEngine>
@@ -74,6 +75,10 @@ AnimationSpeed::AnimationSpeed(QObject *parent)
     connect(m_watcher.data(), &KConfigWatcher::configChanged, this, [this] {
         readSettings();
     });
+    // And the file itself: a notice can be lost (kwriteconfig6 --notify exits
+    // before it is sent, tick-tock-table#119), and effects that run between
+    // summons, such as the Table's lift, read these factors then.
+    connect(new RcFileWatch(QStringLiteral("ticktockrc"), this), &RcFileWatch::changed, this, &AnimationSpeed::reload);
 }
 
 AnimationSpeed::~AnimationSpeed()

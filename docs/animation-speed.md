@@ -37,7 +37,7 @@ Controls (flip switches, detents, a coasting dial) are tick-tock-controls' effec
 
 ## API
 
-- **`AnimationSpeed`** (QML singleton, `org.ticktock.pieengine`): read-only factors `allEffects`, `opening`, `closing`, `aimHighlight`, `hubLabel`, `swap`, `submenu`, `zoom` and `controls`, with the signal `changed()`. It follows changes live through KConfigWatcher, and every summon rereads the file too.
+- **`AnimationSpeed`** (QML singleton, `org.ticktock.pieengine`): read-only factors `allEffects`, `opening`, `closing`, `aimHighlight`, `hubLabel`, `swap`, `submenu`, `zoom` and `controls`, with the signal `changed()`. It follows changes live through KConfigWatcher and through a watch on `ticktockrc` itself, so a change written with no notice, or whose notice was lost (`kwriteconfig6 --notify`, tick-tock-table#119), applies between summons too, for effects such as the Table's lift (`followsAllEffectsWithoutNotify`). Every summon rereads the file as well.
 - **`PieView.motionScale`:**
   - Negative (the default): follow the setting.
   - 0 or more: that factor for every effect. This is the host's override; tests use 0.

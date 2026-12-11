@@ -486,6 +486,36 @@ private Q_SLOTS:
         QVERIFY(other.sync());
     }
 
+    // Effects that run between summons, such as the Table's lift, read the
+    // speeds then: a lost `kwriteconfig6 --notify` of AllEffects off (seen on
+    // the Dell, tick-tock-table#119) must still turn the motion off, and back
+    // on, with no summon and no notice (the file watch).
+    void followsAllEffectsWithoutNotify()
+    {
+        QObject *speed = m_root->property("speed").value<QObject *>();
+        QVERIFY(speed);
+        const auto write = [](const QString &value) {
+            KConfig other(configName, KConfig::SimpleConfig);
+            KConfigGroup g = other.group(u"Animation"_s);
+            if (value.isEmpty()) {
+                g.deleteEntry("AllEffects"); // no Notify
+            } else {
+                g.writeEntry("AllEffects", value); // no Notify
+            }
+            QVERIFY(other.sync());
+        };
+        write(u"standard"_s);
+        QTRY_COMPARE(speed->property("allEffects").toReal(), 1.0);
+        write(u"off"_s);
+        QTRY_COMPARE(speed->property("allEffects").toReal(), 0.0);
+        QCOMPARE(speed->property("opening").toReal(), 0.0);
+        QCOMPARE(speed->property("zoom").toReal(), 0.0);
+        write(u"standard"_s);
+        QTRY_COMPARE(speed->property("opening").toReal(), 1.0);
+        write(QString());
+        QTRY_COMPARE(speed->property("allEffects").toReal(), 1.0);
+    }
+
 private:
     static double zoom(QObject *o)
     {
