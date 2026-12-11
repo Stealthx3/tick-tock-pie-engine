@@ -460,6 +460,32 @@ private Q_SLOTS:
         QTRY_COMPARE(zoom(m_b), 2.0);
     }
 
+    // A notice that never arrives (kwriteconfig6 --notify exits before
+    // KConfig sends it, or there is no session bus: tick-tock-table#117).
+    // The next summon rereads ticktockrc itself, so neither the remembered
+    // zoom nor the [Pie] speeds are stale when they are used. Written without
+    // Notify and summoned before any event runs, so no watcher carried it.
+    void aMissedNoticeIsReadAtTheNextSummon()
+    {
+        QObject *speed = m_root->property("speed").value<QObject *>();
+        QVERIFY(speed);
+        QVERIFY(speed->property("opening").toReal() != 2.0);
+        QCOMPARE(zoomFor(u"home"_s), 1.0);
+        {
+            KConfig other(configName, KConfig::SimpleConfig);
+            other.group(u"Pie"_s).group(u"Zoom"_s).writeEntry(u"home"_s, u"1.8"_s);
+            other.group(u"Pie"_s).writeEntry(u"OpeningSpeed"_s, u"slower"_s);
+            QVERIFY(other.sync());
+        }
+        QVERIFY(call("pie", u"home"_s));
+        QCOMPARE(zoom(m_a), 1.8);
+        QCOMPARE(speed->property("opening").toReal(), 2.0);
+
+        KConfig other(configName, KConfig::SimpleConfig);
+        other.group(u"Pie"_s).deleteEntry(u"OpeningSpeed"_s);
+        QVERIFY(other.sync());
+    }
+
 private:
     static double zoom(QObject *o)
     {

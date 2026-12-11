@@ -26,6 +26,10 @@ include(CMakePackageConfigHelpers)
 include(FeatureSummary)
 
 set(CMAKE_CXX_STANDARD 20)
+# Strict Qt string casts on every target, tests included: Debian 13's ECM sets
+# them and Arch's did not, so only the Debian leg caught a C string passed as
+# a QString (pie-engine#100, timepiece#125). Set here, every CI leg does.
+add_compile_definitions(QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_NO_URL_CAST_FROM_STRING)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(TICKTOCK_BUILD_RENDERER "Build the renderer layer (QML module on Qt Quick)" ON)

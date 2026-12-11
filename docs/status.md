@@ -1,5 +1,7 @@
 # Status
 
+Per-PR entries are in docs/status/, newest first by file name.
+
 ## A corner keeps its quarter fan; a pull confirms again (2026-12-10)
 
 Design question 28 is answered: "Quarter fan wins". Eight slices summoned at a corner open as a flush quarter fan with every slice (11.25 degrees, below `minSliceArc`); `cornerFanKeepsEverySlice` locks it in, and `docs/decisions.md` records it.
