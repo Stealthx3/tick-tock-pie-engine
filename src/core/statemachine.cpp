@@ -281,10 +281,14 @@ PieGeometry PieStateMachine::layoutListFormLevel(std::size_t i, Point at, const 
     // The List form (rule 2.41): every level a list, placed as a classic menu
     // is (interpretation; the design documents do not draw it). The first list
     // opens just right of and below the summon point, so a held summon press
-    // starts outside it and a release there chooses nothing; where that would
-    // leave the screen it opens to the left or above the point instead. A
-    // submenu opens beside its row, on the left of its parent where the right
-    // has no room. layoutLevel() then keeps the list on screen.
+    // starts outside it and a release there chooses nothing. Where the right
+    // has no room it opens on the pointer's left; where the bottom has none
+    // it moves up only as far as it must, as a classic context menu does,
+    // never flipped whole above the pointer (the integration's live check,
+    // 2026-12-10: Dolphin's list sat at y 84 for a click at y 500 when it
+    // fitted from y 352). The pointer stays outside it: left or right of it.
+    // A submenu opens beside its row, on the left of its parent where the
+    // right has no room. layoutLevel() then keeps the list on screen.
     const std::size_t count = m_levels[i].item->items.size();
     const double width = m_metrics.listWidth * m_zoom;
     const double height = m_metrics.listRowHeight * m_zoom * double(count);
@@ -298,7 +302,7 @@ PieGeometry PieStateMachine::layoutListFormLevel(std::size_t i, Point at, const 
             origin.x = at.x - clear - width;
         }
         if (origin.y + height > bottom) {
-            origin.y = at.y - clear - height;
+            origin.y = std::max(m_screen.y, bottom - height);
         }
     } else {
         const PieGeometry &parent = m_levels[i - 1].geometry;
