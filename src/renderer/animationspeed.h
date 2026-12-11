@@ -12,8 +12,8 @@
 //   [Pie] OpeningSpeed=<step>          one pie effect; absent follows AllEffects
 //   [Controls] ControlsSpeed=<step>    flip switches; owned by tick-tock-controls
 //
-// Changes made elsewhere apply live (KConfigWatcher); summons also reread the
-// file. PieView hands the factors to the look (docs/looks.md); a host that
+// Changes made elsewhere apply live (KConfigWatcher, and a watch on the file
+// itself, so a lost notice changes nothing); summons also reread the file. PieView hands the factors to the look (docs/looks.md); a host that
 // sets PieView.motionScale overrides them all (tests do). Contract:
 // docs/animation-speed.md.
 

@@ -24,9 +24,6 @@
 class QQmlEngine;
 class QJSEngine;
 
-class QFileSystemWatcher;
-class QTimer;
-
 class RememberedZoom : public QObject
 {
     Q_OBJECT
@@ -93,16 +90,6 @@ Q_SIGNALS:
 private:
     /// Reads the stored zooms from the config as it is now (no reparse).
     void readStored();
-    /// Watches ticktockrc on disk as well (audit LW-78): a copied, synced or
-    /// hand-edited file applies live, even after an atomic replace.
-    void watchFile();
-    void rearmFile();
-    void fileTouched();
-    QString fileStamp() const;
-    QString m_filePath;
-    QString m_fileStamp;
-    QFileSystemWatcher *m_fileWatcher = nullptr;
-    QTimer *m_fileDebounce = nullptr;
     // Private, so QML uses create() and every engine gets the one instance
     // (with a public default constructor QML would make one of its own).
     explicit RememberedZoom(QObject *parent);

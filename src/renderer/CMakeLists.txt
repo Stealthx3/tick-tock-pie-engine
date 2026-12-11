@@ -11,6 +11,7 @@ target_sources(TickTockPieEngineQml PRIVATE
     contextmenuguard.cpp contextmenuguard.h
     dimmedslices.cpp dimmedslices.h
     piecontroller.cpp piecontroller.h
+    rcfilewatch.cpp rcfilewatch.h
     pieicon.cpp pieicon.h
     rememberedzoom.cpp rememberedzoom.h
     triggerwatch.cpp triggerwatch.h
