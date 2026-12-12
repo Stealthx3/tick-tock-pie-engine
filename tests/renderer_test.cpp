@@ -1833,6 +1833,62 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(pie, "dismiss");
     }
 
+    // home-search fades the pie to opacity 0 under its search overlay and
+    // keeps it running: screen readers must not find its slices meanwhile
+    // (Phase 7 pass, 2026-12-12). Qt reads only an item's own opacity, so
+    // the view hides its look's stage instead.
+    void aFadedPieIsNotVisibleToScreenReaders()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                property alias view: pieView
+                function summon() {
+                    return pie.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 2, menu: { id: "h", label: "Home", items: [
+                        { id: "a", label: "Apps", action: { type: "t" } }, { id: "f", label: "Files", action: { type: "t" } }] } }),
+                        640, 400, PieController.NodeChain, true, false)
+                }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { id: pieView; anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        auto *view = root->property("view").value<QQuickItem *>();
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok)));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        auto *look = view->property("lookItem").value<QQuickItem *>();
+        QVERIFY(look);
+        std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *item) -> QQuickItem * {
+            if (item->objectName() == QStringLiteral("slice0")) {
+                return item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                if (QQuickItem *found = find(child)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        QQuickItem *slice = find(look);
+        QVERIFY(slice);
+        QVERIFY(slice->isVisible());
+        view->setOpacity(0.4); // on its way out: still seen
+        QVERIFY(slice->isVisible());
+        view->setOpacity(0);
+        QVERIFY(!slice->isVisible());
+        QVERIFY(!look->isVisible());
+        QVERIFY(pie->property("open").toBool()); // still open, still running
+        view->setOpacity(1);
+        QVERIFY(slice->isVisible());
+    }
+
     // Hosts wait for the look's close motion (the context-pies walk: Ember's
     // close and selection flash were never seen): PieView.closing from
     // closed() until the look is done, then closeFinished(reason).

@@ -116,7 +116,7 @@ Item {
         if (!view.controller)
             return;
         const component = view.look ? view.look : placeholder;
-        const item = component.createObject(view, {
+        const item = component.createObject(stage, {
             controller: view.controller,
             width: view.width,
             height: view.height,
@@ -148,6 +148,17 @@ Item {
     Component.onCompleted: {
         _complete = true;
         _reload();
+    }
+
+    // The look lives here. A host that fades the pie out with the view's
+    // opacity (home-search under its search overlay) leaves it running its
+    // motions; at opacity 0 it is not visible, so screen readers no longer
+    // find slices nobody can see. Qt's accessibility reads only an item's own
+    // opacity, not its parents', but visibility is inherited.
+    Item {
+        id: stage
+        anchors.fill: parent
+        visible: view.opacity > 0.001
     }
 
     Component {
