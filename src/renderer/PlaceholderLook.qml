@@ -515,8 +515,10 @@ Item {
                         Accessible.role: Accessible.MenuItem
                         Accessible.name: modelData.label
                         Accessible.description: [modelData.accessibleDescription ?? modelData.description ?? "", modelData.badge ?? ""].filter(t => t !== "").join(", ")
-                        Accessible.checkable: modelData.flip === true
-                        Accessible.checked: modelData.flip === true && modelData.checked === true
+                        // As a slice: a plain row marked checked is a radio
+                        // group's current choice (LW-38).
+                        Accessible.checkable: modelData.flip === true || modelData.checked === true
+                        Accessible.checked: modelData.checked === true
                         Accessible.selected: modelData.aimed === true
                         Accessible.focused: modelData.aimed === true
                         enabled: modelData.enabled

@@ -48,3 +48,22 @@ Standard is the half-speed look: twice the studies' times.
 ## Close-out (plan 7.5, 2026-12-06)
 
 Every "differs" row above is fixed or decided; none is open in the engine. Left with their owners: the look's motions frame by frame (themes), and list rows, which have no plate.
+
+## Second pass (plan 7.5, 2026-12-11, after the 2026-12-06 audit)
+
+The rows the audit and its fix pass touched, re-checked on main at 3d948ba against the same plates. Each fix below is covered by the tests named in `docs/exit-check.md` and `docs/accessibility.md`; the Dell's suite passed on this branch.
+
+| Plate (row) | Audit item | Verdict |
+|---|---|---|
+| mode-node, parent nodes | the node size and badges (#73, themes#98, "in review" above) | **fixed**: both merged; the node is 40/220 of the rim, as the plate draws it |
+| mode-node, parent nodes | LW-08: the name under a node ran under the next pie's rim | **fixed** (#87): the engine gives `nodeLabelAngle`/`nodeLabelX`/`nodeLabelY`, straight down as on the plate whenever that is 60° clear of the chain, else the clearest direction; ThemedLook draws it there (themes) |
+| mode-node | PE-01, PE-02: a new submenu landing on a parent node, which then took the clicks | **fixed** (#76): the newest level wins where it is drawn over a node; the plate never shows them overlapping |
+| mode-ring | PE-03: more than eight items without controls became an arc of radius 0; arcs near an edge left the screen | **fixed** (#81, #94): such a submenu is a list beside its slice (rule 2.23's list, no plate); an arc near an edge turns to stay on screen. The plate's arc of four outside the chosen slice is unchanged |
+| hub-home | LW-14: "Home" was offered by hosts that cannot open it | **fixed** (#80): `homeEnabled`. The plate's case, a context pie's hub reading "Home", still matches: context pies connect `homeRequested` |
+| hub-home (way back) | F-04: a swap between the home pie and a context pie | **fixed** (#78, #91): one close with `CloseReason::Swap`; "← trip-photos.zip" unchanged |
+| all (icons) | LW-11: slivers in crowded fans; XC-1 (design question 2) | **decided** (2026-12-10, design question 28): a corner's quarter fan keeps every slice; the magnified preview carries small icons. The 30° floor holds for host-placed fans (#99) |
+| desktop-2, desktop-3 | LW-29, XC-1: corner fans and what a look draws past the rim | **fixed** (#85, #95, #109): the hub stays 8 px inside the screen (PLACEHOLDER), and a corner fan's apex sits in the corner, hub cut to a quarter with its text inside. Not on these plates, which show a full pie |
+| (new) destructive slices | decision 17 refined, the rotating pull | **decided** (the maintainer, 2026-12-10; #104): the ring turns the pulled slice toward the pointer, the hub stays upright, and it eases back over a PLACEHOLDER 360 ms. No plate shows a pull; the gesture is tick-tock-controls' |
+| (new) classic list | rule 2.41, Shift+right-click | **fixed** (#103, #107, #108): any pie opens as its list, which moves up only as far as it must and draws only its plate. No plate in the artbook's mockups; the motion studies don't cover it |
+
+Still with their owners: the look's motions frame by frame (themes), and NT-27's half hub (tick-tock-notifications' edge fan on an item; answered 2026-12-08, not an engine row). No engine row is left at "differs".
