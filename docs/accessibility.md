@@ -16,6 +16,8 @@ Decided 2026-12-01 (`docs/decisions.md`, 12): the engine sets the convention for
 
 The classic list (rule 2.41, Shift+right-click) is the same tree: its level is a popup menu and its rows are menu items with the same states, a radio group's current choice included. A rotating pull (decision 17 refined) turns the ring under the pulled slice but changes no role, name or state: the pulled slice stays the aimed one, and the turn announces nothing. A slice the live pie dims, which the settings preview now dims too (`dimmedSlices()`, LW-40), is disabled wherever it is drawn.
 
+A pie its host fades out with the view's opacity (home-search under its search overlay) keeps running, but at opacity 0 `PieView` hides its look, so nothing of it reads as visible or showing and a screen reader cannot land on slices nobody can see. Qt's accessibility reads only an item's own opacity, never its parents'.
+
 Submenu slices are plain menu items; the level they open is announced when it opens. A slice's badge (`badge`, plate nt-history) is said after its description, after a comma: "Sam: Dinner at 7?, 3". A gap (an empty slot, `gap: true`) is not exposed at all (`Accessible.ignored`), and it is never aimed, so never announced.
 
 ## Announcing the aim
@@ -49,11 +51,12 @@ Controls also announce value changes the same way.
 - every slice is a named menu item;
 - an aimed slice is selected and focused;
 - with `--listen` and `--announce`, the aim is announced as it changes;
+- with `--faded`, no level or slice reads as visible or showing (a pie its host faded out);
 - with `--pull NAME`, the pull slice NAME stays aimed while the ring turns under it, nothing more is announced, and every slice is still a named menu item afterwards.
 
 It works on any host: `atspi-walk.py --app <application name> [--listen 6 --announce]`, run on the same session bus while the host shows a pie.
 
-`tick-tock-pie-engine.e2e.atspi` runs it on the engine's own test pie (`tests/e2e/atspi_app.cpp`) in a headless nested KWin with its own accessibility bus, three times: as a pie, as the classic list (`atspi_app list`), and with a rotating pull on its fifth slice (`atspi_app pull`, walked with `--pull Erase`). It needs `kwin_wayland`, at-spi2-core and python-gobject, and is opt-in: configure with `-DTICKTOCK_NESTED_SESSION=<tick-tock-shell>/scripts/nested-session.sh`. In a container, KWin needs `--cap-add SYS_NICE` and the render node (as `tick-tock-shell/scripts/in-container.sh` gives it).
+`tick-tock-pie-engine.e2e.atspi` runs it on the engine's own test pie (`tests/e2e/atspi_app.cpp`) in a headless nested KWin with its own accessibility bus, four times: as a pie, as the classic list (`atspi_app list`), with a rotating pull on its fifth slice (`atspi_app pull`, walked with `--pull Erase`), and in a view faded to opacity 0 (`atspi_app faded`, walked with `--faded`: no level or slice may read as visible or showing). It needs `kwin_wayland`, at-spi2-core and python-gobject, and is opt-in: configure with `-DTICKTOCK_NESTED_SESSION=<tick-tock-shell>/scripts/nested-session.sh`. In a container, KWin needs `--cap-add SYS_NICE` and the render node (as `tick-tock-shell/scripts/in-container.sh` gives it).
 
 `tests/e2e/atspi-hosts.sh` surveys every pie host from a tick-tock-shell integration build. For each host it runs a nested KWin, opens one of its pies by the host's own test D-Bus methods (or a fake-input right-click for the Table), sweeps the pointer round it so the aim moves, and runs the walker. Usage: `atspi-hosts.sh <nested-session.sh> <shell build dir> <atspi-walk.py> [home context timepiece timepiece-dial notifications table windows]`. `timepiece-dial` clicks the status fan's Volume slice and checks the dial (`--expect dial:Volume`).
 

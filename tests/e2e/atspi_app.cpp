@@ -11,6 +11,8 @@
 // `atspi_app pull` puts a pull slice, "Erase", in the gap's place, aims it,
 // and turns the ring under it as a rotating pull does (decision 17 refined),
 // then ends the pull: the walker checks that nothing else is announced.
+// `atspi_app faded` opens the pie in a view faded to opacity 0, as home-search
+// does under its search overlay: nothing of it may read as showing.
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -37,7 +39,8 @@ int main(int argc, char **argv)
             title: "Tick-Tock AT-SPI pie"
             property alias controller: pie
             PieController { id: pie; screen: Qt.rect(0, 0, 1000, 700); rememberZoom: false; controlsAvailable: true }
-            PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            // `faded`: the host fades the pie out (home-search under its overlay).
+            PieView { anchors.fill: parent; controller: pie; motionScale: 0; opacity: e2eMode === "faded" ? 0 : 1 }
             Component.onCompleted: {
                 const ok = pie.summonJson(JSON.stringify({
                     format: "org.ticktock.menu", version: 2,

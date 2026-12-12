@@ -30,6 +30,7 @@ parser.add_argument("--announce", action="store_true")
 parser.add_argument("--fixture", action="store_true")
 parser.add_argument("--expect", action="append", default=[], help="ROLE:NAME that must be in the tree (an open control, say dial:Volume)")
 parser.add_argument("--no-pie", action="store_true", help="skip the pie checks (a control has replaced the pie)")
+parser.add_argument("--faded", action="store_true", help="the host faded the pie to opacity 0: no level or slice may read as visible or showing")
 parser.add_argument("--pull", default="", help="NAME: the fixture's gap is the pull slice NAME, aimed while the ring turns under it; nothing else may be announced")
 args = parser.parse_args()
 
@@ -116,6 +117,12 @@ for want in args.expect:
     role, _, name = want.partition(":")
     hit = [n for n in nodes if n["role"] == role and (not name or n["name"] == name)]
     check(bool(hit), f"there is a '{role}' named '{name}'" + (f" (value/description '{hit[0]['desc']}')" if hit else ""))
+if args.faded:
+    seen = [n for n in nodes if n["role"] in ("popup menu", "menu item", "check menu item", "push button")
+            and ("showing" in n["flags"] or "visible" in n["flags"])]
+    check(not seen, "faded: no pie level or slice reads as visible or showing" + (f" (found {[n['name'] for n in seen]})" if seen else ""))
+    print("RESULT", "pass" if not failures else f"fail ({len(failures)})")
+    sys.exit(1 if failures else 0)
 if args.no_pie:
     print("RESULT", "pass" if not failures else f"fail ({len(failures)})")
     sys.exit(1 if failures else 0)
