@@ -19,18 +19,26 @@ for launcher in /usr/lib/at-spi-bus-launcher /usr/libexec/at-spi-bus-launcher /u
     [ -x "\$launcher" ] && { "\$launcher" --launch-immediately >"$home/atspi.log" 2>&1 & break; }
 done
 sleep 1
-QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 "$APP" >"$home/app.log" 2>&1 &
-app=\$!
-for i in \$(seq 1 40); do grep -q ready "$home/app.log" && break; sleep 0.5; done
-python3 "$WALK" --app ticktock-atspi-pie --listen 6 --announce --fixture >"$home/walk.log" 2>&1
-echo "walk=\$?" >"$home/result"
-kill \$app 2>/dev/null
+# Three passes: the pie, the classic list (rule 2.41), the rotating pull.
+for pass in pie list pull; do
+    mode=\$pass; [ "\$pass" = pie ] && mode=
+    QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 "$APP" \$mode >"$home/app-\$pass.log" 2>&1 &
+    app=\$!
+    for i in \$(seq 1 40); do grep -q ready "$home/app-\$pass.log" && break; sleep 0.5; done
+    extra=; [ "\$pass" = pull ] && extra="--pull Erase"
+    echo "=== \$pass" >>"$home/walk.log"
+    python3 "$WALK" --app ticktock-atspi-pie --listen 6 --announce --fixture \$extra >>"$home/walk.log" 2>&1
+    echo "walk-\$pass=\$?" >>"$home/result"
+    kill \$app 2>/dev/null
+    wait \$app 2>/dev/null
+done
 exit 0
 PROBE
-TICKTOCK_NESTED_HOME="$home/nested" timeout 120 sh "$NESTED" --virtual --size 1000x700 -- sh "$home/probe.sh" >"$home/kwin.log" 2>&1
+TICKTOCK_NESTED_HOME="$home/nested" timeout 180 sh "$NESTED" --virtual --size 1000x700 -- sh "$home/probe.sh" >"$home/kwin.log" 2>&1
 cat "$home/walk.log" 2>/dev/null
-if ! grep -q 'walk=0' "$home/result" 2>/dev/null; then
-    echo "--- app log"; tail -15 "$home/app.log" 2>/dev/null
+if [ "$(grep -c -E '^walk-(pie|list|pull)=0$' "$home/result" 2>/dev/null)" != 3 ]; then
+    cat "$home/result" 2>/dev/null
+    for f in "$home"/app-*.log; do echo "--- $f"; tail -15 "$f" 2>/dev/null; done
     echo "--- kwin log"; tail -25 "$home/kwin.log" 2>/dev/null
     echo "--- at-spi log"; tail -5 "$home/atspi.log" 2>/dev/null
     exit 1

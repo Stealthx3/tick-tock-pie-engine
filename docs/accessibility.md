@@ -14,6 +14,8 @@ Decided 2026-12-01 (`docs/decisions.md`, 12): the engine sets the convention for
 | A slice or list row | `MenuItem` | the item's `label` | the item's spoken description: its `accessibleDescription` when it has one (empty says nothing), else its `description`, the live line ("56%", `setDescription`). The slice map's `accessibleDescription` is that text. | `selected` and `focused` while aimed; disabled while dimmed (`enabled: false`, rule 2.30); `checkable` and `checked` for flip slices (rule 2.26), and for a plain slice marked `checked` (a radio group's current choice, LW-38). |
 | The Back slice of a child pie (off for now, `docs/decisions.md`) | `Button` | "Back to *level*" (translated), *level* being where it goes | | `selected` and `focused` while aimed. |
 
+The classic list (rule 2.41, Shift+right-click) is the same tree: its level is a popup menu and its rows are menu items with the same states, a radio group's current choice included. A rotating pull (decision 17 refined) turns the ring under the pulled slice but changes no role, name or state: the pulled slice stays the aimed one, and the turn announces nothing. A slice the live pie dims, which the settings preview now dims too (`dimmedSlices()`, LW-40), is disabled wherever it is drawn.
+
 Submenu slices are plain menu items; the level they open is announced when it opens. A slice's badge (`badge`, plate nt-history) is said after its description, after a comma: "Sam: Dinner at 7?, 3". A gap (an empty slot, `gap: true`) is not exposed at all (`Accessible.ignored`), and it is never aimed, so never announced.
 
 ## Announcing the aim
@@ -46,11 +48,12 @@ Controls also announce value changes the same way.
 - every open level is a named popup menu;
 - every slice is a named menu item;
 - an aimed slice is selected and focused;
-- with `--listen` and `--announce`, the aim is announced as it changes.
+- with `--listen` and `--announce`, the aim is announced as it changes;
+- with `--pull NAME`, the pull slice NAME stays aimed while the ring turns under it, nothing more is announced, and every slice is still a named menu item afterwards.
 
 It works on any host: `atspi-walk.py --app <application name> [--listen 6 --announce]`, run on the same session bus while the host shows a pie.
 
-`tick-tock-pie-engine.e2e.atspi` runs it on the engine's own test pie (`tests/e2e/atspi_app.cpp`) in a headless nested KWin with its own accessibility bus. It needs `kwin_wayland`, at-spi2-core and python-gobject, and is opt-in: configure with `-DTICKTOCK_NESTED_SESSION=<tick-tock-shell>/scripts/nested-session.sh`. In a container, KWin needs `--cap-add SYS_NICE` and the render node (as `tick-tock-shell/scripts/in-container.sh` gives it).
+`tick-tock-pie-engine.e2e.atspi` runs it on the engine's own test pie (`tests/e2e/atspi_app.cpp`) in a headless nested KWin with its own accessibility bus, three times: as a pie, as the classic list (`atspi_app list`), and with a rotating pull on its fifth slice (`atspi_app pull`, walked with `--pull Erase`). It needs `kwin_wayland`, at-spi2-core and python-gobject, and is opt-in: configure with `-DTICKTOCK_NESTED_SESSION=<tick-tock-shell>/scripts/nested-session.sh`. In a container, KWin needs `--cap-add SYS_NICE` and the render node (as `tick-tock-shell/scripts/in-container.sh` gives it).
 
 `tests/e2e/atspi-hosts.sh` surveys every pie host from a tick-tock-shell integration build. For each host it runs a nested KWin, opens one of its pies by the host's own test D-Bus methods (or a fake-input right-click for the Table), sweeps the pointer round it so the aim moves, and runs the walker. Usage: `atspi-hosts.sh <nested-session.sh> <shell build dir> <atspi-walk.py> [home context timepiece timepiece-dial notifications table windows]`. `timepiece-dial` clicks the status fan's Volume slice and checks the dial (`--expect dial:Volume`).
 
@@ -63,3 +66,5 @@ Survey of 2026-12-06 (plan 7.1; the Dell's integration build of shell b8470ad, h
 - **Short, unchanged:** the window overview (KWin is not on the accessibility bus).
 - The build came from local checkouts, which have no `_deps` input matrix or input test driver, so the script now takes `TICKTOCK_INPUT_MATRIX` and `TICKTOCK_FAKE_INPUT`. A first run without them failed every aim check: the pies never saw the pointer.
 - That build lags today's mains of home-search, notifications, the Table, themes and the Timepiece by a few commits; the integration session rebuilds it.
+
+Second pass of 2026-12-11 (plan 7.1, after the audit; the Dell, headless nested KWin): `tick-tock-pie-engine.e2e.atspi` passes all three passes (pie, classic list, rotating pull), and 13/13 other tests pass. The surfaces added to the engine since 12-06 follow the convention: the classic list's rows (one fix: a plain row marked `checked` was not checkable, unlike a slice; LW-38), the rotating pull, and dimmed slices (also `renderer.pieview`'s `newSurfacesFollowTheAccessibilityConvention`). The hosts' own new surfaces (the Table's hold-drag lift, the A–Z reel's press-and-hold, the Pies preview) are checked by their threads; this pass ran no host survey, since the Dell's live build is installed rather than a shell build directory.

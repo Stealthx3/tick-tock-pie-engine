@@ -6,9 +6,15 @@
 // busy slices, prints "ready", then aims at each slice in turn every 400 ms so
 // the walker can hear the announcements. Run it in the nested KWin with an
 // accessibility bus: tests/e2e/run-atspi.sh.
+//
+// `atspi_app list` opens the same menu as the classic list (rule 2.41).
+// `atspi_app pull` puts a pull slice, "Erase", in the gap's place, aims it,
+// and turns the ring under it as a rotating pull does (decision 17 refined),
+// then ends the pull: the walker checks that nothing else is announced.
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
 #include <QTimer>
 
 #include <cstdio>
@@ -16,10 +22,12 @@
 int main(int argc, char **argv)
 {
     qputenv("QT_LINUX_ACCESSIBILITY_ALWAYS_ON", "1");
+    const QByteArray mode = argc > 1 ? QByteArray(argv[1]) : QByteArray();
     QGuiApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("ticktock-atspi-pie"));
     QQmlApplicationEngine engine;
     engine.addImportPath(QStringLiteral(QML_IMPORT_DIR));
+    engine.rootContext()->setContextProperty(QStringLiteral("e2eMode"), QString::fromLatin1(mode));
     engine.loadData(R"(
         import QtQuick
         import org.ticktock.pieengine
@@ -38,9 +46,9 @@ int main(int argc, char **argv)
                         { id: "mute", label: "Mute", control: { type: "flip" }, checked: true },
                         { id: "wifi", label: "Wi-Fi", description: "…", accessibleDescription: "", items: [ { id: "scan", label: "Searching…", busy: true } ] },
                         { id: "off", label: "Airplane mode", enabled: false, action: { type: "t" } },
-                        { gap: true }
+                        e2eMode === "pull" ? { id: "erase", label: "Erase", control: { type: "pull" }, action: { type: "t" } } : { gap: true }
                     ] }
-                }), 500, 350, PieController.NodeChain, false, false)
+                }), 500, 350, PieController.NodeChain, false, false, "", e2eMode === "list" ? "list" : "")
                 console.log("summon", ok, pie.lastError)
             }
         }
@@ -51,6 +59,31 @@ int main(int argc, char **argv)
     QObject *pie = engine.rootObjects().first()->property("controller").value<QObject *>();
     std::printf("ready\n");
     std::fflush(stdout);
+    if (mode == "pull") {
+        // Aim Erase (the fifth slice), then turn the ring under it.
+        auto *turner = new QTimer(&app);
+        int turns = 0;
+        QObject::connect(turner, &QTimer::timeout, &app, [&] {
+            if (turns == 0) {
+                for (int i = 0; i < 10 && pie->property("aimedIndex").toInt() != 4; ++i) {
+                    QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+                }
+            } else if (turns <= 16) {
+                bool turned = false;
+                QMetaObject::invokeMethod(pie, "setPullAngle", Q_RETURN_ARG(bool, turned), Q_ARG(int, 4), Q_ARG(qreal, qreal(turns * 22 % 360)));
+                if (!turned) {
+                    std::printf("setPullAngle refused\n");
+                    std::fflush(stdout);
+                }
+            } else {
+                QMetaObject::invokeMethod(pie, "endPull");
+                turner->stop();
+            }
+            ++turns;
+        });
+        QTimer::singleShot(2500, &app, [turner] { turner->start(200); });
+        return app.exec();
+    }
     // Aim at each slice in turn, so the aim is announced.
     auto *stepper = new QTimer(&app);
     int steps = 0;

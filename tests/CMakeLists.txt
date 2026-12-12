@@ -124,6 +124,6 @@ if(TICKTOCK_BUILD_RENDERER)
         add_test(NAME tick-tock-pie-engine.e2e.atspi
             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/e2e/run-atspi.sh ${TICKTOCK_NESTED_SESSION}
                 $<TARGET_FILE:pieengine_atspi_app> ${CMAKE_CURRENT_SOURCE_DIR}/e2e/atspi-walk.py)
-        set_tests_properties(tick-tock-pie-engine.e2e.atspi PROPERTIES LABELS e2e TIMEOUT 180)
+        set_tests_properties(tick-tock-pie-engine.e2e.atspi PROPERTIES LABELS e2e TIMEOUT 240)
     endif()
 endif()

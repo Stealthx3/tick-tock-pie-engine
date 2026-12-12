@@ -30,6 +30,7 @@ parser.add_argument("--announce", action="store_true")
 parser.add_argument("--fixture", action="store_true")
 parser.add_argument("--expect", action="append", default=[], help="ROLE:NAME that must be in the tree (an open control, say dial:Volume)")
 parser.add_argument("--no-pie", action="store_true", help="skip the pie checks (a control has replaced the pie)")
+parser.add_argument("--pull", default="", help="NAME: the fixture's gap is the pull slice NAME, aimed while the ring turns under it; nothing else may be announced")
 args = parser.parse_args()
 
 failures = []
@@ -133,7 +134,10 @@ if args.fixture:
     by_name = {n["name"]: n for n in items}
     check(any(m["name"] == "Status" and m["desc"] == "4 on" for m in menus), "fixture: the level is 'Status', described '4 on'")
     check({"Volume", "Mute", "Wi-Fi", "Airplane mode"} <= set(by_name), "fixture: all four slices are present")
-    check(len(items) == 4, "fixture: a gap is not exposed (four menu items for five slots)")
+    if args.pull:
+        check(len(items) == 5 and args.pull in by_name, f"fixture: the pull slice '{args.pull}' is a fifth menu item")
+    else:
+        check(len(items) == 4, "fixture: a gap is not exposed (four menu items for five slots)")
     if "Volume" in by_name:
         check(by_name["Volume"]["desc"] == "56%", "fixture: a slice's description is its live line")
     if "Mute" in by_name:
@@ -159,7 +163,18 @@ if args.listen:
 if args.announce:
     check(len(announcements) > 0, "the aim is announced as it changes (object:announcement)")
     check(len(aimed) > 0, "the aimed slice is selected and focused")
-if args.fixture and args.announce:
+if args.pull:
+    check(args.pull in aimed, f"pull: '{args.pull}' is aimed (selected and focused)")
+    first = next((k for k, a in enumerate(announcements) if a.split(",")[0] == args.pull), None)
+    check(first is not None, f"pull: aiming '{args.pull}' is announced")
+    check(first is not None and announcements[first + 1:] == [], "pull: the turn and its end announce nothing more")
+    again = []
+    for a in apps:
+        walk(a, 0, again)
+    still = [n for n in again if n["role"] in ("menu item", "check menu item") and n["menu"] is not None]
+    check(len(still) == len(items) and all(n["name"] for n in still), "pull: after the turn every slice is still a named menu item")
+    check([n["name"] for n in still if "focused" in n["flags"]] == [args.pull], f"pull: after the turn '{args.pull}' is still the one aimed")
+if args.fixture and args.announce and not args.pull:
     check("Volume, 56%" in announcements, "fixture: an announcement reads 'name, description'")
     check("Wi-Fi" in announcements and not any(a.startswith("Wi-Fi,") for a in announcements), "fixture: the announcement says the accessible description, not '…'")
 

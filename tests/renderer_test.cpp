@@ -1719,6 +1719,120 @@ private Q_SLOTS:
         QVERIFY(!network->isEnabled());
     }
 
+    // Plan 7.1, second pass (2026-12-11): the surfaces added since 12-06
+    // follow the same convention. The classic list's rows are menu items as
+    // slices are, a radio group's current choice included (LW-38); a
+    // rotating pull turns the ring but changes no role, name or aim, and
+    // announces nothing while it turns.
+    void newSurfacesFollowTheAccessibilityConvention()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                property alias view: pieView
+                function summon(json, form) { return pie.summonJson(json, 640, 400, PieController.NodeChain, false, false, "", form) }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; controlsAvailable: true; pullMotionScale: 0 }
+                PieView { id: pieView; anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        auto *look = root->property("view").value<QQuickItem *>()->property("lookItem").value<QQuickItem *>();
+        QVERIFY(look);
+        const auto summon = [&](const QString &json, const QString &form) {
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json), Q_ARG(QVariant, form));
+            return ok.toBool();
+        };
+        const auto attached = [](QQuickItem *item, const char *name) {
+            return QQmlProperty(item, QLatin1String("Accessible.") + QLatin1String(name), qmlContext(item)).read();
+        };
+        std::function<QQuickItem *(QQuickItem *, const QString &)> named = [&](QQuickItem *item, const QString &name) -> QQuickItem * {
+            const int role = qmlContext(item) ? attached(item, "role").toInt() : 0;
+            if (item->isVisible() && (role == QAccessible::MenuItem || role == QAccessible::PopupMenu) && attached(item, "name").toString() == name
+                && !attached(item, "ignored").toBool()) {
+                return item;
+            }
+            for (QQuickItem *child : item->childItems()) {
+                if (QQuickItem *found = named(child, name)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+
+        // The classic list (rule 2.41).
+        const QString menu = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "s", "label": "Sort", "description": "By name", "items": [
+            {"id": "name", "label": "Name", "checked": true, "action": {"type": "t"}},
+            {"id": "date", "label": "Date", "action": {"type": "t"}},
+            {"id": "hidden", "label": "Show hidden", "control": {"type": "flip"}},
+            {"gap": true},
+            {"id": "size", "label": "Size", "enabled": false, "action": {"type": "t"}}]}})");
+        QVERIFY2(summon(menu, QStringLiteral("list")), qPrintable(pie->property("lastError").toString()));
+        QVERIFY(pie->property("listForm").toBool());
+        QQuickItem *list = named(window->contentItem(), QStringLiteral("Sort"));
+        QVERIFY(list);
+        QCOMPARE(attached(list, "role").toInt(), int(QAccessible::PopupMenu));
+        QCOMPARE(attached(list, "description").toString(), QStringLiteral("By name"));
+        QQuickItem *byName = named(window->contentItem(), QStringLiteral("Name"));
+        QVERIFY(byName);
+        QCOMPARE(attached(byName, "role").toInt(), int(QAccessible::MenuItem));
+        QVERIFY(attached(byName, "checkable").toBool()); // a radio group's current choice
+        QVERIFY(attached(byName, "checked").toBool());
+        QQuickItem *byDate = named(window->contentItem(), QStringLiteral("Date"));
+        QVERIFY(byDate);
+        QVERIFY(!attached(byDate, "checkable").toBool());
+        QQuickItem *hidden = named(window->contentItem(), QStringLiteral("Show hidden"));
+        QVERIFY(hidden);
+        QVERIFY(attached(hidden, "checkable").toBool());
+        QVERIFY(!attached(hidden, "checked").toBool());
+        QQuickItem *bySize = named(window->contentItem(), QStringLiteral("Size"));
+        QVERIFY(bySize);
+        QVERIFY(!bySize->isEnabled()); // dimmed: disabled
+        QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+        QVERIFY(attached(byName, "focused").toBool());
+        QVERIFY(attached(byName, "selected").toBool());
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QVERIFY(!pie->property("open").toBool());
+
+        // The rotating pull (decision 17 refined).
+        const QString files = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "files", "label": "Files", "items": [
+            {"id": "open", "label": "Open", "action": {"type": "t"}},
+            {"id": "copy", "label": "Copy", "action": {"type": "t"}},
+            {"id": "delete", "label": "Delete", "action": {"type": "t"}, "control": {"type": "pull"}},
+            {"id": "rename", "label": "Rename", "action": {"type": "t"}}]}})");
+        QVERIFY2(summon(files, QString()), qPrintable(pie->property("lastError").toString()));
+        QSignalSpy announced(look, SIGNAL(announced(QString)));
+        for (int i = 0; i < 8 && pie->property("aimedIndex").toInt() != 2; ++i) {
+            QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+        }
+        QCOMPARE(pie->property("aimedIndex").toInt(), 2);
+        QVERIFY(announced.count() > 0);
+        QCOMPARE(announced.last().first().toString(), QStringLiteral("Delete"));
+        const int heard = announced.count();
+        QQuickItem *del = named(window->contentItem(), QStringLiteral("Delete"));
+        QVERIFY(del);
+        for (const qreal angle : {150.0, 100.0, 60.0, 10.0, 300.0}) {
+            bool turned = false;
+            QVERIFY(QMetaObject::invokeMethod(pie, "setPullAngle", Q_RETURN_ARG(bool, turned), Q_ARG(int, 2), Q_ARG(qreal, angle)));
+            QVERIFY(turned);
+            QCOMPARE(attached(del, "role").toInt(), int(QAccessible::MenuItem));
+            QCOMPARE(attached(del, "name").toString(), QStringLiteral("Delete"));
+            QVERIFY(attached(del, "focused").toBool());
+            QVERIFY(attached(del, "selected").toBool());
+        }
+        QMetaObject::invokeMethod(pie, "endPull");
+        QVERIFY(attached(del, "focused").toBool());
+        QCOMPARE(announced.count(), heard); // the turn alone says nothing
+        QMetaObject::invokeMethod(pie, "dismiss");
+    }
+
     // Hosts wait for the look's close motion (the context-pies walk: Ember's
     // close and selection flash were never seen): PieView.closing from
     // closed() until the look is done, then closeFinished(reason).
