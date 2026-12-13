@@ -52,7 +52,9 @@ Item {
     }
     /// The look to draw with: a Component whose root item declares
     /// `required property PieController controller` and, optionally,
-    /// `property real motionScale`, `property QtObject speed`, and for its
+    /// `property real motionScale`, `property QtObject speed`,
+    /// `property bool turnsRingByTransform` (it draws the rotating pull from
+    /// PieController.ringTurn, docs/looks.md), and for its
     /// close motion `property int closeMs` (the longest it takes) and/or
     /// `signal closeDone()` (emitted when it has played). Null means
     /// PlaceholderLook.
@@ -137,6 +139,9 @@ Item {
             item.speed = view.speed;
         if (typeof item.closeDone === "function")
             item.closeDone.connect(view._finishClose);
+        // A look that turns the ring by a transform gets the rotating pull as
+        // PieController.ringTurn, not as `levels` re-emitted on every move.
+        view.controller.ringTurnTransform = ("turnsRingByTransform" in item) && item.turnsRingByTransform === true;
         _item = item;
     }
 

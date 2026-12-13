@@ -92,6 +92,18 @@ if(TICKTOCK_BUILD_RENDERER)
     add_test(NAME tick-tock-pie-engine.renderer.dimmed-slices COMMAND pieengine_dimmedslices_test)
     set_tests_properties(tick-tock-pie-engine.renderer.dimmed-slices PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # The pie at fractional scales (the workstation's 1.25 screen, 2026-12-13):
+    # even slices, anti-aliased borders and text, the hub on the wedges' centre.
+    add_executable(pieengine_fractionalscale_test fractionalscale_test.cpp)
+    target_link_libraries(pieengine_fractionalscale_test PRIVATE Qt6::Quick Qt6::Qml Qt6::Test)
+    target_compile_definitions(pieengine_fractionalscale_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin")
+    add_dependencies(pieengine_fractionalscale_test TickTockPieEngineQml)
+    foreach(scale 1.25 1.5 1.75)
+        add_test(NAME tick-tock-pie-engine.renderer.fractional-scale-${scale} COMMAND pieengine_fractionalscale_test)
+        set_tests_properties(tick-tock-pie-engine.renderer.fractional-scale-${scale} PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}")
+    endforeach()
+
     # One pie at a time (src/renderer/activepie.h): two pies in this process
     # and one in a second process (the test runs itself with --child), on a
     # session bus of its own.

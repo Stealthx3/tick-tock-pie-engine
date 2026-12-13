@@ -503,6 +503,9 @@ private Q_SLOTS:
         auto *window = qobject_cast<QQuickWindow *>(root.data());
         QVERIFY(QTest::qWaitForWindowExposed(window));
         QObject *pie = root->property("controller").value<QObject *>();
+        // The turn carried in `levels` (a look that does not turn the ring
+        // itself); rotatingPullAsATransform() checks the transform mode.
+        pie->setProperty("ringTurnTransform", false);
         QVariant ok;
         QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok)));
         QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
@@ -578,6 +581,105 @@ private Q_SLOTS:
         QVERIFY2(midway < 0 && midway > -90, qPrintable(QString::number(midway)));
         QTRY_COMPARE(level().value(QStringLiteral("rotation")).toReal(), 0.0);
         QCOMPARE(slice(2).value(QStringLiteral("center")).toReal(), 180.0);
+        QMetaObject::invokeMethod(pie, "dismiss");
+    }
+
+    // Performance pass (2026-12-13): a look that turns the ring itself
+    // (PlaceholderLook) gets the rotating pull as PieController.ringTurn.
+    // Moves of a pull under way, and the ease back, change only that: `levels`
+    // is not re-emitted, so a frame costs one transform. What is drawn is the
+    // same as with the turn carried in `levels`.
+    void rotatingPullAsATransform()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true; color: "white"
+                property alias controller: pie
+                function summon() {
+                    return pie.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 2, menu: { id: "files", label: "Files", items: [
+                        { id: "open", label: "Open", action: { type: "t" } },
+                        { id: "copy", label: "Copy", action: { type: "t" } },
+                        { id: "delete", label: "Delete", action: { type: "t" }, control: { type: "pull" } },
+                        { id: "rename", label: "Rename", action: { type: "t" } }] } }), 640, 400, PieController.NodeChain, false, false)
+                }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; controlsAvailable: true; pullMotionScale: 0 }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QVERIFY(pie->property("ringTurnTransform").toBool()); // PlaceholderLook declares it
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok)));
+        QVERIFY(ok.toBool());
+        const auto level = [&] {
+            return pie->property("levels").toList().value(0).toMap();
+        };
+        const auto slice = [&](int i) {
+            return level().value(QStringLiteral("slices")).toList().value(i).toMap();
+        };
+        const auto turn = [&](qreal angle) {
+            bool turned = false;
+            QMetaObject::invokeMethod(pie, "setPullAngle", Q_RETURN_ARG(bool, turned), Q_ARG(int, 2), Q_ARG(qreal, angle));
+            return turned;
+        };
+        QVERIFY(turn(90)); // the pull engages: one ordinary change
+        QSignalSpy changed(pie, SIGNAL(changed()));
+        QSignalSpy turnChanged(pie, SIGNAL(ringTurnChanged()));
+        QVERIFY(turn(75));
+        QVERIFY(turn(60));
+        QCOMPARE(changed.count(), 0); // `levels` is not rebuilt for a move
+        QCOMPARE(turnChanged.count(), 2);
+        QCOMPARE(pie->property("ringTurn").toReal(), -120.0);
+        QCOMPARE(pie->property("ringTurnLevel").toInt(), 0);
+        QCOMPARE(level().value(QStringLiteral("rotation")).toReal(), 0.0);
+        QCOMPARE(slice(2).value(QStringLiteral("center")).toReal(), 180.0); // its own angle
+        QTest::qWait(50);
+        const QImage asTransform = window->grabWindow();
+
+        // The same turn carried in `levels`: the same pixels.
+        pie->setProperty("ringTurnTransform", false);
+        QVERIFY(turn(60));
+        QCOMPARE(slice(2).value(QStringLiteral("center")).toReal(), 60.0);
+        QTest::qWait(50);
+        const QImage inLevels = window->grabWindow();
+        QCOMPARE(asTransform.size(), inLevels.size());
+        int differ = 0, pie_ = 0;
+        const qreal dpr = asTransform.devicePixelRatio();
+        const qreal rim = level().value(QStringLiteral("radius")).toReal() * dpr;
+        for (int y = int(400 * dpr - rim); y < int(400 * dpr + rim); ++y) {
+            for (int x = int(640 * dpr - rim); x < int(640 * dpr + rim); ++x) {
+                ++pie_;
+                const QColor a = asTransform.pixelColor(x, y), b = inLevels.pixelColor(x, y);
+                if (std::abs(a.red() - b.red()) + std::abs(a.green() - b.green()) + std::abs(a.blue() - b.blue()) > 90) {
+                    ++differ;
+                }
+            }
+        }
+        // Edges and glyphs drawn through a rotation are anti-aliased a little
+        // differently (483 of 90000 on the Dell); a misplaced slice or label
+        // would be thousands.
+        qDebug("turn as a transform: %d of %d pixels differ from the turn in levels", differ, pie_);
+        QVERIFY2(differ < pie_ / 100, qPrintable(QStringLiteral("%1 of %2 pixels differ").arg(differ).arg(pie_)));
+
+        // The ease back changes only the turn too.
+        pie->setProperty("ringTurnTransform", true);
+        pie->setProperty("pullMotionScale", 1.0);
+        QVERIFY(turn(90));
+        QVERIFY(turn(80));
+        changed.clear();
+        turnChanged.clear();
+        QMetaObject::invokeMethod(pie, "endPull");
+        QTRY_COMPARE(pie->property("ringTurnLevel").toInt(), -1);
+        QCOMPARE(pie->property("ringTurn").toReal(), 0.0);
+        QVERIFY2(turnChanged.count() > 3, qPrintable(QString::number(turnChanged.count())));
+        QVERIFY2(changed.count() <= 1, qPrintable(QString::number(changed.count()))); // endPull itself
         QMetaObject::invokeMethod(pie, "dismiss");
     }
 

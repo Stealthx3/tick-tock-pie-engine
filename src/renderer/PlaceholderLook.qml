@@ -25,6 +25,9 @@ import QtQuick.Shapes
 
 Item {
     id: view
+    /// Draws the rotating pull as a transform (PieController.ringTurnTransform):
+    /// PieView turns transform mode on for this look.
+    readonly property bool turnsRingByTransform: true
 
     required property PieController controller
     /// Effects speed for every effect: 1 is Standard (the half-speed look of
@@ -120,6 +123,13 @@ Item {
     }
 
     function rad(deg) { return (deg - 90) * Math.PI / 180 }
+    // Whole device pixels, for crisp icons, the hub's border and plates
+    // (audit PE-14). At a fractional scale (1.25, 1.5, 1.75) a whole logical
+    // pixel is not a whole device pixel: rounding to logical pixels moved the
+    // hub up to half a pixel off the wedges' centre (the workstation's mixed
+    // scaling, 2026-12-13).
+    readonly property real dpr: Window.window ? Window.window.devicePixelRatio : 1
+    function snap(v) { return Math.round(v * dpr) / dpr }
 
     // Links between the nodes of a chain.
     Repeater {
@@ -256,8 +266,8 @@ Item {
                 // above, the side facing the node to the left or right.
                 readonly property real alignX: angle > 30 && angle < 150 ? 0 : (angle > 210 && angle < 330 ? 1 : 0.5)
                 readonly property real alignY: angle >= 330 || angle <= 30 ? 1 : (angle >= 150 && angle <= 210 ? 0 : 0.5)
-                x: Math.round(Math.max(0, Math.min(view.width - width, (level.modelData.nodeLabelX ?? 0) - width * alignX)))
-                y: Math.round(Math.max(0, Math.min(view.height - height, (level.modelData.nodeLabelY ?? 0) - height * alignY)))
+                x: view.snap(Math.max(0, Math.min(view.width - width, (level.modelData.nodeLabelX ?? 0) - width * alignX)))
+                y: view.snap(Math.max(0, Math.min(view.height - height, (level.modelData.nodeLabelY ?? 0) - height * alignY)))
             }
 
             // Slices of a pie, ring or fan.
@@ -339,16 +349,26 @@ Item {
                             shownChecked = checkedNow
                         }
                     }
-                    transform: Rotation {
-                        id: turn
-                        origin.x: slice.lv.x; origin.y: slice.lv.y
-                        axis {
-                            x: Math.sin(slice.shownCenter * Math.PI / 180)
-                            y: -Math.cos(slice.shownCenter * Math.PI / 180)
-                            z: 0
+                    // The rotating pull in transform mode (turnsRingByTransform):
+                    // the controller's turn of this level, one rotation about the
+                    // hub per frame; labels and icons turn back to stay upright.
+                    readonly property real liveTurn: view.controller.ringTurnTransform && view.controller.ringTurnLevel === level.index ? view.controller.ringTurn : 0
+                    transform: [
+                        Rotation {
+                            id: turn
+                            origin.x: slice.lv.x; origin.y: slice.lv.y
+                            axis {
+                                x: Math.sin(slice.shownCenter * Math.PI / 180)
+                                y: -Math.cos(slice.shownCenter * Math.PI / 180)
+                                z: 0
+                            }
+                            angle: 0
+                        },
+                        Rotation {
+                            origin.x: slice.lv.x; origin.y: slice.lv.y
+                            angle: slice.liveTurn
                         }
-                        angle: 0
-                    }
+                    ]
                     SequentialAnimation {
                         id: flipTurn
                         NumberAnimation { target: turn; property: "angle"; from: 0; to: 90; duration: view.flipMs / 2; easing.type: Easing.InQuad }
@@ -402,6 +422,7 @@ Item {
                     // (rule 1.14). No name under an aimed icon: the hub names
                     // it (decided 2026-12-04).
                     PieIcon {
+                        rotation: -slice.liveTurn // upright in a turned ring
                         id: sliceIcon
                         objectName: "sliceIcon"
                         name: slice.modelData.icon ?? ""
@@ -411,13 +432,14 @@ Item {
                         height: width
                         // Whole pixels: a painted icon at a fractional offset is
                         // resampled soft (audit PE-14).
-                        x: Math.round(slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2)
-                        y: Math.round(slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2)
+                        x: view.snap(slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2)
+                        y: view.snap(slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2)
                     }
                     // An icon too small to read (iconSmall) shows magnified on a
                     // pill past the rim while its slice is aimed, with the aim
                     // fill's timing (decided 2026-12-04).
                     Rectangle {
+                        rotation: -slice.liveTurn // upright in a turned ring
                         id: iconPreview
                         objectName: "iconPreview"
                         readonly property bool shown: slice.modelData.aimed === true && slice.modelData.iconSmall === true && sliceIcon.valid && !view.slicesContentHidden
@@ -426,8 +448,8 @@ Item {
                         height: width
                         radius: width / 2
                         antialiasing: true
-                        x: Math.round((slice.modelData.previewX ?? 0) - width / 2)
-                        y: Math.round((slice.modelData.previewY ?? 0) - height / 2)
+                        x: view.snap((slice.modelData.previewX ?? 0) - width / 2)
+                        y: view.snap((slice.modelData.previewY ?? 0) - height / 2)
                         color: palette.base
                         border.color: palette.highlight
                         border.width: 2
@@ -442,11 +464,12 @@ Item {
                         }
                     }
                     Text {
+                        rotation: -slice.liveTurn // upright in a turned ring
                         objectName: "sliceLabel"
                         visible: !sliceIcon.valid && !view.slicesContentHidden
                         readonly property real r: (Math.max(slice.lv.innerRadius, slice.lv.hubRadius) + slice.lv.radius) / 2
-                        x: Math.round(slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2)
-                        y: Math.round(slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2)
+                        x: view.snap(slice.lv.x + r * Math.cos(view.rad(slice.shownCenter)) - width / 2)
+                        y: view.snap(slice.lv.y + r * Math.sin(view.rad(slice.shownCenter)) - height / 2)
                         // No wider than the sector's chord at the label's radius,
                         // so neighbours in a narrow fan never overlap (audit PE-16).
                         readonly property real chord: 2 * r * Math.sin(Math.min(90, slice.shownWidth / 2) * Math.PI / 180)
@@ -465,6 +488,7 @@ Item {
                     }
                     // A badge on the slice's rim (plate nt-history): a small count.
                     Rectangle {
+                        rotation: -slice.liveTurn // upright in a turned ring
                         objectName: "badge"
                         visible: (slice.modelData.badge ?? "") !== "" && !view.slicesContentHidden
                         readonly property real r: slice.lv.radius - height * 0.7
@@ -485,6 +509,7 @@ Item {
                     }
                     // Still loading: a spinner where the icon would be, above the label.
                     Spinner {
+                        rotation: -slice.liveTurn // upright in a turned ring
                         objectName: "spinner"
                         visible: slice.modelData.busy === true && !view.slicesContentHidden
                         readonly property real r: (Math.max(slice.lv.innerRadius, slice.lv.hubRadius) + slice.lv.radius) / 2
@@ -564,9 +589,9 @@ Item {
         readonly property var lv: view.levelsNow.length > 0 ? view.levelsNow[view.levelsNow.length - 1] : null
         visible: lv !== null && lv.form !== PieController.List && lv.form !== PieController.Reel && lv.form !== PieController.Control && (!lv.hubless || lv.hollow)
         // Whole pixels, so the hollow ring's 1 px border stays crisp (PE-14).
-        x: lv ? Math.round(lv.x - width / 2) : 0
-        y: lv ? Math.round(lv.y - height / 2) : 0
-        width: lv ? Math.round(lv.hubRadius * 2) : 0
+        x: lv ? view.snap(lv.x - width / 2) : 0
+        y: lv ? view.snap(lv.y - height / 2) : 0
+        width: lv ? view.snap(lv.hubRadius * 2) : 0
         height: width
         radius: width / 2
         antialiasing: true
@@ -666,8 +691,8 @@ Item {
         readonly property real cy: lv ? lv.y + (lv.radius + gap + height / 2) * Math.sin(dir) : 0
         objectName: "plate"
         visible: lv !== null && lv.hubless === true && lv.form !== PieController.Reel && lv.form !== PieController.Control && view.controller.hubLabel.length > 0
-        x: Math.round(cx - width / 2)
-        y: Math.round(cy - height / 2)
+        x: view.snap(cx - width / 2)
+        y: view.snap(cy - height / 2)
         width: Math.max(plateText.implicitWidth, plateDescription.implicitWidth) + 16
         height: plateColumn.implicitHeight + 8
         radius: 6

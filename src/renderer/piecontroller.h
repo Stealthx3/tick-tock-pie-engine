@@ -127,6 +127,23 @@ class PieController : public QObject
     /// effects. Negative (the default): AnimationSpeed.controls; 0 snaps
     /// (reduced motion).
     Q_PROPERTY(qreal pullMotionScale READ pullMotionScale WRITE setPullMotionScale NOTIFY changed)
+    /// The rotating pull drawn as a transform (fractional-scale and
+    /// performance pass, 2026-12-13). Off by default: `levels` carries the
+    /// turn in every slice's angles and is re-emitted on every move. On: the
+    /// slices in `levels` keep their own angles (the level's `rotation` is 0)
+    /// and the turn is `ringTurn` on level `ringTurnLevel` alone, notified by
+    /// ringTurnChanged() without re-emitting `levels`, so a look turns the
+    /// ring with one transform per frame (and keeps labels and icons upright
+    /// by turning them back by the same angle). PieView turns it on for a
+    /// look that declares `property bool turnsRingByTransform: true`.
+    /// Everything that draws on the slices must then add `ringTurn` itself
+    /// (tick-tock-controls' PullView). Hit testing is unchanged.
+    Q_PROPERTY(bool ringTurnTransform READ ringTurnTransform WRITE setRingTurnTransform NOTIFY ringTurnTransformChanged)
+    /// Degrees the ring of level `ringTurnLevel` is turned now (the pull's
+    /// turn, or the ease back after it); 0 and -1 when nothing is turned.
+    /// Valid in both modes; in the default mode `levels` already includes it.
+    Q_PROPERTY(qreal ringTurn READ ringTurn NOTIFY ringTurnChanged)
+    Q_PROPERTY(int ringTurnLevel READ ringTurnLevel NOTIFY ringTurnChanged)
     /// Whether a click on the hub of a pie that is not the home pie leads
     /// home: the hub reads "Home" under the pointer (hubAimed) and the click
     /// emits homeRequested. By default (unset, or after a reset) it is on
@@ -307,6 +324,19 @@ public:
     /// PLACEHOLDER 360 ms (pullMotionScale; snapped under reduced motion).
     /// Idempotent. On confirm call it before confirmPull.
     Q_INVOKABLE void endPull();
+    bool ringTurnTransform() const
+    {
+        return m_ringTurnTransform;
+    }
+    void setRingTurnTransform(bool on);
+    qreal ringTurn() const
+    {
+        return m_shownLevel >= 0 ? m_shownRotation : 0;
+    }
+    int ringTurnLevel() const
+    {
+        return m_shownLevel;
+    }
     qreal pullMotionScale() const
     {
         return m_pullMotionScale;
@@ -412,6 +442,8 @@ public:
 
 Q_SIGNALS:
     void changed();
+    void ringTurnChanged();
+    void ringTurnTransformChanged();
     void errorChanged();
     void recordDimsChanged();
     void pieIdChanged();
@@ -456,6 +488,23 @@ private:
     QVariantAnimation *m_rotateBack = nullptr;
     int m_shownLevel = -1;
     double m_shownRotation = 0;
+    bool m_ringTurnTransform = false;
+    // A move of a pull already under way, in transform mode: only the turn
+    // changed, so only ringTurnChanged() is emitted.
+    bool m_turnOnly = false;
+    // `levels` built once per change, not once per read (cleared on changed()).
+    mutable QVariantList m_levelsCache;
+    mutable bool m_levelsCached = false;
+    QVariantList buildLevels() const;
+    // Every change goes through here: the cache is dropped before changed()
+    // is emitted, since QML reads `levels` from its handlers before any
+    // ordinary connection to changed() would run.
+    void notifyChanged()
+    {
+        m_levelsCached = false;
+        m_levelsCache.clear();
+        Q_EMIT changed();
+    }
     qreal m_pullMotionScale = -1;
     std::optional<bool> m_homeEnabled; ///< Set by the host; unset: homeRequested is connected.
     /// Passes homeEnabled() to the engine (at summon, and when it is set).
