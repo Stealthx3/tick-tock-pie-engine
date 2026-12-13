@@ -1319,10 +1319,12 @@ private Q_SLOTS:
         QVERIFY(!rings.levels().back().geometry.hasBack);
     }
 
-    // Decision 32 (2026-12-01), with the Back slice off: a child slice that
-    // points back at the previous node is offset; every other slice keeps its
-    // direction, so a default in line with the stroke stays straight ahead.
-    void childSlicePointingBackIsOffset()
+    // 2026-12-13 (the maintainer on the release candidate's Apps submenus:
+    // "They should be even slices"): a child pie in a node chain keeps every
+    // slice the same angle. The slice pointing back at the previous node is
+    // no longer offset (decision 32's offset, Metrics::offsetBack, is off),
+    // and the one in line with the stroke still points straight ahead.
+    void childSlicesStayEvenAndInLine()
     {
         // Four items, opened upward: slice 2 points straight down, back.
         PieStateMachine four;
@@ -1332,46 +1334,85 @@ private Q_SLOTS:
         const PieGeometry &g = four.levels().back().geometry;
         QVERIFY(!g.hasBack);
         QCOMPARE(g.slices.size(), 4u);
-        QCOMPARE(g.slices[0].center, 0.0); // the one in line: unchanged
-        QCOMPARE(g.slices[1].center, 90.0);
-        QCOMPARE(g.slices[3].center, 270.0);
-        QCOMPARE(g.slices[2].from, 180.0); // starts at the back direction
-        QCOMPARE(g.slices[2].to, 225.0);
-        QCOMPARE(g.slices[2].center, 202.5);
-        QCOMPARE(g.slices[1].to, 180.0); // its neighbour runs up to it
-        // Straight back now belongs to the neighbour's edge, just past it to slice 2.
-        four.pointerMoved(pointAt(g.center, 181, g.radius - 10));
-        QCOMPARE(four.aimed().value_or(99), 2u);
-        four.pointerMoved(pointAt(g.center, 179, g.radius - 10));
-        QCOMPARE(four.aimed().value_or(99), 1u);
-
-        // Three items: the back direction already falls between two slices.
-        PieStateMachine three;
-        three.summon(testmenus::deep(3, 2), {960, 540}, screen, Mode::NodeChain, false, false);
-        three.step(1);
-        three.select();
-        const PieGeometry &t = three.levels().back().geometry;
-        for (std::size_t i = 0; i < 3; ++i) {
-            QCOMPARE(t.slices[i].center, 120.0 * double(i));
-            QCOMPARE(t.slices[i].to - t.slices[i].from, 120.0);
+        for (std::size_t i = 0; i < 4; ++i) {
+            QCOMPARE(g.slices[i].center, 90.0 * double(i)); // the one in line (0) included
+            QCOMPARE(g.slices[i].to - g.slices[i].from, 90.0);
         }
+    }
 
-        // Opened from slice 2 (down): back is up, slice 0 is offset across 360.
-        PieStateMachine wrap;
-        wrap.summon(testmenus::deep(4, 2), {960, 540}, screen, Mode::NodeChain, false, false);
-        wrap.step(1);
-        wrap.step(1);
-        wrap.step(1);
-        wrap.select();
-        const PieGeometry &w = wrap.levels().back().geometry;
-        QCOMPARE(w.slices[2].center, 180.0); // in line: unchanged
-        QCOMPARE(w.slices[0].from, 0.0);
-        QCOMPARE(w.slices[0].center, 22.5);
-        QCOMPARE(w.slices[3].to, 360.0);
-        wrap.pointerMoved(pointAt(w.center, 1, w.radius - 10));
-        QCOMPARE(wrap.aimed().value_or(99), 0u);
-        wrap.pointerMoved(pointAt(w.center, 359, w.radius - 10));
-        QCOMPARE(wrap.aimed().value_or(99), 3u);
+    // Every item slice of a submenu pie is the same angle (2026-12-13), for
+    // 3 to 12 items, opened from every slice of the first pie, summoned in the
+    // middle and near each edge (where the pies may become fans), and a whole
+    // pie's angles do not depend on where it was opened from. More than
+    // eight items is never a pie (rule 2.21): a reel with controls, else a list.
+    void submenuSlicesAreEven_data()
+    {
+        QTest::addColumn<int>("items");
+        QTest::addColumn<bool>("controls");
+        for (int n = 3; n <= 12; ++n) {
+            QTest::addRow("%d items", n) << n << false;
+            QTest::addRow("%d items, controls", n) << n << true;
+        }
+    }
+
+    void submenuSlicesAreEven()
+    {
+        QFETCH(int, items);
+        QFETCH(bool, controls);
+        Menu menu;
+        menu.root.id = "home";
+        menu.root.label = "Home";
+        menu.root.items = testmenus::leaves("", 8);
+        for (MenuItem &m : menu.root.items) {
+            m.action = {};
+            m.items = testmenus::leaves(m.id + ".", items);
+        }
+        const std::vector<Point> at{{960, 540}, {408, 540}, {960, 1000}, {1700, 140}, {1880, 1040}};
+        for (const Point p : at) {
+            for (int opened = 0; opened < 8; ++opened) {
+                PieStateMachine pie;
+                pie.setControlsAvailable(controls);
+                pie.summon(menu, p, screen, Mode::NodeChain, true, false);
+                for (int k = 0; k <= opened; ++k) {
+                    pie.step(1);
+                }
+                const std::size_t aimed = pie.aimed().value_or(99);
+                pie.select();
+                const QString where = QStringLiteral("%1 items from slice %2 at %3,%4").arg(items).arg(aimed).arg(p.x).arg(p.y);
+                QVERIFY2(pie.levels().size() == 2, qPrintable(where));
+                const PieGeometry &g = pie.levels().back().geometry;
+                if (items > int(Metrics{}.maxSlices)) {
+                    QVERIFY2(g.form == PieForm::List || g.form == PieForm::Reel, qPrintable(where));
+                    continue;
+                }
+                QVERIFY2(g.form == PieForm::Full || g.form == PieForm::EdgeFan || g.form == PieForm::CornerFan, qPrintable(where));
+                QCOMPARE(int(g.slices.size()), items);
+                QVERIFY(!g.hasBack);
+                const double span = g.form == PieForm::Full ? 360.0 : g.span;
+                double total = 0;
+                for (const SliceGeometry &s : g.slices) {
+                    const double arc = s.to - s.from;
+                    total += arc;
+                    QVERIFY2(std::fabs(arc - span / items) < 1e-9, qPrintable(where + QStringLiteral(": a slice of %1 degrees, not %2").arg(arc).arg(span / items)));
+                }
+                QVERIFY2(std::fabs(total - span) < 1e-6, qPrintable(where));
+                // No relationship to where it was opened from (the maintainer,
+                // 2026-12-13: "Lets remove that relationship"): a whole pie
+                // has the angles of any pie of that count, its first slice
+                // straight up and the rest clockwise, whichever slice opened it.
+                if (g.form == PieForm::Full) {
+                    const PieGeometry plain = layoutLevel(std::size_t(items), {}, {960, 540}, screen, 1.0, 1, 0, Metrics{});
+                    QCOMPARE(int(plain.form), int(PieForm::Full));
+                    for (std::size_t k = 0; k < g.slices.size(); ++k) {
+                        const SliceGeometry *mine = sliceFor(g, k);
+                        const SliceGeometry *any = sliceFor(plain, k);
+                        QVERIFY(mine && any);
+                        QVERIFY2(std::fabs(std::remainder(mine->center - any->center, 360.0)) < 1e-9,
+                                 qPrintable(where + QStringLiteral(": item %1 at %2 degrees, any pie has it at %3").arg(k).arg(mine->center).arg(any->center)));
+                    }
+                }
+            }
+        }
     }
 
     // Artbook plate hub-home: the hub of a pie that leads home is "aimed"

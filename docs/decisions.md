@@ -5,6 +5,16 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-13: a child pie's slices are even (supersedes decision 32's offset)
+
+The maintainer, on the release candidate's Apps submenus, relayed by the integration session: "The slices in the app submenu pie are weirdly uneven. They should be even slices."
+
+Then: "It seems to be based off the direction of the previous node. Lets remove that relationship." A submenu pie's slices no longer depend on the direction it was opened from.
+
+The unevenness was this engine's: `offsetFromBack()` (decision 32, audit LW-69) split the child slice that pointed back at the parent node and kept its larger part, at least `minSliceArc`, taking the rest from a neighbour. An Office submenu of eight opened upward got slices of 30, 37.5 and 67.5 degrees beside five of 45.
+
+**Built as:** `Metrics::offsetBack`, off. Every slice of a child pie is the same angle and keeps its direction, so the category's default stays one straight stroke away. Turning the ring to put the back direction on a boundary was ruled out: with an even count it puts the straight-ahead direction on a boundary too. A slice drawn over the parent node wins there (audit PE-01), so the one pointing back is no harder to hit. `offsetFromBack()` and its test stay, behind the flag. Locked in by `childSlicesStayEvenAndInLine` and `submenuSlicesAreEven` (statemachine test: 3 to 12 items, from every slice, in the middle and near each edge).
+
 ## 2026-12-10: a quarter fan at a corner keeps every slice (design question 28)
 
 The maintainer, relayed by the integration session, quoted: "Quarter fan wins, narrower is ok, that's what the icon bubble is designed to workaround."
