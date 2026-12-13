@@ -66,20 +66,34 @@ PieController::PieController(QObject *parent)
     m_rotateBack->setEasingCurve(QEasingCurve::OutCubic);
     connect(m_rotateBack, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
         m_shownRotation = v.toDouble();
-        Q_EMIT changed();
+        Q_EMIT ringTurnChanged();
+        if (!m_ringTurnTransform) {
+            notifyChanged();
+        }
     });
     connect(m_rotateBack, &QVariantAnimation::finished, this, [this] {
         m_shownLevel = -1;
         m_shownRotation = 0;
-        Q_EMIT changed();
+        Q_EMIT ringTurnChanged();
+        if (!m_ringTurnTransform) {
+            notifyChanged();
+        }
     });
     Callbacks cb;
     cb.changed = [this] {
+        const double turnBefore = ringTurn();
+        const int levelBefore = m_shownLevel;
         syncRotation();
+        if (turnBefore != ringTurn() || levelBefore != m_shownLevel) {
+            Q_EMIT ringTurnChanged();
+        }
+        if (m_turnOnly) {
+            return; // transform mode: the slices' own angles did not change
+        }
         const bool controlNow = m_engine.isOpen() && m_engine.controlActive();
         const bool restoredNow = m_wasControlActive && !controlNow && m_engine.isOpen();
         m_wasControlActive = controlNow;
-        Q_EMIT changed();
+        notifyChanged();
         if (restoredNow) {
             Q_EMIT restored();
         }
@@ -491,14 +505,14 @@ void PieController::setInput(const QString &input)
     const QString in = known.contains(input) ? input : QStringLiteral("mouse");
     if (in != m_input) {
         m_input = in;
-        Q_EMIT changed();
+        notifyChanged();
     }
 }
 void PieController::setMinIconSize(qreal size)
 {
     if (size > 0 && size != m_minIconSize) {
         m_minIconSize = size;
-        Q_EMIT changed();
+        notifyChanged();
     }
 }
 
@@ -506,7 +520,7 @@ void PieController::setPreviewIconSize(qreal size)
 {
     if (size > 0 && size != m_previewIconSize) {
         m_previewIconSize = size;
-        Q_EMIT changed();
+        notifyChanged();
     }
 }
 
@@ -606,7 +620,7 @@ void PieController::setScreen(const QRectF &screen)
     if (screen != m_screen) {
         m_screen = screen;
         updateDensity();
-        Q_EMIT changed();
+        notifyChanged();
     }
 }
 qreal PieController::pixelsPerMillimetre() const
@@ -617,7 +631,7 @@ void PieController::setPixelsPerMillimetre(qreal pixelsPerMm)
 {
     m_hostPixelsPerMm = std::isfinite(pixelsPerMm) && pixelsPerMm > 0 ? pixelsPerMm : 0;
     updateDensity();
-    Q_EMIT changed();
+    notifyChanged();
 }
 void PieController::resetPixelsPerMillimetre()
 {
@@ -697,7 +711,7 @@ void PieController::setControlsAvailable(bool available)
 {
     if (available != m_engine.controlsAvailable()) {
         m_engine.setControlsAvailable(available);
-        Q_EMIT changed();
+        notifyChanged();
     }
 }
 
@@ -721,7 +735,7 @@ void PieController::setHomeEnabled(bool enabled)
     if (m_homeEnabled != enabled) {
         m_homeEnabled = enabled;
         applyHomeEnabled();
-        Q_EMIT changed();
+        notifyChanged();
     }
 }
 
@@ -730,7 +744,7 @@ void PieController::resetHomeEnabled()
     if (m_homeEnabled) {
         m_homeEnabled.reset();
         applyHomeEnabled();
-        Q_EMIT changed();
+        notifyChanged();
     }
 }
 
@@ -763,7 +777,27 @@ bool PieController::confirmPull(int index)
 
 bool PieController::setPullAngle(int index, qreal angle)
 {
-    return index >= 0 && m_engine.setPullAngle(std::size_t(index), angle);
+    if (index < 0) {
+        return false;
+    }
+    // A move of a pull already turning: in transform mode nothing but the
+    // turn changes, so `levels` is not re-emitted (one transform per frame).
+    // The first move of a pull still emits changed() (the hub's pull line).
+    m_turnOnly = m_ringTurnTransform && m_shownLevel >= 0 && m_rotateBack->state() != QAbstractAnimation::Running
+        && m_shownLevel + 1 == int(m_engine.levels().size());
+    const bool turned = m_engine.setPullAngle(std::size_t(index), angle);
+    m_turnOnly = false;
+    return turned;
+}
+
+void PieController::setRingTurnTransform(bool on)
+{
+    if (on == m_ringTurnTransform) {
+        return;
+    }
+    m_ringTurnTransform = on;
+    Q_EMIT ringTurnTransformChanged();
+    notifyChanged(); // the slices' angles in `levels` change meaning
 }
 
 void PieController::endPull()
@@ -777,7 +811,7 @@ void PieController::setPullMotionScale(qreal scale)
         return;
     }
     m_pullMotionScale = scale;
-    Q_EMIT changed();
+    notifyChanged();
 }
 
 void PieController::syncRotation()
@@ -931,6 +965,15 @@ Point hubText(const PieGeometry &g)
 
 QVariantList PieController::levels() const
 {
+    if (!m_levelsCached) {
+        m_levelsCache = buildLevels();
+        m_levelsCached = true;
+    }
+    return m_levelsCache;
+}
+
+QVariantList PieController::buildLevels() const
+{
     QVariantList out;
     if (!m_engine.isOpen()) {
         return out;
@@ -955,7 +998,8 @@ QVariantList PieController::levels() const
         // engine's turn, or the ease back after it); the hub is not (the
         // maintainer, 2026-12-10: it stays upright), so its keys come from
         // the level's own angles.
-        const double rotation = shownRotation(i);
+        // In transform mode the look turns the ring itself by `ringTurn`.
+        const double rotation = m_ringTurnTransform ? 0.0 : shownRotation(i);
         PieGeometry hub = l.geometry;
         rotateGeometry(hub, -l.rotation);
         PieGeometry g = hub;
