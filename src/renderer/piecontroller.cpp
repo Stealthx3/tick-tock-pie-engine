@@ -14,6 +14,7 @@
 #include <KLocalizedString>
 #include <menuformat.h>
 
+#include <QFont>
 #include <QGuiApplication>
 #include <QMetaMethod>
 #include <QScreen>
@@ -62,6 +63,15 @@ PieController::PieController(QObject *parent)
 {
     ContextMenuGuard::install(); // already done when the plugin loaded; cheap
     TriggerWatch::ensureWatching(); // Shift+right-click: the list (rule 2.41)
+    // A font change (size, forced DPI) changes perceivedScale: the bubble's
+    // bar and size follow it while the pie runs.
+    if (auto *gui = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+        connect(gui, &QGuiApplication::fontChanged, this, [this] {
+            if (m_perceivedScale <= 0) {
+                notifyChanged();
+            }
+        });
+    }
     m_rotateBack = new QVariantAnimation(this);
     m_rotateBack->setEasingCurve(QEasingCurve::OutCubic);
     connect(m_rotateBack, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
@@ -524,6 +534,49 @@ void PieController::setPreviewIconSize(qreal size)
     }
 }
 
+qreal PieController::perceivedScale() const
+{
+    if (m_perceivedScale > 0) {
+        return m_perceivedScale;
+    }
+    // The application font against the reference, 10 pt at 96 DPI: a bigger
+    // font, or a forced font DPI, makes text larger while icons stay their
+    // logical size, so the bubble's bar grows with it. Never below 1.
+    constexpr qreal reference = 10.0 * 96.0 / 72.0;
+    // qGuiApp is a static_cast, set under a plain QCoreApplication too.
+    if (!qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+        return 1.0; // no GUI (a headless host or test): no fonts to measure
+    }
+    // The size the user set, not the font that matched it (a system with no
+    // fonts, such as CI's container, matches none at that size): a pixel
+    // size as given, or the point size at the screen's logical DPI, which
+    // is where a forced font DPI reaches Qt.
+    const QFont font = QGuiApplication::font();
+    qreal px = font.pixelSize() > 0 ? qreal(font.pixelSize()) : 0;
+    if (px <= 0 && font.pointSizeF() > 0) {
+        const QScreen *screen = QGuiApplication::primaryScreen();
+        const qreal dpi = screen && screen->logicalDotsPerInch() > 0 ? screen->logicalDotsPerInch() : 96.0;
+        px = font.pointSizeF() * dpi / 72.0;
+    }
+    return px > 0 ? std::clamp(px / reference, 1.0, 3.0) : 1.0;
+}
+
+void PieController::setPerceivedScale(qreal scale)
+{
+    if (!std::isfinite(scale) || scale < 0) {
+        return;
+    }
+    if (scale != m_perceivedScale) {
+        m_perceivedScale = scale;
+        notifyChanged();
+    }
+}
+
+void PieController::resetPerceivedScale()
+{
+    setPerceivedScale(0);
+}
+
 QString PieController::backTarget() const
 {
     return q(m_engine.backTarget());
@@ -982,8 +1035,12 @@ QVariantList PieController::buildLevels() const
     // The preview pill: the icon plus a 6 px margin, 6 px past the rim, in
     // on-screen px whatever the zoom: it is there to make a small icon
     // readable (corrected 2026-12-04). PLACEHOLDER margins.
-    const double previewMargin = 6;
-    const auto previewPill = [&] { return m_previewIconSize + 2 * previewMargin; };
+    // All of it at this environment's perceived size (perceivedScale).
+    const double scale = perceivedScale();
+    const double previewMargin = 6 * scale;
+    const double previewIcon = m_previewIconSize * scale;
+    const double minIcon = m_minIconSize * scale;
+    const auto previewPill = [&] { return previewIcon + 2 * previewMargin; };
     const auto previewGap = [&] { return previewMargin; };
     QStringList path; // ids from the root's first level down to this level
     for (std::size_t i = 0; i < levels.size(); ++i) {
@@ -1047,8 +1104,8 @@ QVariantList PieController::buildLevels() const
                                   {QStringLiteral("iconY"), box.center.y - m_screen.y()},
                                   {QStringLiteral("iconRadius"), box.distance},
                                   {QStringLiteral("iconSize"), box.side},
-                                  {QStringLiteral("iconSmall"), box.side > 0 && box.side < m_minIconSize},
-                                  {QStringLiteral("previewSize"), m_previewIconSize},
+                                  {QStringLiteral("iconSmall"), box.side > 0 && box.side < minIcon},
+                                  {QStringLiteral("previewSize"), previewIcon},
                                   {QStringLiteral("previewX"), preview.x - m_screen.x()},
                                   {QStringLiteral("previewY"), preview.y - m_screen.y()},
                                   {QStringLiteral("shortcut"), q(item.shortcut)},
@@ -1085,8 +1142,8 @@ QVariantList PieController::buildLevels() const
                                   {QStringLiteral("iconY"), backBox.center.y - m_screen.y()},
                                   {QStringLiteral("iconRadius"), backBox.distance},
                                   {QStringLiteral("iconSize"), backBox.side},
-                                  {QStringLiteral("iconSmall"), backBox.side > 0 && backBox.side < m_minIconSize},
-                                  {QStringLiteral("previewSize"), m_previewIconSize},
+                                  {QStringLiteral("iconSmall"), backBox.side > 0 && backBox.side < minIcon},
+                                  {QStringLiteral("previewSize"), previewIcon},
                                   {QStringLiteral("previewX"), backPreview.x - m_screen.x()},
                                   {QStringLiteral("previewY"), backPreview.y - m_screen.y()},
                                   {QStringLiteral("shortcut"), QString()},

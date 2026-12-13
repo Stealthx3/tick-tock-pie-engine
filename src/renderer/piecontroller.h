@@ -36,13 +36,30 @@ class PieController : public QObject
     /// PieInputArea) sets it as the active input changes; anything else reads
     /// as "mouse".
     Q_PROPERTY(QString input READ input WRITE setInput NOTIFY changed)
-    /// Below this on-screen icon side (px, not scaled by zoom) a slice's icon is too small to
-    /// read: its map says `iconSmall` and the look shows a magnified preview of
-    /// the aimed slice past the rim (decided 2026-12-04). A theme may tune it.
-    /// PLACEHOLDER 16.
+    /// Below this icon side a slice's icon is too small to read: its map says
+    /// `iconSmall` and the look shows a magnified preview of the aimed slice
+    /// past the rim (decided 2026-12-04). In logical px at the reference text
+    /// size (10 pt at 96 DPI), not scaled by zoom; the bar used is this times
+    /// `perceivedScale`. A look may set its own by declaring `minIconSize`
+    /// (PieView passes it). PLACEHOLDER 24 (16 until 2026-12-13: the
+    /// maintainer asked for "a more liberal range").
     Q_PROPERTY(qreal minIconSize READ minIconSize WRITE setMinIconSize NOTIFY changed)
-    /// The icon side in that preview, in on-screen px (not scaled by zoom). PLACEHOLDER 28.
+    /// The icon side in that preview, at the reference text size (times
+    /// `perceivedScale`, not scaled by zoom). PLACEHOLDER 28.
     Q_PROPERTY(qreal previewIconSize READ previewIconSize WRITE setPreviewIconSize NOTIFY changed)
+    /// How large things look in this environment against the reference text
+    /// size (2026-12-13, the maintainer: the bubble must "account for the DPI
+    /// scaling set for the current environment"): the application font's
+    /// pixel size over 10 pt at 96 DPI (13.33 px), never below 1. It follows
+    /// a bigger font, a forced font DPI and font changes while running. The
+    /// display's scale (devicePixelRatio, 1.25 on a scaled screen) needs no
+    /// factor: sizes here are logical px, which that scale already makes the
+    /// same perceived size. The bubble's bar, icon, margin and gap are all
+    /// multiplied by it. A host may set it; resetting (or 0) reads the font again.
+    Q_PROPERTY(qreal perceivedScale READ perceivedScale WRITE setPerceivedScale RESET resetPerceivedScale NOTIFY changed)
+    /// The margin around the preview's icon and its gap past the rim, in
+    /// logical px (6 times `perceivedScale`). PLACEHOLDER 6.
+    Q_PROPERTY(qreal previewMargin READ previewMargin NOTIFY changed)
     Q_PROPERTY(qreal zoom READ zoom NOTIFY changed)
     /// The open menu was summoned in the List form (summonJson's "list"):
     /// every level is a list (rule 2.41).
@@ -413,6 +430,13 @@ public:
     void setMinIconSize(qreal size);
     qreal previewIconSize() const { return m_previewIconSize; }
     void setPreviewIconSize(qreal size);
+    qreal perceivedScale() const;
+    void setPerceivedScale(qreal scale);
+    void resetPerceivedScale();
+    qreal previewMargin() const
+    {
+        return 6 * perceivedScale();
+    }
     QString backTarget() const;
     void setBackTarget(const QString &target);
     QVariantList levels() const;
@@ -472,8 +496,9 @@ private:
     ticktock::pieengine::PieStateMachine m_engine;
     QRectF m_screen{0, 0, 1920, 1080};
     QString m_input = QStringLiteral("mouse");
-    qreal m_minIconSize = 16;
+    qreal m_minIconSize = 24;
     qreal m_previewIconSize = 28;
+    qreal m_perceivedScale = 0; // 0: read from the application font
     /// Set by the host; 0: read from the screen (updateDensity()).
     qreal m_hostPixelsPerMm = 0;
     /// Reads the density for m_screen into the engine.

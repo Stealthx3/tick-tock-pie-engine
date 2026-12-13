@@ -227,6 +227,57 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(pie, "dismiss");
     }
 
+    // The icon bubble is the same at every display scale (2026-12-13): sizes
+    // are logical px, which the scale already makes the same perceived size.
+    // A corner fan's narrow slices (about 19 px icons, above the old 16 px
+    // bar) now get it at the reference text size; an edge fan's (about 35 px)
+    // do not.
+    void bubbleIsTheSameAtEveryScale()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1100; height: 900; visible: true
+                property alias controller: pie
+                function summon(x, y) {
+                    const items = []
+                    for (let i = 0; i < 8; ++i) items.push({ id: "s" + i, label: "Slice " + (i + 1), icon: "folder", action: { type: "t" } })
+                    return pie.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 2, menu: { id: "m", label: "Bubble", items: items } }),
+                                          1920 + x, y, PieController.NodeChain, false, false, "test")
+                }
+                PieController { id: pie; screen: Qt.rect(1920, 0, 1100, 900); rememberZoom: false; recordDims: false; perceivedScale: 1 }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///fractionalscale_bubble.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto *window = qobject_cast<QQuickWindow *>(root.data());
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        QObject *pie = root->property("controller").value<QObject *>();
+        const auto open = [&](qreal x, qreal y) {
+            QMetaObject::invokeMethod(pie, "dismiss");
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, x), Q_ARG(QVariant, y));
+            return pie->property("levels").toList().value(0).toMap();
+        };
+        const QVariantMap corner = open(4, 4);
+        QCOMPARE(corner.value(QStringLiteral("form")).toInt(), 2); // CornerFan
+        for (const QVariant &v : corner.value(QStringLiteral("slices")).toList()) {
+            const double side = v.toMap().value(QStringLiteral("iconSize")).toDouble();
+            QVERIFY2(side > 16 && side < 24, qPrintable(QString::number(side)));
+            QVERIFY(v.toMap().value(QStringLiteral("iconSmall")).toBool()); // no bubble before (side over 16)
+            QCOMPARE(v.toMap().value(QStringLiteral("previewSize")).toDouble(), 28.0);
+        }
+        const QVariantMap edge = open(550, 896);
+        QCOMPARE(edge.value(QStringLiteral("form")).toInt(), 1); // EdgeFan
+        for (const QVariant &v : edge.value(QStringLiteral("slices")).toList()) {
+            QVERIFY(!v.toMap().value(QStringLiteral("iconSmall")).toBool());
+        }
+        QMetaObject::invokeMethod(pie, "dismiss");
+    }
+
 private:
     QQmlEngine m_engine;
 };
