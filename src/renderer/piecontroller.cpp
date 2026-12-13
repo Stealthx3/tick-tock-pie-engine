@@ -65,8 +65,8 @@ PieController::PieController(QObject *parent)
     TriggerWatch::ensureWatching(); // Shift+right-click: the list (rule 2.41)
     // A font change (size, forced DPI) changes perceivedScale: the bubble's
     // bar and size follow it while the pie runs.
-    if (qGuiApp) {
-        connect(qGuiApp, &QGuiApplication::fontChanged, this, [this] {
+    if (auto *gui = qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
+        connect(gui, &QGuiApplication::fontChanged, this, [this] {
             if (m_perceivedScale <= 0) {
                 notifyChanged();
             }
@@ -543,7 +543,8 @@ qreal PieController::perceivedScale() const
     // font, or a forced font DPI, makes text larger while icons stay their
     // logical size, so the bubble's bar grows with it. Never below 1.
     constexpr qreal reference = 10.0 * 96.0 / 72.0;
-    if (!qGuiApp) {
+    // qGuiApp is a static_cast, set under a plain QCoreApplication too.
+    if (!qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
         return 1.0; // no GUI (a headless host or test): no fonts to measure
     }
     const QFont font = QGuiApplication::font();

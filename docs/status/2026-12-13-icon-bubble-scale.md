@@ -10,4 +10,6 @@ The maintainer, at scale 1.25: "The per-slice icon bubble accessibility feature 
 - **The display's scale** (devicePixelRatio, 1.25 on DP-2) needs no factor of its own: all of this is in logical px, which that scale already makes the same perceived size. A test shows the bubble is the same at DPR 1, 1.25, 1.5 and 1.75.
 - Tests: renderer `bubbleFollowsThePerceivedSize` (an edge fan's 35 px icon: no bubble at 13 px text, a bubble at 20 px text, scale 1.5, with a 42 px icon and 9 px margin; override and reset). `fractional-scale-{1,1.25,1.5,1.75}` `bubbleIsTheSameAtEveryScale`: a corner fan's about 19 px icons, above the old 16 px bar, now get the bubble at every scale; an edge fan's do not. `previewSizesAreOnScreen` uses the new bar.
 
+- Without a GUI application (a plain QCoreApplication, such as the remembered-zoom test) the scale is 1: there are no fonts to measure (`qobject_cast`, since `qGuiApp` is set under any application).
+
 Interface needs: additive on `PieController` (`perceivedScale`, `previewMargin`; `minIconSize`'s default and meaning, `docs/looks.md`). tick-tock-themes' ThemedLook: take its pill's margin from `previewMargin` and may declare its `minIconSize`.
