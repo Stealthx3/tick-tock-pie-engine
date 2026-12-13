@@ -14,7 +14,7 @@
 #include <KLocalizedString>
 #include <menuformat.h>
 
-#include <QFontInfo>
+#include <QFont>
 #include <QGuiApplication>
 #include <QMetaMethod>
 #include <QScreen>
@@ -547,10 +547,16 @@ qreal PieController::perceivedScale() const
     if (!qobject_cast<QGuiApplication *>(QCoreApplication::instance())) {
         return 1.0; // no GUI (a headless host or test): no fonts to measure
     }
+    // The size the user set, not the font that matched it (a system with no
+    // fonts, such as CI's container, matches none at that size): a pixel
+    // size as given, or the point size at the screen's logical DPI, which
+    // is where a forced font DPI reaches Qt.
     const QFont font = QGuiApplication::font();
-    qreal px = QFontInfo(font).pixelSize();
+    qreal px = font.pixelSize() > 0 ? qreal(font.pixelSize()) : 0;
     if (px <= 0 && font.pointSizeF() > 0) {
-        px = font.pointSizeF() * 96.0 / 72.0;
+        const QScreen *screen = QGuiApplication::primaryScreen();
+        const qreal dpi = screen && screen->logicalDotsPerInch() > 0 ? screen->logicalDotsPerInch() : 96.0;
+        px = font.pointSizeF() * dpi / 72.0;
     }
     return px > 0 ? std::clamp(px / reference, 1.0, 3.0) : 1.0;
 }

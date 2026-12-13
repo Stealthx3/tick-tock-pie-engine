@@ -17,6 +17,7 @@
 #include <QStandardPaths>
 #include <QTest>
 #include <QGuiApplication>
+#include <QScreen>
 #include <QImage>
 #include <QTemporaryDir>
 #include <QtMath>
@@ -1627,6 +1628,15 @@ private Q_SLOTS:
         QVERIFY(slice0().value(QStringLiteral("iconSmall")).toBool());
         QCOMPARE(slice0().value(QStringLiteral("previewSize")).toDouble(), 42.0);
         QCOMPARE(pie->property("previewMargin").toDouble(), 9.0);
+
+        // A font set in points is read at the screen's logical DPI (where a
+        // forced font DPI reaches Qt): 15 pt at 96 DPI is 20 px, 1.5 again.
+        QFont points = reference;
+        points.setPointSizeF(15);
+        QGuiApplication::setFont(points);
+        const qreal dpi = QGuiApplication::primaryScreen()->logicalDotsPerInch();
+        QCOMPARE(pie->property("perceivedScale").toDouble(), std::clamp(15 * dpi / 72 / (10.0 * 96 / 72), 1.0, 3.0));
+        QGuiApplication::setFont(large);
 
         // A host's own scale wins; reset reads the font again.
         pie->setProperty("perceivedScale", 1.0);
