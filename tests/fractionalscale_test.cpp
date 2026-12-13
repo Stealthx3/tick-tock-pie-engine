@@ -11,6 +11,7 @@
 #include <QImage>
 #include <QQmlComponent>
 #include <QQmlEngine>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
 #include <QTest>
@@ -77,8 +78,9 @@ private Q_SLOTS:
                     return pie.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 2, menu: { id: "m", label: "Even", items: items } }),
                                           1920 + 550.4, 450.6, PieController.NodeChain, false, false)
                 }
+                property alias view: pieView
                 PieController { id: pie; screen: Qt.rect(1920, 0, 1100, 900); rememberZoom: false; recordDims: false }
-                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+                PieView { id: pieView; anchors.fill: parent; controller: pie; motionScale: 0 }
             }
         )", QUrl(QStringLiteral("file:///fractionalscale_test.qml")));
         QScopedPointer<QObject> root(component.create());
@@ -91,6 +93,12 @@ private Q_SLOTS:
             QCOMPARE(dpr, qreal(wanted.toDouble()));
         }
         QObject *pie = root->property("controller").value<QObject *>();
+        // The look snaps to the window's device pixels: it must know them.
+        // (Qt 6.8 reads a window's devicePixelRatio as undefined in QML, and
+        // every snap was NaN: Debian 13's CI leg, pins round 28.)
+        auto *look = root->property("view").value<QQuickItem *>()->property("lookItem").value<QQuickItem *>();
+        QVERIFY(look);
+        QCOMPARE(look->property("dpr").toReal(), dpr);
         QVariant ok;
         QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, count)));
         QVERIFY(ok.toBool());

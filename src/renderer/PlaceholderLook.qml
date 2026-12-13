@@ -128,7 +128,14 @@ Item {
     // pixel is not a whole device pixel: rounding to logical pixels moved the
     // hub up to half a pixel off the wedges' centre (the workstation's mixed
     // scaling, 2026-12-13).
-    readonly property real dpr: Window.window ? Window.window.devicePixelRatio : 1
+    // Qt 6.8 has no QML property for a window's devicePixelRatio (it reads
+    // undefined there, and every snap() was NaN: Debian 13's CI leg); the
+    // screen's, attached, exists in every Qt 6 and is the window's own.
+    readonly property real dpr: {
+        const w = Window.window
+        const d = w && w.devicePixelRatio > 0 ? w.devicePixelRatio : Screen.devicePixelRatio
+        return d > 0 ? d : 1
+    }
     function snap(v) { return Math.round(v * dpr) / dpr }
 
     // Links between the nodes of a chain.
