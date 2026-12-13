@@ -12,6 +12,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QSGRendererInterface>
 #include <QTest>
 
 #include <QVariantList>
@@ -197,8 +198,14 @@ private Q_SLOTS:
         for (double v : box) {
             ink = std::max(ink, std::abs(v - hubFill));
         }
+        // Qt Quick's software backend (CI's container: no GPU, a fallback
+        // font, no fontconfig anti-aliasing) draws text two-tone; the
+        // workstation and the Dell render with OpenGL, where it must not be.
+        const bool software = window->rendererInterface()->graphicsApi() == QSGRendererInterface::Software;
         if (ink < 40) {
             qWarning("no text drawn in the hub (no fonts?): its anti-aliasing is not checked");
+        } else if (software) {
+            qWarning("software renderer: the hub text's anti-aliasing is not checked");
         } else {
             std::set<int> between;
             for (double v : box) {
