@@ -14,6 +14,9 @@
 #include <QQuickWindow>
 #include <QTest>
 
+#include <QVariantList>
+#include <QVariantMap>
+
 #include <algorithm>
 #include <cmath>
 #include <set>
@@ -100,55 +103,61 @@ private Q_SLOTS:
             img.save(QString::fromLocal8Bit(out) + QStringLiteral("-%1.png").arg(count));
         }
 
-        // Around a circle between the labels and the rim: the slice borders.
+        // Around a circle between the labels and the rim, find each slice
+        // border near the angle the engine gives it (robust to how a renderer
+        // anti-aliases: OpenGL on the Dell, Qt Quick's software backend in CI).
         const double r = (0.25 * (rim + hub) / 2 + 0.75 * rim) * dpr;
-        constexpr int steps = 7200;
-        std::vector<double> profile(steps);
-        for (int k = 0; k < steps; ++k) {
-            const double a = k * 2 * M_PI / steps;
-            profile[k] = sample(img, cx + r * std::sin(a), cy - r * std::cos(a));
-        }
-        std::vector<double> sorted = profile;
-        std::nth_element(sorted.begin(), sorted.begin() + steps / 2, sorted.end());
-        const double fill = sorted[steps / 2];
-        double far = 0;
-        for (double v : profile) {
-            far = std::max(far, std::abs(v - fill));
-        }
-        QVERIFY2(far > 20, "no slice borders found");
-        std::vector<double> borders; // centre angle of each run away from the fill
-        bool in = false;
-        int start = 0;
-        for (int k = 0; k <= steps; ++k) {
-            const bool off = std::abs(profile[k % steps] - fill) > 0.35 * far;
-            if (off && !in) {
-                start = k;
-                in = true;
-            } else if (!off && in) {
-                borders.push_back(std::fmod((start + k - 1) / 2.0 * 360.0 / steps, 360.0));
-                in = false;
+        const QVariantList slices = level.value(QStringLiteral("slices")).toList();
+        QCOMPARE(int(slices.size()), count);
+        const auto at = [&](double deg) {
+            const double a = deg * M_PI / 180;
+            return sample(img, cx + r * std::sin(a), cy - r * std::cos(a));
+        };
+        const double step = 0.05;
+        const double pixel = 180.0 / M_PI / r; // degrees per device pixel at r
+        double worst = 0, weakest = 1e9;
+        std::vector<double> found;
+        for (const QVariant &v : slices) {
+            const QVariantMap sl = v.toMap();
+            const double from = sl.value(QStringLiteral("from")).toDouble(), to = sl.value(QStringLiteral("to")).toDouble();
+            // The engine's own angles are even.
+            QVERIFY2(std::abs((to - from) - 360.0 / count) < 1e-6, "the engine's slices are not even");
+            // The slice's fill: the median across its middle half.
+            std::vector<double> inside;
+            for (double d = from + (to - from) * 0.25; d <= from + (to - from) * 0.75; d += step) {
+                inside.push_back(at(d));
             }
+            std::nth_element(inside.begin(), inside.begin() + inside.size() / 2, inside.end());
+            const double fill = inside[inside.size() / 2];
+            // Within a quarter slice of the border at `from`: where it is drawn,
+            // the centre of mass of what differs from the fill.
+            const double window = std::min(4.0, (to - from) / 4);
+            double peak = 0, mass = 0, moment = 0;
+            for (double d = from - window; d <= from + window; d += step) {
+                peak = std::max(peak, std::abs(at(d) - fill));
+            }
+            for (double d = from - window; d <= from + window; d += step) {
+                const double w = std::abs(at(d) - fill);
+                if (w > 0.3 * peak) {
+                    mass += w;
+                    moment += w * (d - from);
+                }
+            }
+            weakest = std::min(weakest, peak);
+            const double offset = mass > 0 ? moment / mass : 1e9;
+            found.push_back(from + offset);
+            worst = std::max(worst, std::abs(offset));
         }
-        if (borders.size() == std::size_t(count) + 1 && !borders.empty()) {
-            borders.erase(borders.begin()); // a run across 0 degrees, counted twice
-        }
-        QCOMPARE(int(borders.size()), count);
-        std::sort(borders.begin(), borders.end());
-        double worst = 0;
-        for (int i = 0; i < count; ++i) {
-            const double width = std::fmod(borders[(i + 1) % count] - borders[i] + 360.0, 360.0);
-            worst = std::max(worst, std::abs(width - 360.0 / count));
-        }
-        // Within a pixel and a half at that radius (the sampling is 0.05 degrees).
-        const double pixel = 180.0 / M_PI / r;
-        QVERIFY2(worst <= 1.5 * pixel, qPrintable(QStringLiteral("slices differ by %1 degrees (a pixel is %2)").arg(worst).arg(pixel)));
+        QVERIFY2(weakest > 12, qPrintable(QStringLiteral("a slice border is missing (contrast %1)").arg(weakest)));
+        // Every border is drawn where the engine put it, within a pixel and a
+        // half at that radius: the slices on screen are as even as its angles.
+        QVERIFY2(worst <= 1.5 * pixel, qPrintable(QStringLiteral("a border is %1 degrees off (a pixel is %2)").arg(worst).arg(pixel)));
 
         // A border is anti-aliased: across it, more than two levels between
         // fill and line.
         std::set<int> levels;
-        const int k0 = int(borders[0] / 360.0 * steps);
-        for (int k = k0 - 40; k <= k0 + 40; ++k) {
-            levels.insert(int(std::round(profile[(k + steps) % steps])));
+        for (double d = found[0] - 2; d <= found[0] + 2; d += step) {
+            levels.insert(int(std::round(at(d))));
         }
         QVERIFY2(levels.size() > 3, qPrintable(QStringLiteral("%1 grey levels across a border").arg(levels.size())));
 
@@ -171,14 +180,35 @@ private Q_SLOTS:
         QVERIFY2(std::abs(e1 - e2) <= 1.5 && std::abs(e3 - e4) <= 1.5,
                  qPrintable(QStringLiteral("hub off centre: %1 %2 / %3 %4 device px").arg(e1).arg(e2).arg(e3).arg(e4)));
 
-        // The hub's text ("Even") is anti-aliased, not a two-tone bitmap.
-        std::set<int> textLevels;
+        // The hub's text ("Even") is anti-aliased, not a two-tone bitmap:
+        // between the hub's fill and the darkest ink, several levels. (A
+        // system with no fonts, such as the CI container, draws no text: then
+        // there is nothing to check.)
+        std::vector<double> box;
         for (int y = int(cy - 8 * dpr); y < int(cy + 8 * dpr); ++y) {
             for (int x = int(cx - 20 * dpr); x < int(cx + 20 * dpr); ++x) {
-                textLevels.insert(int(lum(img.pixel(x, y))) / 8);
+                box.push_back(lum(img.pixel(x, y)));
             }
         }
-        QVERIFY2(textLevels.size() > 4, qPrintable(QStringLiteral("%1 levels in the hub text").arg(textLevels.size())));
+        std::vector<double> sortedBox = box;
+        std::nth_element(sortedBox.begin(), sortedBox.begin() + sortedBox.size() / 2, sortedBox.end());
+        const double hubFill = sortedBox[sortedBox.size() / 2];
+        double ink = 0;
+        for (double v : box) {
+            ink = std::max(ink, std::abs(v - hubFill));
+        }
+        if (ink < 40) {
+            qWarning("no text drawn in the hub (no fonts?): its anti-aliasing is not checked");
+        } else {
+            std::set<int> between;
+            for (double v : box) {
+                const double t = std::abs(v - hubFill) / ink;
+                if (t > 0.1 && t < 0.9) {
+                    between.insert(int(t * 10));
+                }
+            }
+            QVERIFY2(between.size() >= 4, qPrintable(QStringLiteral("%1 levels between fill and ink in the hub text").arg(between.size())));
+        }
         QMetaObject::invokeMethod(pie, "dismiss");
     }
 
