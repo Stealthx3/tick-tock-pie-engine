@@ -114,9 +114,17 @@ struct Metrics {
     /// A Back slice in every child pie of a node chain (decided 2026-12-01,
     /// then removed for now the same day: it moved every item, so a
     /// category's default was no longer one straight stroke away). Off; the
-    /// code stays for after human testing. Off, a slice pointing back is
-    /// offset instead (offsetFromBack()).
+    /// code stays for after human testing.
     bool backSlice = false;
+    /// Offset a child slice that points back at the previous node
+    /// (offsetFromBack(), decision 32, audit LW-69). Off since 2026-12-13:
+    /// it left that slice and a neighbour narrower or wider than the rest
+    /// (the maintainer on the release candidate's Apps submenus: "They should
+    /// be even slices"). Every slice of a child pie is the same angle and
+    /// keeps its direction, so the category's default stays one straight
+    /// stroke away. A slice drawn over the parent node wins there (audit
+    /// PE-01), so the one pointing back is no harder to hit. The code stays.
+    bool offsetBack = false;
 
     /// The commit distance in logical pixels on this screen.
     double commitDistancePx() const
