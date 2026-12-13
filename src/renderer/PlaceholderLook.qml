@@ -443,7 +443,7 @@ Item {
                         id: iconPreview
                         objectName: "iconPreview"
                         readonly property bool shown: slice.modelData.aimed === true && slice.modelData.iconSmall === true && sliceIcon.valid && !view.slicesContentHidden
-                        readonly property real margin: 6
+                        readonly property real margin: view.controller.previewMargin
                         width: (slice.modelData.previewSize ?? 0) + 2 * margin
                         height: width
                         radius: width / 2

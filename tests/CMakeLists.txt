@@ -98,7 +98,7 @@ if(TICKTOCK_BUILD_RENDERER)
     target_link_libraries(pieengine_fractionalscale_test PRIVATE Qt6::Quick Qt6::Qml Qt6::Test)
     target_compile_definitions(pieengine_fractionalscale_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin")
     add_dependencies(pieengine_fractionalscale_test TickTockPieEngineQml)
-    foreach(scale 1.25 1.5 1.75)
+    foreach(scale 1 1.25 1.5 1.75)
         add_test(NAME tick-tock-pie-engine.renderer.fractional-scale-${scale} COMMAND pieengine_fractionalscale_test)
         set_tests_properties(tick-tock-pie-engine.renderer.fractional-scale-${scale} PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_SCALE_FACTOR=${scale}")

@@ -54,7 +54,8 @@ Item {
     /// `required property PieController controller` and, optionally,
     /// `property real motionScale`, `property QtObject speed`,
     /// `property bool turnsRingByTransform` (it draws the rotating pull from
-    /// PieController.ringTurn, docs/looks.md), and for its
+    /// PieController.ringTurn, docs/looks.md), `property real minIconSize`
+    /// (its bar for the icon preview bubble), and for its
     /// close motion `property int closeMs` (the longest it takes) and/or
     /// `signal closeDone()` (emitted when it has played). Null means
     /// PlaceholderLook.
@@ -142,6 +143,10 @@ Item {
         // A look that turns the ring by a transform gets the rotating pull as
         // PieController.ringTurn, not as `levels` re-emitted on every move.
         view.controller.ringTurnTransform = ("turnsRingByTransform" in item) && item.turnsRingByTransform === true;
+        // A look's own bar for the icon preview bubble (its normal icon size,
+        // say), at the reference text size: PieController.minIconSize.
+        if ("minIconSize" in item && item.minIconSize > 0)
+            view.controller.minIconSize = item.minIconSize;
         _item = item;
     }
 

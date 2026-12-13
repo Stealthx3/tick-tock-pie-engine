@@ -16,6 +16,7 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
+#include <QGuiApplication>
 #include <QImage>
 #include <QTemporaryDir>
 #include <QtMath>
@@ -1470,7 +1471,7 @@ private Q_SLOTS:
                 // The engine's own metrics fit 18.9 px icons in this fan; a
                 // theme with a narrower band reaches ~10 px. Tuned up here as a
                 // theme would, so the icons count as small.
-                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; minIconSize: 24 }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; minIconSize: 24; perceivedScale: 1 }
                 PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
             }
         )", QUrl(QStringLiteral("file:///renderer_preview.qml")));
@@ -1573,6 +1574,68 @@ private Q_SLOTS:
         }
     }
 
+    // The icon bubble at this environment's perceived size (the maintainer,
+    // 2026-12-13): its bar, icon, margin and gap grow with the application
+    // font (a bigger font or a forced font DPI), follow a font change while
+    // the pie is open, and a host may override the scale.
+    void bubbleFollowsThePerceivedSize()
+    {
+        const QFont before = QGuiApplication::font();
+        QFont reference = before;
+        reference.setPixelSize(13); // 10 pt at 96 DPI, rounded down: scale 1
+        QGuiApplication::setFont(reference);
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Window {
+                width: 1280; height: 800; visible: true
+                property alias controller: pie
+                function summon(json) { return pie.summonJson(json, 640, 796, PieController.NodeChain, false, false, "test") }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_bubble_scale.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QString items;
+        for (int i = 0; i < 8; ++i) {
+            items += QStringLiteral(R"(%1{"id": "i%2", "label": "Item %2", "icon": "folder", "action": {"type": "t"}})").arg(i ? QStringLiteral(",") : QString()).arg(i);
+        }
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok),
+                                          Q_ARG(QVariant, QStringLiteral(R"({"format": "org.ticktock.menu", "version": 1, "menu": {"id": "r", "label": "Root", "items": [%1]}})").arg(items))));
+        QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+        const auto slice0 = [&] {
+            return pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList().value(0).toMap();
+        };
+        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 1); // an edge fan
+        const double side = slice0().value(QStringLiteral("iconSize")).toDouble();
+        QVERIFY2(side > 24 && side < 36, qPrintable(QString::number(side))); // about 35 px
+        QCOMPARE(pie->property("perceivedScale").toDouble(), 1.0);
+        QVERIFY(!slice0().value(QStringLiteral("iconSmall")).toBool()); // readable at the reference size
+        QCOMPARE(slice0().value(QStringLiteral("previewSize")).toDouble(), 28.0);
+        QCOMPARE(pie->property("previewMargin").toDouble(), 6.0);
+
+        // Text half as large again (15 pt at 96 DPI, or 10 pt at 144 DPI):
+        // the same icon is now small beside it, and the bubble grows too.
+        QFont large = reference;
+        large.setPixelSize(20);
+        QGuiApplication::setFont(large);
+        QCOMPARE(pie->property("perceivedScale").toDouble(), 1.5);
+        QVERIFY(slice0().value(QStringLiteral("iconSmall")).toBool());
+        QCOMPARE(slice0().value(QStringLiteral("previewSize")).toDouble(), 42.0);
+        QCOMPARE(pie->property("previewMargin").toDouble(), 9.0);
+
+        // A host's own scale wins; reset reads the font again.
+        pie->setProperty("perceivedScale", 1.0);
+        QVERIFY(!slice0().value(QStringLiteral("iconSmall")).toBool());
+        QVERIFY(pie->metaObject()->property(pie->metaObject()->indexOfProperty("perceivedScale")).reset(pie));
+        QCOMPARE(pie->property("perceivedScale").toDouble(), 1.5);
+        QGuiApplication::setFont(before);
+    }
+
     // The preview's sizes are on-screen px, not scaled by zoom: a small pie's
     // icons are the small ones, a large pie's are not, and the preview icon
     // stays 28 px (corrected 2026-12-04).
@@ -1586,7 +1649,7 @@ private Q_SLOTS:
                 width: 1280; height: 800; visible: true
                 property alias controller: pie
                 function summon(json) { return pie.summonJson(json, 4, 796, PieController.NodeChain, false, false, "test") }
-                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; perceivedScale: 1 }
                 PieView { anchors.fill: parent; controller: pie; motionScale: 0 }
             }
         )", QUrl(QStringLiteral("file:///renderer_preview_zoom.qml")));
@@ -1606,7 +1669,7 @@ private Q_SLOTS:
             for (const QVariant &v : slices) {
                 const QVariantMap s = v.toMap();
                 const double side = s.value(QStringLiteral("iconSize")).toDouble();
-                QCOMPARE(s.value(QStringLiteral("iconSmall")).toBool(), side < 16);
+                QCOMPARE(s.value(QStringLiteral("iconSmall")).toBool(), side < 24); // the bar since 2026-12-13
                 QCOMPARE(s.value(QStringLiteral("iconSmall")).toBool(), expectSmall);
                 QCOMPARE(s.value(QStringLiteral("previewSize")).toDouble(), 28.0);
             }
