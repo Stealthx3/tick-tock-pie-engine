@@ -11,7 +11,7 @@ add_test(NAME tick-tock-pie-engine.core.version COMMAND pieengine_core_version_t
 
 # Unit tests of the core: the menu format, layout and hit testing, and the
 # state machine tables (README, "Done when").
-foreach(_test menu_format geometry statemachine controls robustness)
+foreach(_test menu_format geometry statemachine controls robustness liveitems)
     ecm_add_test(${_test}_test.cpp
         TEST_NAME tick-tock-pie-engine.core.${_test}
         LINK_LIBRARIES TickTock::PieEngineCore Qt6::Test)
@@ -99,6 +99,15 @@ if(TICKTOCK_BUILD_RENDERER)
     add_dependencies(pieengine_controlstate_test TickTockPieEngineQml)
     add_test(NAME tick-tock-pie-engine.renderer.control-state COMMAND pieengine_controlstate_test)
     set_tests_properties(tick-tock-pie-engine.renderer.control-state PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    # One slice replaced and an action that stays, through PieController and a
+    # drawn look: setItem(), done(error), pendingPath.
+    add_executable(pieengine_livepie_test livepie_test.cpp)
+    target_link_libraries(pieengine_livepie_test PRIVATE Qt6::Quick Qt6::Qml Qt6::Test)
+    target_compile_definitions(pieengine_livepie_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin")
+    add_dependencies(pieengine_livepie_test TickTockPieEngineQml)
+    add_test(NAME tick-tock-pie-engine.renderer.live-pie COMMAND pieengine_livepie_test)
+    set_tests_properties(tick-tock-pie-engine.renderer.live-pie PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
     # The pie at fractional scales (the workstation's 1.25 screen, 2026-12-13):
     # even slices, anti-aliased borders and text, the hub on the wedges' centre.

@@ -99,10 +99,17 @@ class PieController : public QObject
     Q_PROPERTY(QPointF controlCenter READ controlCenter NOTIFY controlGeometryChanged)
     Q_PROPERTY(qreal controlHubRadius READ controlHubRadius NOTIFY controlGeometryChanged)
     Q_PROPERTY(qreal controlRadius READ controlRadius NOTIFY controlGeometryChanged)
+    /// The room the open control needs round its centre to be whole on screen,
+    /// orbits and all: a rect about (0, 0), in px at zoom 1. Whatever draws
+    /// the control sets it when the control opens, and again when it changes;
+    /// `controlCenter` follows at once. Empty (the default, and again with
+    /// each control): the rim and a little past it. Ignored with no control
+    /// open.
+    Q_PROPERTY(QRectF controlRoom READ controlRoom WRITE setControlRoom NOTIFY controlRoomChanged)
     /// What the open control's zoom is remembered under: "control/a-z-reel"
     /// for any reel, else "control/" and its binding
-    /// ("control/output-volume"), wherever it was opened from. Empty with no
-    /// control open.
+    /// ("control/output-volume"), or its type without one ("control/music"),
+    /// wherever it was opened from. Empty with no control open.
     Q_PROPERTY(QString controlZoomKey READ controlZoomKey NOTIFY controlGeometryChanged)
     Q_PROPERTY(bool rememberZoom READ rememberZoom WRITE setRememberZoom NOTIFY rememberZoomChanged)
     /// This controller's pie, for its remembered zoom ("home", "window", ...;
@@ -155,6 +162,15 @@ class PieController : public QObject
     /// x and y (the screen's origin subtracted), for looks that draw an aim hand
     /// following it (docs/looks.md). Read only: looks never feed it back.
     Q_PROPERTY(QPointF pointer READ pointer NOTIFY pointerChanged)
+    /// The path of the slice whose action runs while the pie stays open (an
+    /// action with "stays": true, docs/menu-model.md); empty: none. Its slice
+    /// has `pending` in `levels`. Ask it before done() when the action took
+    /// long: the person may have closed this pie and opened another since.
+    Q_PROPERTY(QStringList pendingPath READ pendingPath NOTIFY changed)
+    /// Why the action just chosen did not work, as given to done(error): the
+    /// hub's line, with the slice's name above it, until the aim moves. Looks
+    /// announce it. Empty: nothing to say.
+    Q_PROPERTY(QString actionError READ actionError NOTIFY changed)
     /// Set by tick-tock-controls' ControlHost: controls and reels can be drawn
     /// and driven. Without it, long levels are lists and control slices dimmed.
     Q_PROPERTY(bool controlsAvailable READ controlsAvailable WRITE setControlsAvailable NOTIFY changed)
@@ -381,8 +397,13 @@ public:
     Q_INVOKABLE void swapOut();
     /// Controls: choose item `index` of the newest level (a reel's pick).
     Q_INVOKABLE void chooseItem(int index);
-    /// Controls: a control finished with a selection; the pie closes.
-    Q_INVOKABLE void done();
+    /// Controls: a control finished with a selection; the pie closes. Also
+    /// the end of an action that stays (pendingPath): it worked. With
+    /// `error`, translated text: it did not; the pie stays open and the hub
+    /// says so (actionError). An error with no action under way does nothing.
+    Q_INVOKABLE void done(const QString &error = QString());
+    QStringList pendingPath() const;
+    QString actionError() const;
     /// Controls, with controlMorph: the opening control can be seen now
     /// (Waiting to Ready). Nothing in any other state: the pie was closed, or
     /// Back came first.
@@ -444,6 +465,14 @@ public:
     /// Table's Resize while Lock in place is on; shaped like setChecked. False
     /// for an unknown path or an empty one (the root is no slice).
     Q_INVOKABLE bool setEnabled(const QStringList &path, bool enabled);
+    /// Puts `json`, an item as in a menu's `items`, in the place of the open
+    /// pie's slice at `path`: the same id and slot, everything else as it
+    /// says, and the pie keeps its place, zoom and aim. While that slice is in
+    /// use (its submenu or control is open, or it is being pulled) it waits
+    /// until that ends; the newest one counts (docs/menu-model.md, "Changing
+    /// one slice"). False: no pie is open, no slice has that path, or the item
+    /// cannot be read or has another id (lastError says which).
+    Q_INVOKABLE bool setItem(const QStringList &path, const QString &json);
     /// What the live pie `pieId` (its menu's root id) drew dimmed when it was
     /// last shown, in any process: the slices of the level at `submenuPath`
     /// (submenu ids from the root down; empty: the root), each id mapped to
@@ -492,6 +521,8 @@ public:
     QPointF controlCenter() const;
     qreal controlHubRadius() const;
     qreal controlRadius() const;
+    QRectF controlRoom() const;
+    void setControlRoom(const QRectF &room);
     QString controlZoomKey() const;
     QVariantMap metrics() const;
     bool rememberZoom() const;
@@ -575,6 +606,7 @@ Q_SIGNALS:
     /// The open control was zoomed, opened or closed. A control's own zoom
     /// emits this and nothing else: no changed(), no new `levels`.
     void controlGeometryChanged();
+    void controlRoomChanged();
     void controlMorphChanged();
     void controlStateChanged();
     void zoomKeyChanged();
@@ -613,6 +645,8 @@ private:
     // The morph to a control (controlMorph, controlState).
     bool m_controlMorph = false;
     ControlState m_controlState = NoControl;
+    QRectF m_wasRoom; ///< What controlRoomChanged() last told.
+    void noteRoom();
     std::size_t m_wasLevels = 0; ///< How many levels were open at the last change.
     QTimer m_morphTimeout;
     /// The state an engine change leads to: a control that opened or closed.
@@ -657,6 +691,8 @@ private:
     /// Records what the pie draws dimmed (recordDims), after a summon or a
     /// live setEnabled().
     void noteDims();
+    /// Puts the slices that waited for a pull in place, after this event.
+    void settleItems();
     bool m_swapIn = false;
     bool m_swappedIn = false;
     /// Moves a pending swapIn onto the summon being made.

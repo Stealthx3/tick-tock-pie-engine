@@ -28,8 +28,17 @@ void check(const MenuItem &item, const std::string &path, std::vector<std::strin
     if (item.isSubmenu() && !item.action.type.empty()) {
         problems.push_back(path + ": a submenu cannot also have an action");
     }
+    if (item.action.stays && (item.action.type.empty() || item.control.type != ControlType::None)) {
+        problems.push_back(path + ": only a plain slice with an action can have one that stays");
+    }
     switch (item.control.type) {
     case ControlType::None:
+    case ControlType::Unknown: // nothing can be said about it
+        break;
+    case ControlType::Music:
+        if (item.isSubmenu() || !item.action.type.empty()) {
+            problems.push_back(path + ": a music control has no items and no action");
+        }
         break;
     case ControlType::Reel:
         if (!item.isSubmenu()) {
@@ -61,7 +70,7 @@ void check(const MenuItem &item, const std::string &path, std::vector<std::strin
     // Checked: a flip slice's switch is on; a plain slice is the current
     // choice of a radio group (tick-tock-timepiece's status pie, LW-38).
     // Controls in the pie's place have their own value, not a mark.
-    if (item.checked && !item.isFlip() && item.control.type != ControlType::None) {
+    if (item.checked && !item.isFlip() && item.control.type != ControlType::None && item.control.type != ControlType::Unknown) {
         problems.push_back(path + ": a " + controlTypeName(item.control.type) + " cannot be checked");
     }
     std::set<std::string> ids;
@@ -85,6 +94,7 @@ const std::pair<ControlType, const char *> controlNames[] = {
     {ControlType::Pull, "pull"},
     {ControlType::Reel, "reel"},
     {ControlType::HubPad, "hub-pad"},
+    {ControlType::Music, "music"},
 };
 } // namespace
 
@@ -156,7 +166,17 @@ std::vector<std::string> validate(const Menu &menu)
     if (menu.root.gap) {
         problems.push_back((menu.root.id.empty() ? std::string("?") : menu.root.id) + ": the root cannot be a gap");
     }
+    if (menu.root.control.type == ControlType::Unknown) {
+        problems.push_back((menu.root.id.empty() ? std::string("?") : menu.root.id) + ": the root is a control of the unknown type \"" + menu.root.control.name + "\"");
+    }
     check(menu.root, menu.root.id.empty() ? "?" : menu.root.id, problems);
+    return problems;
+}
+
+std::vector<std::string> validate(const MenuItem &item, const std::string &path)
+{
+    std::vector<std::string> problems;
+    check(item, path, problems);
     return problems;
 }
 

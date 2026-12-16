@@ -21,11 +21,16 @@ namespace ticktock::pieengine
 struct Action {
     std::string type; ///< For example "window.activate". Empty: no action.
     std::map<std::string, std::string> args;
+    /// Choosing it runs the action and leaves the pie open, its slice shown
+    /// pressed, until the host says how it went (PieStateMachine::done()). For
+    /// an action that can fail where the person should learn of it, such as
+    /// starting an app. Plain leaves only.
+    bool stays = false;
 
     bool operator==(const Action &) const = default;
 };
 
-/// The seven control types (rules 2.7 to 2.16). A slice that declares one is
+/// The control types (rules 2.7 to 2.16, and the music control). A slice that declares one is
 /// a control: it changes a value instead of running an action and closing.
 enum class ControlType {
     None, ///< A plain slice or submenu.
@@ -36,10 +41,16 @@ enum class ControlType {
     Pull, ///< Pulled past the rim to a notch to confirm its action (rule 2.14).
     Reel, ///< Its items spin along the rim (rule 2.15); also every level of more than eight (rule 2.21).
     HubPad, ///< Two linked values on the hub, presets as slices (rule 2.16).
+    Music, ///< Whatever is playing (rule 1.5; the maintainer, 2026-12-16).
+    /// A type this engine does not know, from a menu made for a newer one: the
+    /// slice keeps its place, dimmed, and is never chosen. Control::name has
+    /// what the menu called it.
+    Unknown,
 };
 
 /// The name a menu document uses for a control type ("dial", "detent-dial",
-/// "flip", "color-wheel", "pull", "reel", "hub-pad"); empty for None.
+/// "flip", "color-wheel", "pull", "reel", "hub-pad", "music"); empty for None
+/// and Unknown.
 std::string controlTypeName(ControlType type);
 /// The type for a name, or nothing for an unknown name.
 std::optional<ControlType> controlTypeFromName(const std::string &name);
@@ -51,6 +62,7 @@ struct Control {
     ControlType type = ControlType::None;
     std::string binding; ///< The bound value, e.g. "output-volume". Required for dials, wheels and pads.
     std::map<std::string, std::string> args; ///< Extra settings for the binding (its units, its target, ...).
+    std::string name; ///< ControlType::Unknown only: the type as the menu wrote it.
 
     bool operator==(const Control &) const = default;
 };
@@ -149,5 +161,8 @@ struct Menu {
 /// Checks the rules the format promises; returns one message per problem,
 /// each naming the item by its id path (for example "home/apps/files").
 std::vector<std::string> validate(const Menu &menu);
+/// The same for one item and what is below it, as a slice; `path` names it in
+/// the messages.
+std::vector<std::string> validate(const MenuItem &item, const std::string &path);
 
 } // namespace ticktock::pieengine

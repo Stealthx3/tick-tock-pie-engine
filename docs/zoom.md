@@ -69,7 +69,7 @@ A new element picks a short lowercase key, with `component/element` when one com
 The maintainer, 2026-12-16: "Zoom values for controls should only affect the control that's been zoomed, not the pie." A control is whatever opens in a pie's place: a reel, a dial, a detent dial, a colour wheel or a hub pad.
 
 - **Zooming while a control is open changes that control only.** Going back, the pie is exactly as it was and its remembered zoom is untouched. Zooming a pie does not change a control that has its own zoom.
-- **Remembered by what the control is**, not where it was opened from: every reel is `control/a-z-reel`, any other control is `control/<its binding>`. The same store, limits, step, reset and settings API as the pies. A binding not in the table above is remembered too.
+- **Remembered by what the control is**, not where it was opened from: every reel is `control/a-z-reel`, any other control is `control/<its binding>`, or without a binding `control/<its type>` (`control/music`). The same store, limits, step, reset and settings API as the pies. A binding not in the table above is remembered too.
 - **A control never zoomed takes the zoom of the pie it is opened from**, so it does not jump in size. That is not stored, and a notch that meets a limit stores nothing. After a reset it takes the pie's zoom again.
 - **It grows about its pie's centre and is kept whole on screen**, as it was: near an edge it moves, and shrinking it moves it back.
 
@@ -79,6 +79,7 @@ It is on where the host's controls support it: tick-tock-controls' `ControlHost`
 |---|---|
 | `separateControlZoom` (`bool`, default `false`) | Set by whatever draws the controls, which then takes their place and size from the properties below. |
 | `controlZoom`, `controlCenter`, `controlHubRadius`, `controlRadius` | The open control's zoom, and its centre (a point in the coordinates of the levels' `x` and `y`), hub and rim at that zoom. Right in both modes. With no control open, the pie's zoom and 0. |
+| `controlRoom` (`rect`, writable) | The room the open control needs round its centre to be whole on screen, orbits included: about (0, 0), in px at zoom 1, so it grows with the control's zoom. Set it when a control opens and whenever it changes; `controlCenter` follows at once and the host eases the move. Empty: the rim and 21 px past it, as before. It belongs to the open control: the next one starts without. |
 | `controlZoomKey` | What the open control's zoom is remembered under; empty with none open. |
 | `controlGeometryChanged()` | Any of those changed; all are new before it is emitted, and before the `changed()` that announces an opening control. |
 | `zoomBy(notches)` | The open control's zoom, else the pie's. |

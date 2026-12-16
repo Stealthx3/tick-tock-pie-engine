@@ -180,7 +180,7 @@ private Q_SLOTS:
     {
         QTest::addColumn<QString>("item");
         QTest::addColumn<QString>("error");
-        QTest::newRow("unknown type") << R"({"id":"a","label":"A","control":{"type":"knob"}})" << "\"control\" must be an object";
+        QTest::newRow("no type") << R"({"id":"a","label":"A","control":{"binding":"x"}})" << "\"control\" must be an object";
         QTest::newRow("dial without binding") << R"({"id":"a","label":"A","control":{"type":"dial"}})" << "needs a binding";
         QTest::newRow("dial with items") << R"({"id":"a","label":"A","control":{"type":"dial","binding":"x"},"items":[{"id":"b","label":"B"}]})"
                                          << "has no items and no action";

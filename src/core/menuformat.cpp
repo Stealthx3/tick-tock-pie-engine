@@ -85,6 +85,13 @@ bool readItem(const QJsonObject &o, const std::string &path, int version, MenuIt
                 }
                 item.action.args[str(it.key())] = str(it.value().toString());
             }
+            if (const QJsonValue stays = a.value(QStringLiteral("stays")); !stays.isUndefined()) {
+                if (!stays.isBool()) {
+                    r.errors.push_back(path + ": the action's \"stays\" must be true or false");
+                    ok = false;
+                }
+                item.action.stays = stays.toBool();
+            }
         }
     }
     if (version >= 2) {
@@ -168,12 +175,19 @@ bool readItem(const QJsonObject &o, const std::string &path, int version, MenuIt
         }
         if (const QJsonValue v = o.value(QStringLiteral("control")); !v.isUndefined()) {
             const QJsonObject c = v.toObject();
-            const auto type = controlTypeFromName(str(c.value(QStringLiteral("type")).toString()));
-            if (!v.isObject() || !type) {
-                r.errors.push_back(path + ": \"control\" must be an object whose \"type\" is dial, detent-dial, flip, color-wheel, pull, reel or hub-pad");
+            const std::string name = str(c.value(QStringLiteral("type")).toString());
+            if (!v.isObject() || name.empty()) {
+                r.errors.push_back(path + ": \"control\" must be an object with a \"type\", such as dial, detent-dial, flip, color-wheel, pull, reel, hub-pad or music");
                 ok = false;
             } else {
-                item.control.type = *type;
+                const auto type = controlTypeFromName(name);
+                item.control.type = type.value_or(ControlType::Unknown);
+                if (!type) {
+                    // One slice this engine is too old for is no reason to
+                    // open no pie at all.
+                    item.control.name = name;
+                    r.warnings.push_back(path + ": unknown control type \"" + name + "\"; the slice is dimmed");
+                }
                 const QJsonValue binding = c.value(QStringLiteral("binding"));
                 if (!binding.isUndefined() && !binding.isString()) {
                     r.errors.push_back(path + ": the control's \"binding\" must be a string");
@@ -254,10 +268,13 @@ QJsonObject writeItem(const MenuItem &item)
             }
             a[QStringLiteral("args")] = args;
         }
+        if (item.action.stays) {
+            a[QStringLiteral("stays")] = true;
+        }
         o[QStringLiteral("action")] = a;
     }
     if (item.isControl()) {
-        QJsonObject c{{QStringLiteral("type"), QString::fromStdString(controlTypeName(item.control.type))}};
+        QJsonObject c{{QStringLiteral("type"), QString::fromStdString(item.control.type == ControlType::Unknown ? item.control.name : controlTypeName(item.control.type))}};
         if (!item.control.binding.empty()) {
             c[QStringLiteral("binding")] = QString::fromStdString(item.control.binding);
         }
@@ -349,6 +366,35 @@ MenuReadResult readMenu(const std::string &json)
         r.menu = std::move(menu);
     }
     return r;
+}
+
+MenuItemReadResult readMenuItem(const std::string &json, const std::string &path)
+{
+    MenuItemReadResult out;
+    QJsonParseError err;
+    const QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(json), &err);
+    if (err.error != QJsonParseError::NoError) {
+        out.errors.push_back("not valid JSON: " + str(err.errorString()) + " at offset " + std::to_string(err.offset));
+        return out;
+    }
+    if (!doc.isObject()) {
+        out.errors.push_back(path + ": an item must be an object");
+        return out;
+    }
+    MenuReadResult r;
+    MenuItem item;
+    const bool ok = readItem(doc.object(), path, MenuFormatVersion, item, r);
+    out.warnings = std::move(r.warnings);
+    out.errors = std::move(r.errors);
+    if (ok) {
+        for (const std::string &p : validate(item, path)) {
+            out.errors.push_back(p);
+        }
+    }
+    if (ok && out.errors.empty()) {
+        out.item = std::move(item);
+    }
+    return out;
 }
 
 std::string writeMenu(const Menu &menu, bool pretty)

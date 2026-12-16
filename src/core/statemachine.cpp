@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace ticktock::pieengine
 {
@@ -75,6 +76,10 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
 {
     ++m_summons; // a summon made from inside a callback (see choose())
     m_menu = menu;
+    m_waiting.clear();
+    m_pending.clear();
+    m_failure = {};
+    m_pulled.reset();
     // Robustness (tests/robustness_test.cpp): input that is not a number
     // never reaches the layout. A summon point that is not one opens the pie
     // in the middle of the screen; a zoom that is not one is 1.
@@ -127,6 +132,12 @@ const MenuItem *PieStateMachine::aimedItem() const
 
 const MenuItem *PieStateMachine::hubItem() const
 {
+    if (!m_failure.text.empty()) {
+        // What did not work, wherever the aim was when that was known.
+        if (const MenuItem *item = const_cast<PieStateMachine *>(this)->itemAt(m_failure.path)) {
+            return item;
+        }
+    }
     if (const MenuItem *item = aimedItem()) {
         return item;
     }
@@ -166,6 +177,9 @@ std::string PieStateMachine::hubSpokenDescription() const
     if (backAimed()) {
         return {};
     }
+    if (!m_failure.text.empty()) {
+        return m_failure.text;
+    }
     if (const MenuItem *item = hubItem()) {
         return item->spokenDescription();
     }
@@ -177,24 +191,27 @@ std::string PieStateMachine::hubDescription() const
     if (backAimed()) {
         return {};
     }
+    if (!m_failure.text.empty()) {
+        return m_failure.text;
+    }
     if (const MenuItem *item = hubItem()) {
         return item->description;
     }
     return m_levels.empty() ? std::string() : m_levels.back().item->description;
 }
 
-PieGeometry PieStateMachine::inPlaceAt(std::size_t i, Point at, double zoom, std::size_t slices, const std::vector<bool> &enabled) const
+PieGeometry PieStateMachine::inPlaceAt(std::size_t i, Point at, double zoom, std::size_t slices, const std::vector<bool> &enabled, const std::optional<Room> &room) const
 {
     const PieForm form = m_levels[i].item->isSubmenu() ? PieForm::Reel : PieForm::Control;
-    PieGeometry g = layoutInPlace(form, slices, enabled, at, m_screen, zoom, m_metrics);
+    PieGeometry g = layoutInPlace(form, slices, enabled, at, m_screen, zoom, m_metrics, room);
     // In the place of an anchored pie (the Timepiece's Move, a reel of
     // ten): clear of the host's widget and band like a submenu beside it
     // (LW-70; timepiece#136): its rim and overhang off the widget's
     // circle and the host's rect, the shortest clear way, on screen.
     if (m_anchor && m_levels[0].geometry.form != PieForm::List) {
-        const Point c = besideAnchor(g.center, g.radius + m_metrics.rimOverhang * zoom);
+        const Point c = besideAnchor(g.center, room ? room->most() * zoom : g.radius + m_metrics.rimOverhang * zoom);
         if (c.x != g.center.x || c.y != g.center.y) {
-            g = layoutInPlace(form, slices, enabled, c, m_screen, zoom, m_metrics);
+            g = layoutInPlace(form, slices, enabled, c, m_screen, zoom, m_metrics, room);
         }
     }
     return g;
@@ -378,6 +395,7 @@ void PieStateMachine::aim(std::optional<std::size_t> slice)
         slice.reset(); // A dimmed slice takes no aim (motion studies, guess).
     }
     if (slice != m_aimed || m_backAimed) {
+        clearFailure();
         m_aimed = slice;
         m_backAimed = false;
         notify();
@@ -387,6 +405,7 @@ void PieStateMachine::aim(std::optional<std::size_t> slice)
 void PieStateMachine::aimBack()
 {
     if (!m_backAimed) {
+        clearFailure();
         m_aimed.reset();
         m_backAimed = true;
         notify();
@@ -602,7 +621,7 @@ void PieStateMachine::select()
 
 bool PieStateMachine::quickSelect(const std::string &shortcut)
 {
-    if (!m_open || shortcut.empty() || controlActive()) {
+    if (!m_open || shortcut.empty() || controlActive() || !m_pending.empty()) {
         return false;
     }
     const auto &items = m_levels.back().item->items;
@@ -620,6 +639,7 @@ bool PieStateMachine::quickSelect(const std::string &shortcut)
         }
         // Dimmed: nothing runs, but the hub says what the key named and
         // why it is dimmed, as the slice's line does (audit LW-51).
+        clearFailure();
         m_aimed.reset();
         m_backAimed = false;
         m_hubAimed = false;
@@ -710,6 +730,23 @@ void PieStateMachine::setControlZoom(std::optional<double> zoom)
     updateControl();
 }
 
+void PieStateMachine::setControlRoom(std::optional<Room> room)
+{
+    if (!controlActive()) {
+        return;
+    }
+    if (room) {
+        for (double *side : {&room->left, &room->top, &room->right, &room->bottom}) {
+            if (!std::isfinite(*side)) {
+                return;
+            }
+            *side = std::max(*side, m_metrics.radius);
+        }
+    }
+    m_levels.back().room = room;
+    updateControl();
+}
+
 void PieStateMachine::adoptControlZoom()
 {
     if (!m_separateControlZoom || !controlActive() || !m_cb.controlZoomFor) {
@@ -728,7 +765,7 @@ void PieStateMachine::updateControl()
     if (item) {
         const std::size_t i = m_levels.size() - 1;
         zoom = m_levels[i].ownZoom.value_or(m_zoom);
-        g = inPlaceAt(i, i > 0 ? m_levels[i - 1].geometry.center : m_levels[i].openedAt, zoom, 0, {});
+        g = inPlaceAt(i, i > 0 ? m_levels[i - 1].geometry.center : m_levels[i].openedAt, zoom, 0, {}, m_levels[i].room);
     }
     const bool same = item == m_controlItem && zoom == m_controlZoom && g.form == m_controlGeometry.form && g.center.x == m_controlGeometry.center.x
         && g.center.y == m_controlGeometry.center.y && g.radius == m_controlGeometry.radius && g.hubRadius == m_controlGeometry.hubRadius;
@@ -807,6 +844,10 @@ void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool st
     if (!item.enabled || !choosable(item)) {
         return; // A click on a dimmed slice does nothing; the pie stays open (guess).
     }
+    if (!m_pending.empty()) {
+        return; // An action is under way (Action::stays): one at a time.
+    }
+    clearFailure();
     if (item.control.type == ControlType::Pull) {
         // A click, a stroke that ends on it, Enter or its shortcut aims a pull
         // slice but never runs it: only the pull past the rim to its notch
@@ -846,13 +887,21 @@ void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool st
     const std::vector<std::string> path = pathTo(slice);
     const MenuItem chosen = item; // close() may be followed by a new summon.
     const auto summons = m_summons;
+    if (chosen.action.stays) {
+        m_pending = path; // before the callback, which may say done() already
+    }
     if (m_cb.activated) {
         m_cb.activated(path, chosen);
     }
     // Not when the host summoned another pie from its callback (audit PE-04),
     // nor when it already closed this one there, by swapOut() or dismiss():
     // one closed() per pie (F-04).
-    if (summons == m_summons && m_open) {
+    if (summons != m_summons || !m_open) {
+        return;
+    }
+    if (chosen.action.stays) {
+        notify(); // the slice shows pressed until done()
+    } else {
         close(CloseReason::Chosen);
     }
 }
@@ -1015,9 +1064,11 @@ bool PieStateMachine::opensInPlace(const MenuItem &item, std::size_t depth) cons
     case ControlType::ColorWheel:
     case ControlType::HubPad:
     case ControlType::Reel:
+    case ControlType::Music:
         return true;
     case ControlType::Flip:
     case ControlType::Pull:
+    case ControlType::Unknown:
         return false;
     case ControlType::None:
         break;
@@ -1044,7 +1095,10 @@ bool PieStateMachine::choosable(const MenuItem &item) const
     case ControlType::DetentDial:
     case ControlType::ColorWheel:
     case ControlType::HubPad:
+    case ControlType::Music:
         return m_controlsAvailable; // Nothing can draw it otherwise.
+    case ControlType::Unknown:
+        return false; // Nobody knows what choosing it would do.
     case ControlType::Reel:
     case ControlType::Flip:
     case ControlType::None:
@@ -1117,7 +1171,7 @@ bool PieStateMachine::confirmPull(std::size_t index)
         return false;
     }
     const MenuItem &item = m_levels.back().item->items[index];
-    if (item.control.type != ControlType::Pull || !item.enabled || !choosable(item)) {
+    if (item.control.type != ControlType::Pull || !item.enabled || !choosable(item) || !m_pending.empty()) {
         return false;
     }
     aim(index);
@@ -1158,6 +1212,7 @@ bool PieStateMachine::setPullAngle(std::size_t index, double angle)
         return false;
     }
     // The slice's own direction is its drawn one less the turn already made.
+    m_pulled = index;
     const double own = slice->center - level.rotation;
     const double rotation = std::remainder(angle - own, 360.0);
     if (rotation != level.rotation) {
@@ -1178,24 +1233,42 @@ void PieStateMachine::endPull()
             turned = true;
         }
     }
+    m_pulled.reset();
     if (turned) {
         notify();
     }
 }
 
-void PieStateMachine::done()
+void PieStateMachine::done(const std::string &error)
 {
-    if (m_open) {
-        close(CloseReason::Chosen);
+    if (!m_open) {
+        return;
     }
+    if (error.empty()) {
+        close(CloseReason::Chosen);
+    } else if (!m_pending.empty()) {
+        m_failure = {std::exchange(m_pending, {}), error};
+        m_refused.reset();
+        m_hubAimed = false;
+        notify();
+    }
+}
+
+void PieStateMachine::clearFailure()
+{
+    m_failure = {}; // whoever calls it notifies, or has nothing to
 }
 
 MenuItem *PieStateMachine::itemAt(const std::vector<std::string> &path)
 {
-    MenuItem *item = &m_menu.root;
-    for (const std::string &id : path) {
+    return itemUnder(&m_menu.root, path, 0);
+}
+
+MenuItem *PieStateMachine::itemUnder(MenuItem *item, const std::vector<std::string> &path, std::size_t skip)
+{
+    for (std::size_t i = skip; i < path.size(); ++i) {
         auto it = std::find_if(item->items.begin(), item->items.end(), [&](const MenuItem &c) {
-            return c.id == id;
+            return c.id == path[i];
         });
         if (it == item->items.end()) {
             return nullptr;
@@ -1205,11 +1278,113 @@ MenuItem *PieStateMachine::itemAt(const std::vector<std::string> &path)
     return item;
 }
 
+// ---- One slice changed in place ----
+
+MenuItem *PieStateMachine::waitingAt(const std::vector<std::string> &path)
+{
+    for (Waiting &w : m_waiting) {
+        if (w.path.size() <= path.size() && std::equal(w.path.begin(), w.path.end(), path.begin())) {
+            if (MenuItem *item = itemUnder(&w.item, path, w.path.size())) {
+                return item;
+            }
+        }
+    }
+    return nullptr;
+}
+
+bool PieStateMachine::inUse(const MenuItem *item) const
+{
+    // Opened from: the levels point into its items.
+    for (const Level &level : m_levels) {
+        if (level.item == item) {
+            return true;
+        }
+    }
+    if (item->control.type != ControlType::Pull || m_levels.empty()) {
+        return false;
+    }
+    const auto &items = m_levels.back().item->items;
+    const auto is = [&](const std::optional<std::size_t> &slice) {
+        return slice && *slice < items.size() && &items[*slice] == item;
+    };
+    return is(m_pulled) || (m_pressed && is(m_aimed));
+}
+
+void PieStateMachine::replaceItem(MenuItem *at, const MenuItem &item)
+{
+    *at = item;
+    const bool usable = at->enabled && choosable(*at);
+    const auto &items = m_levels.back().item->items;
+    if (m_aimed && &items[*m_aimed] == at && !usable) {
+        m_aimed.reset(); // A dimmed slice takes no aim.
+    }
+    if (m_refused && *m_refused < items.size() && &items[*m_refused] == at && usable) {
+        m_refused.reset();
+    }
+    relayout(); // The levels' slices carry their enabled state.
+    if (m_cb.itemReplaced) {
+        m_cb.itemReplaced();
+    }
+}
+
+bool PieStateMachine::placeWaiting()
+{
+    if (!m_open) {
+        m_waiting.clear();
+        return false;
+    }
+    bool placed = false;
+    for (std::size_t i = 0; i < m_waiting.size();) {
+        MenuItem *at = itemAt(m_waiting[i].path);
+        if (at && inUse(at)) {
+            ++i;
+            continue;
+        }
+        const MenuItem item = std::move(m_waiting[i].item);
+        m_waiting.erase(m_waiting.begin() + std::ptrdiff_t(i));
+        if (at) { // else replaced away with what it was in
+            replaceItem(at, item);
+            placed = true;
+        }
+    }
+    return placed;
+}
+
+void PieStateMachine::settleItems()
+{
+    if (placeWaiting()) {
+        notify();
+    }
+}
+
+bool PieStateMachine::setItem(const std::vector<std::string> &path, const MenuItem &item)
+{
+    MenuItem *at = m_open && !path.empty() ? itemAt(path) : nullptr;
+    if (!at || item.id != path.back()) {
+        return false;
+    }
+    std::erase_if(m_waiting, [&path](const Waiting &w) {
+        return w.path == path; // the newest one counts
+    });
+    if (inUse(at)) {
+        m_waiting.push_back({path, item});
+        return true;
+    }
+    if (!(*at == item)) {
+        replaceItem(at, item);
+        notify();
+    }
+    return true;
+}
+
 bool PieStateMachine::setEnabled(const std::vector<std::string> &path, bool enabled)
 {
     MenuItem *item = path.empty() ? nullptr : itemAt(path);
     if (!item) {
         return false;
+    }
+    if (MenuItem *waiting = waitingAt(path)) {
+        waiting->enabled = enabled;
     }
     if (item->enabled != enabled) {
         item->enabled = enabled;
@@ -1262,6 +1437,9 @@ bool PieStateMachine::setChecked(const std::vector<std::string> &path, bool chec
     if (item->gap || (!item->isFlip() && item->control.type != ControlType::None)) {
         return false;
     }
+    if (MenuItem *waiting = waitingAt(path); waiting && !waiting->gap && (waiting->isFlip() || !waiting->isControl())) {
+        waiting->checked = checked;
+    }
     if (item->checked != checked) {
         item->checked = checked;
         notify();
@@ -1274,6 +1452,10 @@ bool PieStateMachine::setDescription(const std::vector<std::string> &path, const
     MenuItem *item = itemAt(path);
     if (!item) {
         return false;
+    }
+    if (MenuItem *waiting = waitingAt(path)) {
+        waiting->description = description;
+        waiting->accessibleDescription = accessibleDescription;
     }
     if (item->description != description || item->accessibleDescription != accessibleDescription) {
         item->description = description;
@@ -1323,6 +1505,10 @@ void PieStateMachine::truncateTo(std::size_t level)
     }
     const std::size_t reopened = m_levels[level + 1].chosenFromParent;
     m_levels.resize(level + 1);
+    clearFailure();
+    m_aimed.reset(); // an index of the level just closed
+    m_pulled.reset();
+    placeWaiting();
     applyPendingMode();
     m_aimed.reset();
     m_refused.reset();
@@ -1351,6 +1537,10 @@ void PieStateMachine::setBackTarget(const std::string &target)
 void PieStateMachine::close(CloseReason reason)
 {
     m_open = false;
+    m_waiting.clear();
+    m_pending.clear();
+    m_failure = {};
+    m_pulled.reset();
     for (Level &level : m_levels) { // a pull's turn ends with the pie
         rotateGeometry(level.geometry, -level.rotation);
         level.rotation = 0;

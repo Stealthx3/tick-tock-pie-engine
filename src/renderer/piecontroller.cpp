@@ -62,7 +62,11 @@ ticktock::pieengine::Mode toCore(PieController::Mode m)
 // other control has a binding (menu.cpp refuses one without).
 QString controlKey(const MenuItem &control)
 {
-    return QStringLiteral("control/") + (control.isSubmenu() ? QStringLiteral("a-z-reel") : QString::fromStdString(control.control.binding));
+    if (control.isSubmenu()) {
+        return QStringLiteral("control/a-z-reel");
+    }
+    // A control with no binding (music follows whatever plays): its type.
+    return QStringLiteral("control/") + QString::fromStdString(control.control.binding.empty() ? controlTypeName(control.control.type) : control.control.binding);
 }
 } // namespace
 
@@ -130,6 +134,7 @@ PieController::PieController(QObject *parent)
     };
     cb.controlGeometryChanged = [this] {
         Q_EMIT controlGeometryChanged();
+        noteRoom(); // another control, or none: no room said for it yet
     };
     cb.controlZoomFor = [this](const MenuItem &control, std::optional<double> now) -> std::optional<double> {
         if (!m_rememberZoom) {
@@ -158,6 +163,9 @@ PieController::PieController(QObject *parent)
     };
     cb.toggled = [this](const std::vector<std::string> &path, const MenuItem &item, bool checked) {
         Q_EMIT toggled(qlist(path), checked, q(item.control.binding), q(item.action.type), qmap(item.action.args));
+    };
+    cb.itemReplaced = [this] {
+        noteDims();
     };
     cb.homeRequested = [this] {
         const Point c = m_engine.rootCenter();
@@ -362,10 +370,12 @@ void PieController::pointerReleased(qreal x, qreal y)
 {
     notePointer(x, y);
     m_engine.pointerReleased({x, y});
+    settleItems();
 }
 void PieController::pointerCancelled()
 {
     m_engine.pointerCancelled();
+    settleItems();
 }
 void PieController::step(int delta)
 {
@@ -437,6 +447,26 @@ qreal PieController::controlHubRadius() const
 qreal PieController::controlRadius() const
 {
     return m_engine.controlActive() ? m_engine.controlGeometry().radius : 0;
+}
+
+QRectF PieController::controlRoom() const
+{
+    const auto room = m_engine.controlRoom();
+    return room ? QRectF(QPointF(-room->left, -room->top), QPointF(room->right, room->bottom)) : QRectF();
+}
+
+void PieController::setControlRoom(const QRectF &room)
+{
+    m_engine.setControlRoom(room.isEmpty() ? std::nullopt : std::optional(ticktock::pieengine::Room{-room.left(), -room.top(), room.right(), room.bottom()}));
+    noteRoom();
+}
+
+void PieController::noteRoom()
+{
+    if (const QRectF now = controlRoom(); now != m_wasRoom) {
+        m_wasRoom = now;
+        Q_EMIT controlRoomChanged();
+    }
 }
 
 QString PieController::controlZoomKey() const
@@ -605,6 +635,9 @@ bool PieController::hubIsApp() const
 
 QString PieController::hubLabel() const
 {
+    if (!m_engine.actionError().empty()) {
+        return q(m_engine.hubLabel()); // what did not work
+    }
     // A pull past the rim under way (plate ctl-pull): the hub names what it
     // acts on, the pie's own name, with "release early to cancel" below.
     if (isPull(m_engine.aimedItem()) && m_engine.held() && !m_engine.levels().empty()) {
@@ -708,6 +741,9 @@ void PieController::setBackTarget(const QString &target)
 }
 QString PieController::hubDescription() const
 {
+    if (!m_engine.actionError().empty()) {
+        return actionError();
+    }
     if (m_engine.hubLeadsBack() && !m_engine.aimedItem()) {
         // The way back to what the home pie was opened from (plate hub-home).
         return i18nc("@info the home pie's hub: the way back to what it was opened from", "← %1", backTarget());
@@ -756,6 +792,9 @@ QString PieController::flipHint() const
 }
 QString PieController::hubAccessibleDescription() const
 {
+    if (!m_engine.actionError().empty()) {
+        return actionError();
+    }
     if (m_engine.hubLeadsBack() && !m_engine.aimedItem()) {
         return i18nc("@info spoken: the home pie's hub leads back to what it was opened from", "Back to %1", backTarget());
     }
@@ -1035,6 +1074,16 @@ void PieController::setRingTurnTransform(bool on)
 void PieController::endPull()
 {
     m_engine.endPull();
+    settleItems();
+}
+
+void PieController::settleItems()
+{
+    // Not now: a confirmPull() follows an endPull() or a release at once, and
+    // runs the slice the person pulled.
+    if (m_engine.itemsWaiting()) {
+        QMetaObject::invokeMethod(this, [this] { m_engine.settleItems(); }, Qt::QueuedConnection);
+    }
 }
 
 void PieController::setPullMotionScale(qreal scale)
@@ -1096,9 +1145,40 @@ double PieController::shownRotation(std::size_t level) const
     return level < levels.size() ? levels[level].rotation : 0;
 }
 
-void PieController::done()
+void PieController::done(const QString &error)
 {
-    m_engine.done();
+    m_engine.done(error.toStdString());
+}
+
+QStringList PieController::pendingPath() const
+{
+    return qlist(m_engine.pending());
+}
+
+QString PieController::actionError() const
+{
+    return q(m_engine.actionError());
+}
+
+bool PieController::setItem(const QStringList &path, const QString &json)
+{
+    std::vector<std::string> p;
+    for (const QString &s : path) {
+        p.push_back(s.toStdString());
+    }
+    const std::string name = path.join(QLatin1Char('/')).toStdString();
+    const auto r = ticktock::pieengine::readMenuItem(json.toStdString(), name);
+    std::string error = r.errors.empty() ? std::string() : r.errors.front();
+    if (r.item && m_engine.setItem(p, *r.item)) {
+        return true;
+    }
+    if (error.empty()) {
+        error = !m_engine.isOpen() ? "no pie is open" : !path.isEmpty() && r.item && r.item->id != p.back() ? name + ": the item has another id, \"" + r.item->id + "\""
+                                                                                                           : "no slice \"" + name + "\" in the open pie";
+    }
+    m_lastError = q(error);
+    Q_EMIT errorChanged();
+    return false;
 }
 
 bool PieController::setChecked(const QStringList &path, bool checked)
@@ -1222,6 +1302,7 @@ QVariantList PieController::buildLevels() const
     const auto previewPill = [&] { return previewIcon + 2 * previewMargin; };
     const auto previewGap = [&] { return previewMargin; };
     QStringList path; // ids from the root's first level down to this level
+    const QStringList pending = pendingPath();
     for (std::size_t i = 0; i < levels.size(); ++i) {
         const Level &l = levels[i];
         if (i > 0) {
@@ -1301,7 +1382,8 @@ QVariantList PieController::buildLevels() const
                                   {QStringLiteral("badge"), q(item.badge)},
                                   {QStringLiteral("app"), item.kind == "app"},
                                   {QStringLiteral("aimed"), newest && m_engine.aimed() == s.index},
-                                  {QStringLiteral("chosen"), !newest && levels[i + 1].chosenFromParent == s.index}};
+                                  {QStringLiteral("pending"), pending == path + QStringList{q(item.id)}},
+                                  {QStringLiteral("chosen"), (!newest && levels[i + 1].chosenFromParent == s.index) || pending == path + QStringList{q(item.id)}}};
         }
         if (g.hasBack && i > 0) {
             // The Back slice (decided 2026-12-01): last in the list, `back`
