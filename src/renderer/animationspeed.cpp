@@ -39,15 +39,13 @@ std::optional<qreal> AnimationSpeed::factorOf(const QString &step)
         return 0.5;
     }
     if (s == QLatin1String("fast")) {
-        return 0.75;
+        return 2.0 / 3; // 1.5x the speed
     }
     if (s == QLatin1String("standard")) {
         return 1.0;
     }
-    if (s == QLatin1String("slow")) {
-        return 1.5;
-    }
-    if (s == QLatin1String("slower")) {
+    // "slow" is no longer offered: an old stored one is half speed.
+    if (s == QLatin1String("slower") || s == QLatin1String("slow")) {
         return 2.0;
     }
     return std::nullopt;

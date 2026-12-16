@@ -206,32 +206,33 @@ private Q_SLOTS:
 
         set(u"Animation"_s, u"AllEffects"_s, u"slow"_s);
         settle();
-        QCOMPARE(speed->property("allEffects").toReal(), 1.5);
-        QCOMPARE(speed->property("zoom").toReal(), 1.5);
+        QCOMPARE(speed->property("allEffects").toReal(), 2.0); // an old stored slow: half speed
+        QCOMPARE(speed->property("zoom").toReal(), 2.0);
 
         set(u"Pie"_s, u"ZoomSpeed"_s, u"off"_s); // one effect overrides AllEffects
         settle();
         QCOMPARE(speed->property("zoom").toReal(), 0.0);
-        QCOMPARE(speed->property("opening").toReal(), 1.5);
+        QCOMPARE(speed->property("opening").toReal(), 2.0);
 
         set(u"Pie"_s, u"OpeningSpeed"_s, u"Faster"_s); // any case
         set(u"Pie"_s, u"AimHighlightSpeed"_s, u"warp"_s); // not a step: follows AllEffects
         settle();
         QCOMPARE(speed->property("opening").toReal(), 0.5);
-        QCOMPARE(speed->property("aimHighlight").toReal(), 1.5);
+        QCOMPARE(speed->property("aimHighlight").toReal(), 2.0);
 
         // Flip switches follow the controls' own key, else AllEffects.
-        QCOMPARE(speed->property("controls").toReal(), 1.5);
-        set(u"Controls"_s, u"ControlsSpeed"_s, u"slower"_s);
-        settle();
         QCOMPARE(speed->property("controls").toReal(), 2.0);
+        set(u"Controls"_s, u"ControlsSpeed"_s, u"faster"_s);
+        settle();
+        QCOMPARE(speed->property("controls").toReal(), 0.5);
         QCOMPARE(speed->property("opening").toReal(), 0.5);
         set(u"Controls"_s, u"ControlsSpeed"_s, QString());
         settle();
-        QCOMPARE(speed->property("controls").toReal(), 1.5);
+        QCOMPARE(speed->property("controls").toReal(), 2.0);
 
-        // The steps.
-        const QList<std::pair<QString, qreal>> steps = {{u"off"_s, 0}, {u"faster"_s, 0.5}, {u"fast"_s, 0.75}, {u"standard"_s, 1}, {u"slow"_s, 1.5}, {u"slower"_s, 2}};
+        // The steps: the settings page's Disabled, 2x, 1.5x, 1x and 0.5x, and
+        // slow, which it no longer offers.
+        const QList<std::pair<QString, qreal>> steps = {{u"off"_s, 0}, {u"faster"_s, 0.5}, {u"fast"_s, 2.0 / 3}, {u"standard"_s, 1}, {u"slower"_s, 2}, {u"slow"_s, 2}};
         for (const auto &[step, factor] : steps) {
             set(u"Animation"_s, u"AllEffects"_s, step);
             settle();
@@ -272,7 +273,7 @@ private Q_SLOTS:
             const bool odd = round % 2;
             write(u"Animation"_s, u"AllEffects"_s, odd ? u"slow"_s : u"fast"_s);
             write(u"Pie"_s, u"ZoomSpeed"_s, odd ? u"off"_s : u"slower"_s);
-            QTRY_COMPARE_WITH_TIMEOUT(speed->property("allEffects").toReal(), odd ? 1.5 : 0.75, 3000);
+            QTRY_COMPARE_WITH_TIMEOUT(speed->property("allEffects").toReal(), odd ? 2.0 : 2.0 / 3, 3000);
             QTRY_COMPARE_WITH_TIMEOUT(speed->property("zoom").toReal(), odd ? 0.0 : 2.0, 3000);
         }
         write(u"Animation"_s, u"AllEffects"_s, QString());
