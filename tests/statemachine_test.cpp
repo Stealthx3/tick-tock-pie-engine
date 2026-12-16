@@ -786,14 +786,97 @@ private Q_SLOTS:
         QVERIFY(!pie.refused());
         QCOMPARE(pie.hubLabel(), std::string("Item 0"));
         QVERIFY(!pie.quickSelect("M"));
+        // A hand that rests on the mouse does not wipe it away; leaving the
+        // hub does.
         pie.pointerMoved({960 + 3, 540});
+        QCOMPARE(pie.refused().value_or(99), 2u);
+        pie.pointerMoved({960 + 100, 540});
         QVERIFY(!pie.refused());
-        QCOMPARE(pie.hubLabel(), std::string("Flat")); // the pie's own name
+        pie.forgetRefused(); // nothing to forget
+        QCOMPARE(pie.aimed().value_or(99), 1u);
         // An enabled slice's shortcut still chooses at once.
         m.root.items[1].shortcut = "B";
         pie.summon(m, {960, 540}, screen, Mode::NodeChain, true);
         QVERIFY(pie.quickSelect("B"));
         QCOMPARE(rec.activated.size(), 1u);
+    }
+
+    // Motion study "A slice that can't be used says why" (the maintainer,
+    // 2026-12-16): a click, a tap or a stroke that ends on a dimmed slice
+    // does what its shortcut does.
+    void aDimmedSliceThatIsClickedSaysWhy()
+    {
+        Menu m = testmenus::flat(4);
+        m.root.items[2].enabled = false;
+        m.root.items[2].label = "Music";
+        m.root.items[2].description = "Nothing is playing";
+        Recorder rec;
+        Callbacks cb = rec.callbacks();
+        std::vector<std::size_t> refused;
+        PieStateMachine pie;
+        cb.refused = [&](std::size_t slice) {
+            QCOMPARE(pie.hubLabel(), std::string("Music")); // known before it is told
+            refused.push_back(slice);
+        };
+        pie.setCallbacks(cb);
+        const Point hub{960, 540};
+        const Point music{960, 540 + 100};
+        const Point right{960 + 100, 540};
+        pie.summon(m, hub, screen, Mode::NodeChain, true);
+        pie.pointerMoved(music);
+        QVERIFY(!pie.refused()); // aiming says nothing (rule 2.28)
+        pie.pointerPressed(music);
+        pie.pointerReleased(music);
+        QCOMPARE(refused, std::vector<std::size_t>{2});
+        QVERIFY(pie.isOpen());
+        QVERIFY(rec.activated.empty());
+        QVERIFY(!pie.aimed());
+        QCOMPARE(pie.refusedItem()->label, std::string("Music"));
+        QCOMPARE(pie.hubDescription(), std::string("Nothing is playing"));
+        // It stays while the pointer does, and through a second click, which
+        // is told anew.
+        pie.pointerMoved({music.x + 4, music.y});
+        QCOMPARE(pie.hubLabel(), std::string("Music"));
+        pie.pointerPressed(music);
+        QCOMPARE(pie.hubLabel(), std::string("Music"));
+        pie.pointerReleased(music);
+        QCOMPARE(refused.size(), 2u);
+        // Elsewhere it goes; there the aim is as ever.
+        pie.pointerMoved(right);
+        QVERIFY(!pie.refused());
+        QCOMPARE(pie.aimed().value_or(99), 1u);
+        // Back on it, and its time runs out.
+        pie.pointerMoved(music);
+        pie.pointerPressed(music);
+        pie.pointerReleased(music);
+        pie.forgetRefused();
+        QVERIFY(!pie.refused());
+        QCOMPARE(pie.hubLabel(), std::string("Flat"));
+        // A press on another slice is about that one.
+        pie.pointerPressed(music);
+        pie.pointerReleased(music);
+        pie.pointerPressed(right);
+        QVERIFY(!pie.refused());
+        pie.pointerReleased(right);
+        QCOMPARE(rec.activated.size(), 1u);
+
+        // One stroke from the summon that ends on it.
+        refused.clear();
+        pie.summon(m, hub, screen, Mode::NodeChain, true, true);
+        pie.pointerMoved(music);
+        pie.pointerReleased(music);
+        QCOMPARE(refused, std::vector<std::size_t>{2});
+        QVERIFY(pie.isOpen());
+
+        // A gap is nothing at all, and says nothing.
+        refused.clear();
+        m.root.items[2] = {};
+        m.root.items[2].gap = true;
+        pie.summon(m, hub, screen, Mode::NodeChain, true);
+        pie.pointerPressed(music);
+        pie.pointerReleased(music);
+        QVERIFY(refused.empty());
+        QVERIFY(!pie.refused());
     }
 
     // Windows' e2e (close-pulled-past-the-rim): a category whose level holds

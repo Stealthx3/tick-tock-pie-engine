@@ -117,6 +117,7 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
     m_pressed = buttonHeld && !root.inPlace;
     m_summonPress = m_pressed;
     m_pressTarget = {Target::Kind::Hub, 0};
+    m_pointerTarget = m_pressTarget;
     m_leftHub = false;
     adoptControlZoom();
     notify();
@@ -141,10 +142,37 @@ const MenuItem *PieStateMachine::hubItem() const
     if (const MenuItem *item = aimedItem()) {
         return item;
     }
-    if (const auto r = refused(); r && !m_levels.empty() && *r < m_levels.back().item->items.size()) {
-        return &m_levels.back().item->items[*r];
+    return refusedItem();
+}
+
+const MenuItem *PieStateMachine::refusedItem() const
+{
+    const auto r = refused();
+    return r && !m_levels.empty() && *r < m_levels.back().item->items.size() ? &m_levels.back().item->items[*r] : nullptr;
+}
+
+void PieStateMachine::refuse(std::size_t slice)
+{
+    if (controlActive() || !m_pending.empty() || m_levels.back().item->items[slice].gap) {
+        return; // a control has no hub text of ours; a gap is nothing at all
     }
-    return nullptr;
+    clearFailure();
+    m_aimed.reset();
+    m_backAimed = false;
+    m_hubAimed = false;
+    m_refused = slice;
+    const auto summons = m_summons;
+    notify();
+    if (m_cb.refused && m_open && summons == m_summons) {
+        m_cb.refused(slice);
+    }
+}
+
+void PieStateMachine::forgetRefused()
+{
+    if (clearRefused()) {
+        notify();
+    }
 }
 
 bool PieStateMachine::clearRefused()
@@ -414,15 +442,22 @@ void PieStateMachine::aimBack()
 
 void PieStateMachine::pointerMoved(Point p)
 {
-    if (clearRefused()) {
-        notify();
-    }
     // A position that is not a number says nothing about where the pointer
     // is: ignore it (it would aim at an undefined slice).
     if (!m_open || controlActive() || !finite(p)) {
         return;
     }
     const Target t = targetAt(p);
+    const bool stayed = t == std::exchange(m_pointerTarget, t);
+    if (m_refused) {
+        // No hand holds a pointer still: what the hub says stays until
+        // another place is aimed at.
+        if (stayed) {
+            return;
+        }
+        clearRefused();
+        notify();
+    }
     if (t.kind != Target::Kind::Hub) {
         m_leftHub = true;
     }
@@ -455,15 +490,17 @@ void PieStateMachine::pointerMoved(Point p)
 
 void PieStateMachine::pointerPressed(Point p)
 {
-    if (clearRefused()) {
-        notify();
-    }
     if (!m_open || controlActive() || !finite(p)) {
         return;
     }
+    m_pressTarget = targetAt(p);
+    m_pointerTarget = m_pressTarget;
+    if (m_refused && m_pressTarget != Target{Target::Kind::Slice, *m_refused}) {
+        clearRefused(); // the same slice again: its words stay
+        notify();
+    }
     m_pressed = true;
     m_summonPress = false;
-    m_pressTarget = targetAt(p);
     m_leftHub = m_pressTarget.kind != Target::Kind::Hub;
     if (m_pressTarget.kind == Target::Kind::Slice) {
         aim(m_pressTarget.index);
@@ -637,14 +674,7 @@ bool PieStateMachine::quickSelect(const std::string &shortcut)
             choose(i, std::nullopt, false);
             return true;
         }
-        // Dimmed: nothing runs, but the hub says what the key named and
-        // why it is dimmed, as the slice's line does (audit LW-51).
-        clearFailure();
-        m_aimed.reset();
-        m_backAimed = false;
-        m_hubAimed = false;
-        m_refused = i;
-        notify();
+        refuse(i); // the key is seen to have landed (audit LW-51)
         return false;
     }
     return false;
@@ -842,7 +872,10 @@ void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool st
 {
     const MenuItem &item = m_levels.back().item->items[slice];
     if (!item.enabled || !choosable(item)) {
-        return; // A click on a dimmed slice does nothing; the pie stays open (guess).
+        // Nothing runs and the pie stays open, but the hub says why (the
+        // maintainer, 2026-12-16).
+        refuse(slice);
+        return;
     }
     if (!m_pending.empty()) {
         return; // An action is under way (Action::stays): one at a time.

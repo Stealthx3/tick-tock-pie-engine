@@ -130,6 +130,13 @@ class PieController : public QObject
     Q_PROPERTY(QString hubAccessibleDescription READ hubAccessibleDescription NOTIFY changed)
     Q_PROPERTY(QString hubIcon READ hubIcon NOTIFY changed)
     Q_PROPERTY(int aimedIndex READ aimedIndex NOTIFY changed)
+    /// The dimmed slice that was just chosen (a click, a tap, a stroke that
+    /// ends on it, its shortcut), or -1. Nothing ran; hubLabel names it and
+    /// hubDescription says why it cannot be used, its own description or
+    /// "Not available right now", for refusedMs or until something else is
+    /// aimed or chosen (the maintainer, 2026-12-16). sliceRefused() is the
+    /// moment, for a look's sign.
+    Q_PROPERTY(int refusedIndex READ refusedIndex NOTIFY changed)
     /// The newest level's Back slice is aimed (a child pie in a node chain,
     /// decided 2026-12-01); aimedIndex is -1 meanwhile. The Back slice is
     /// the last entry of a level's `slices`, with `back: true` and index -1.
@@ -540,6 +547,9 @@ public:
     bool countsSwitches() const;
     QString hubIcon() const;
     int aimedIndex() const;
+    int refusedIndex() const;
+    /// How long the hub says why (PLACEHOLDER: the study's 2.4 s).
+    static constexpr int refusedMs = 2400;
     bool backAimed() const;
     bool hubAimed() const;
     QString input() const;
@@ -614,6 +624,10 @@ Q_SIGNALS:
     /// A leaf was chosen: its id path and its action.
     void activated(const QStringList &path, const QString &actionType, const QVariantMap &actionArgs);
     void closed(CloseReason reason);
+    /// A dimmed slice of the newest level was chosen: nothing ran and the pie
+    /// stays open (refusedIndex). After changed(), and again each time the
+    /// same slice is chosen.
+    void sliceRefused(int index);
     /// A deliberate click on the hub of a pie that is not the home pie.
     void homeRequested(qreal x, qreal y);
     /// The home pie's hub was clicked while it leads back (backTarget): the
@@ -649,6 +663,8 @@ private:
     void noteRoom();
     std::size_t m_wasLevels = 0; ///< How many levels were open at the last change.
     QTimer m_morphTimeout;
+    QTimer m_refusedTime; ///< refusedMs after the last sliceRefused().
+    static QString notAvailable();
     /// The state an engine change leads to: a control that opened or closed.
     ControlState stateAfterChange(bool controlNow) const;
     /// Sets it; returns whether it is new. The caller emits.

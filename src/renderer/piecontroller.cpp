@@ -84,6 +84,11 @@ PieController::PieController(QObject *parent)
             }
         });
     }
+    m_refusedTime.setSingleShot(true);
+    m_refusedTime.setInterval(refusedMs);
+    connect(&m_refusedTime, &QTimer::timeout, this, [this] {
+        m_engine.forgetRefused();
+    });
     m_morphTimeout.setSingleShot(true);
     m_morphTimeout.setInterval(morphTimeoutMs);
     connect(&m_morphTimeout, &QTimer::timeout, this, [this] {
@@ -166,6 +171,10 @@ PieController::PieController(QObject *parent)
     };
     cb.itemReplaced = [this] {
         noteDims();
+    };
+    cb.refused = [this](std::size_t slice) {
+        m_refusedTime.start();
+        Q_EMIT sliceRefused(int(slice));
     };
     cb.homeRequested = [this] {
         const Point c = m_engine.rootCenter();
@@ -645,7 +654,7 @@ QString PieController::hubLabel() const
     }
     // A pie of switches at rest (plate ctl-toggles): the hub counts what is
     // on, "3 on" (artbook p. 42; wording decided 2026-12-01).
-    if (!m_engine.aimedItem() && !m_engine.hubAimed() && countsSwitches()) {
+    if (!m_engine.aimedItem() && !m_engine.refusedItem() && !m_engine.hubAimed() && countsSwitches()) {
         const int on = int(m_engine.checkedCount());
         return i18ncp("@label the hub of a pie of switches: how many of them are on", "%1 on", "%1 on", on);
     }
@@ -744,6 +753,9 @@ QString PieController::hubDescription() const
     if (!m_engine.actionError().empty()) {
         return actionError();
     }
+    if (const MenuItem *refused = m_engine.refusedItem()) {
+        return refused->description.empty() ? notAvailable() : q(refused->description);
+    }
     if (m_engine.hubLeadsBack() && !m_engine.aimedItem()) {
         // The way back to what the home pie was opened from (plate hub-home).
         return i18nc("@info the home pie's hub: the way back to what it was opened from", "← %1", backTarget());
@@ -766,6 +778,11 @@ QString PieController::hubDescription() const
         return flipHint();
     }
     return q(m_engine.hubDescription());
+}
+QString PieController::notAvailable()
+{
+    // PLACEHOLDER words (motion study "A slice that can't be used says why").
+    return i18nc("@info the hub, for a dimmed slice that was chosen and gives no reason of its own", "Not available right now");
 }
 bool PieController::countsSwitches() const
 {
@@ -795,6 +812,11 @@ QString PieController::hubAccessibleDescription() const
     if (!m_engine.actionError().empty()) {
         return actionError();
     }
+    if (const MenuItem *refused = m_engine.refusedItem()) {
+        const std::string &why = refused->spokenDescription();
+        return why.empty() ? notAvailable()
+                           : i18nc("@info spoken: a dimmed slice that was chosen, and why it cannot be used", "Not available: %1", q(why));
+    }
     if (m_engine.hubLeadsBack() && !m_engine.aimedItem()) {
         return i18nc("@info spoken: the home pie's hub leads back to what it was opened from", "Back to %1", backTarget());
     }
@@ -819,6 +841,10 @@ QString PieController::hubIcon() const
 bool PieController::backAimed() const
 {
     return m_engine.backAimed();
+}
+int PieController::refusedIndex() const
+{
+    return m_engine.refused() ? int(*m_engine.refused()) : -1;
 }
 int PieController::aimedIndex() const
 {

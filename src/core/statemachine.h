@@ -109,6 +109,11 @@ struct Callbacks {
     /// setItem() put an item in place: at once, or when what it waited for
     /// had ended. Called before changed().
     std::function<void()> itemReplaced;
+    /// A dimmed slice of the newest level was chosen, by a click, a tap, a
+    /// stroke that ends on it or its shortcut: nothing ran, and the hub says
+    /// why (refused()). Called after changed(), each time anew, also for the
+    /// same slice twice.
+    std::function<void(std::size_t slice)> refused;
     /// Anything visible changed (aim, levels, zoom, mode), except a
     /// control's own zoom.
     std::function<void()> changed;
@@ -399,12 +404,18 @@ public:
         return m_aimed;
     }
     const MenuItem *aimedItem() const;
-    /// The dimmed slice a quick-select just named (LW-51), shown in the hub
-    /// until the next move or intent; nothing is aimed meanwhile.
+    /// The dimmed slice that was just chosen, by the pointer or its shortcut
+    /// (LW-51; motion study "A slice that can't be used says why"): the hub
+    /// names it and its line (why it is dimmed) until something else is aimed
+    /// or chosen, or forgetRefused(). A pointer that stays where it was, on
+    /// the same slice or in the hub, keeps it. Nothing is aimed meanwhile.
     std::optional<std::size_t> refused() const
     {
         return m_open ? m_refused : std::nullopt;
     }
+    const MenuItem *refusedItem() const;
+    /// Its time is over: the hub reads the pie again.
+    void forgetRefused();
     /// The newest level's Back slice is aimed (a child pie in a node chain,
     /// decided 2026-12-01): choosing it goes back one level, and the hub
     /// names the level it goes back to. aimed() is empty meanwhile.
@@ -453,6 +464,7 @@ private:
         enum class Kind { None, Hub, Slice, ParentNode, Back };
         Kind kind = Kind::None;
         std::size_t index = 0; ///< Slice index, or the level of a parent node.
+        bool operator==(const Target &) const = default;
     };
     Target targetAt(Point p) const;
     void aim(std::optional<std::size_t> slice);
@@ -519,7 +531,9 @@ private:
     std::vector<Level> m_levels;
     std::optional<std::size_t> m_aimed;
     bool m_backAimed = false; ///< The newest level's Back slice is aimed (then m_aimed is empty).
-    std::optional<std::size_t> m_refused; ///< refused(): a dimmed slice a quick-select named.
+    std::optional<std::size_t> m_refused; ///< refused().
+    /// Nothing runs on a dimmed slice: the hub says what it is and why.
+    void refuse(std::size_t slice);
     /// Clears refused(); true (and notified by the caller) if it was set.
     bool clearRefused();
     /// The item the hub names: the aimed one, else a refused one.
@@ -546,6 +560,7 @@ private:
     bool m_pressed = false;
     bool m_summonPress = false; ///< The held press is the summon itself (or carried into a submenu).
     Target m_pressTarget;
+    Target m_pointerTarget; ///< What the pointer was over when last heard of.
     bool m_leftHub = false;
 };
 
