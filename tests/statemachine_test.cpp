@@ -1070,10 +1070,17 @@ private Q_SLOTS:
                         QVERIFY2(g.center.x - reach >= -1e-6 && g.center.y - reach >= -1e-6 && g.center.x + reach <= small.width + 1e-6
                                      && g.center.y + reach <= small.height + 1e-6,
                                  qPrintable(where + QStringLiteral(": off screen at %1,%2").arg(g.center.x).arg(g.center.y)));
-                        QVERIFY2(distance(g.center, k.apex) >= root.anchorRadius + reach + mm.hubEdgeMargin - 1e-6, qPrintable(where));
+                        // What is drawn is always clear of the host; a pull's
+                        // room too, where the screen holds both across the
+                        // band (not at zoom 1.4 here, since the notch is 110).
+                        const bool along = k.host.width > k.host.height;
+                        const bool holds = 2 * reach + mm.hubEdgeMargin + (along ? k.host.height : k.host.width) <= (along ? small.height : small.width);
+                        QVERIFY2(holds || (pulled && zoom > 1.3), qPrintable(where));
+                        const double keeps = (holds ? reach : g.radius + mm.rimOverhang * zoom) + mm.hubEdgeMargin - 1e-6;
+                        QVERIFY2(distance(g.center, k.apex) >= root.anchorRadius + keeps, qPrintable(where));
                         const double dx = std::max({k.host.x - g.center.x, 0.0, g.center.x - (k.host.x + k.host.width)});
                         const double dy = std::max({k.host.y - g.center.y, 0.0, g.center.y - (k.host.y + k.host.height)});
-                        QVERIFY2(std::hypot(dx, dy) >= reach + mm.hubEdgeMargin - 1e-6,
+                        QVERIFY2(std::hypot(dx, dy) >= keeps,
                                  qPrintable(where + QStringLiteral(": over the host at %1,%2").arg(g.center.x).arg(g.center.y)));
                     }
                 }

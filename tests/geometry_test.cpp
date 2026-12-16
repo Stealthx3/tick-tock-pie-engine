@@ -407,15 +407,21 @@ private Q_SLOTS:
     void pullNotchReachableInOneDirection()
     {
         const double pull = m.pullReach;
-        for (const Rect &on : {screen, Rect{0, 0, 1366, 768}}) {
-            for (double z : {0.5, 1.0, 2.0, 3.0}) {
+        const double notch = pull - 10; // tick-tock-controls' notch; the rest is room to pass it
+        QCOMPARE(notch, 110.0);
+        const Rect laptop{0, 0, 1366, 768};
+        for (const Rect &on : {screen, laptop, Rect{0, 0, 2752, 1152}}) {
+            for (double z : {0.5, 0.8, 1.0, 1.25, 2.0, 2.9, 3.0}) {
+                // At maxZoom a pie in the middle of the laptop's screen has
+                // room for the notch, but not for all of the 10 past it.
+                const double need = on.width == laptop.width && z > 2.9 ? notch : pull;
                 for (double fx : {0.0, 0.06, 0.1, 0.14, 0.5, 0.86, 0.9, 0.94, 1.0}) {
                     for (double fy : {0.0, 0.1, 0.18, 0.24, 0.5, 0.76, 0.82, 0.9, 1.0}) {
                         for (std::size_t n : {2, 3, 5, 8}) {
                             const Point at{on.width * fx, on.height * fy};
                             const PieGeometry g = layoutLevel(n, {}, at, on, z, 1, 0, m, nullptr, nullptr, pull);
                             const double farthest = std::hypot(std::max(g.center.x, on.width - g.center.x), std::max(g.center.y, on.height - g.center.y));
-                            QVERIFY2(farthest >= g.radius + pull * z - 1e-9,
+                            QVERIFY2(farthest >= g.radius + need * z - 1e-9,
                                      qPrintable(QStringLiteral("%1x%2, zoom %3 at %4,%5, %6 slices").arg(on.width).arg(on.height).arg(z).arg(at.x).arg(at.y).arg(n)));
                             // The same form and place as without a pull.
                             const PieGeometry plain = layoutLevel(n, {}, at, on, z, 1, 0, m);

@@ -90,12 +90,16 @@ struct Metrics {
     /// every zoom, so the hub's own ring is never cut (audit XC-1, LW-29; the
     /// title-bar pie's rule). PLACEHOLDER.
     double hubEdgeMargin = 8;
-    /// How far past the rim a pull slice is dragged to its notch, at zoom 1
-    /// (rules 2.14, 2.29): placement keeps that much room on screen around a
-    /// level that has a pull slice, so the pull can always reach its notch
-    /// (windows' e2e: Close opened 865 px down an 800 px screen).
-    /// PLACEHOLDER: tick-tock-controls' notch distance, 72, plus its give, 25.
-    double pullReach = 72 + 25;
+    /// How far past the rim a pull slice is dragged to its notch and a little
+    /// beyond, at zoom 1 (rules 2.14, 2.29). Hollow rings, child-ring arcs
+    /// and the submenus of an anchored pie keep that much room on screen all
+    /// round when they have a pull slice. Ordinary pies and fans do not move
+    /// for it: the ring turns the pulled slice toward the pointer, so room in
+    /// one direction is enough (decision 17 refined, 2026-12-10).
+    /// PLACEHOLDER: tick-tock-controls' notch distance, 110 (72 until
+    /// 2026-12-16: the maintainer found the pull "a bit shallow"), plus 10 so
+    /// the pointer can pass the notch.
+    double pullReach = 110 + 10;
     std::size_t maxSlices = 8; ///< Rule 2.21: more than eight become a reel.
     /// The narrowest a slice of a fan should be, in degrees (audit LW-11: the
     /// Timepiece packed 7 to 8 slices into a quarter, 11 to 13 degrees each,

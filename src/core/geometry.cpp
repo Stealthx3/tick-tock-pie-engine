@@ -264,9 +264,11 @@ void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, co
 
     // A pull's notch stays reachable in at least one direction: the screen
     // corner farthest from the centre is at least half the screen's diagonal
-    // away, which holds radius + pullReach at every zoom up to maxZoom on
-    // any screen of 1366 x 768 or more (geometry_test's
-    // pullNotchReachableInOneDirection). `pullReach` no longer changes the form.
+    // away. On any screen of 1366 x 768 or more that holds the rim and the
+    // notch at every zoom up to maxZoom, and the whole of pullReach except
+    // from zoom 2.9 up on 1366 x 768, where the last few px past the notch
+    // are missing (geometry_test's pullNotchReachableInOneDirection).
+    // `pullReach` no longer changes the form.
     (void)pullReach;
 }
 
