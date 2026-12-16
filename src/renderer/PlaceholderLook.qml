@@ -105,9 +105,13 @@ Item {
     // changes under it ("56%", "57%") is only described, so a screen reader
     // is not cut off every second (audit PE-08).
     Accessible.description: view.controller.open ? (view.controller.hubAccessibleDescription ?? view.controller.hubDescription) : ""
+    // All of it from the controller, so one change gives one new key: with
+    // `levelsNow`, this look's own copy set while it handles that change, the
+    // key could change twice, and Qt 6.11 said an opening pie, a submenu and
+    // Back twice.
     readonly property string aimKey: {
         const c = view.controller
-        return c.open ? [view.levelsNow.length, c.aimedIndex, c.backAimed, c.hubAimed, c.hubLabel].join("|") : ""
+        return c.open ? [c.levels.length, c.aimedIndex, c.backAimed, c.hubAimed, c.hubLabel].join("|") : ""
     }
     /// The text of every announcement (for tests).
     signal announced(string text)
