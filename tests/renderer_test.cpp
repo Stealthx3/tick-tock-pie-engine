@@ -2417,6 +2417,66 @@ private Q_SLOTS:
         QCOMPARE(heard(), (QStringList{QStringLiteral("open"), QStringLiteral("cancel")}));
     }
 
+    // Each change of what is aimed is announced exactly once: a pie opening,
+    // a slice aimed, a submenu opening, Back, and the pie opening again. On
+    // Qt 6.11 an opening pie, an opening submenu and Back were said twice.
+    void eachChangeIsAnnouncedOnce()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Item {
+                width: 1280; height: 800
+                property alias controller: pie
+                property alias view: pieView
+                function summon() {
+                    return pie.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 2, menu: { id: "h", label: "Home", items: [
+                        { id: "a", label: "Apps", items: [
+                            { id: "m", label: "Mail", action: { type: "t" } }, { id: "n", label: "Notes", action: { type: "t" } }] },
+                        { id: "f", label: "Files", action: { type: "t" } }] } }),
+                        640, 400, PieController.NodeChain, true, false)
+                }
+                PieController { id: pie; screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false; recordDims: false }
+                PieView { id: pieView; anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QObject *look = root->property("view").value<QObject *>()->property("lookItem").value<QObject *>();
+        QVERIFY(look);
+        QSignalSpy announced(look, SIGNAL(announced(QString)));
+        const auto said = [&] {
+            QStringList out;
+            for (const QList<QVariant> &call : std::as_const(announced)) {
+                out << call.first().toString();
+            }
+            announced.clear();
+            return out;
+        };
+        const auto summon = [&] {
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok));
+            return ok.toBool();
+        };
+        const QStringList home{QStringLiteral("Home")}, apps{QStringLiteral("Apps")}, mail{QStringLiteral("Mail")};
+        for (int round = 0; round < 2; ++round) { // the first opening, and one after a close
+            QVERIFY(summon());
+            QCOMPARE(said(), home);
+            QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+            QCOMPARE(said(), apps);
+            QMetaObject::invokeMethod(pie, "select"); // the submenu, named as its slice
+            QCOMPARE(said(), apps);
+            QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+            QCOMPARE(said(), mail);
+            QMetaObject::invokeMethod(pie, "back");
+            QCOMPARE(said(), apps);
+            QMetaObject::invokeMethod(pie, "dismiss");
+            QCOMPARE(said(), QStringList());
+        }
+    }
+
     // Audit PE-07, PE-08, PE-14, PE-16 and the controls' note on the pull's
     // hub line: the placeholder look's words come from the engine's
     // catalogue; the aim is announced once, not on every live value; icons
