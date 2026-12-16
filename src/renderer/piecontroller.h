@@ -99,10 +99,17 @@ class PieController : public QObject
     Q_PROPERTY(QPointF controlCenter READ controlCenter NOTIFY controlGeometryChanged)
     Q_PROPERTY(qreal controlHubRadius READ controlHubRadius NOTIFY controlGeometryChanged)
     Q_PROPERTY(qreal controlRadius READ controlRadius NOTIFY controlGeometryChanged)
+    /// The room the open control needs round its centre to be whole on screen,
+    /// orbits and all: a rect about (0, 0), in px at zoom 1. Whatever draws
+    /// the control sets it when the control opens, and again when it changes;
+    /// `controlCenter` follows at once. Empty (the default, and again with
+    /// each control): the rim and a little past it. Ignored with no control
+    /// open.
+    Q_PROPERTY(QRectF controlRoom READ controlRoom WRITE setControlRoom NOTIFY controlRoomChanged)
     /// What the open control's zoom is remembered under: "control/a-z-reel"
     /// for any reel, else "control/" and its binding
-    /// ("control/output-volume"), wherever it was opened from. Empty with no
-    /// control open.
+    /// ("control/output-volume"), or its type without one ("control/music"),
+    /// wherever it was opened from. Empty with no control open.
     Q_PROPERTY(QString controlZoomKey READ controlZoomKey NOTIFY controlGeometryChanged)
     Q_PROPERTY(bool rememberZoom READ rememberZoom WRITE setRememberZoom NOTIFY rememberZoomChanged)
     /// This controller's pie, for its remembered zoom ("home", "window", ...;
@@ -514,6 +521,8 @@ public:
     QPointF controlCenter() const;
     qreal controlHubRadius() const;
     qreal controlRadius() const;
+    QRectF controlRoom() const;
+    void setControlRoom(const QRectF &room);
     QString controlZoomKey() const;
     QVariantMap metrics() const;
     bool rememberZoom() const;
@@ -597,6 +606,7 @@ Q_SIGNALS:
     /// The open control was zoomed, opened or closed. A control's own zoom
     /// emits this and nothing else: no changed(), no new `levels`.
     void controlGeometryChanged();
+    void controlRoomChanged();
     void controlMorphChanged();
     void controlStateChanged();
     void zoomKeyChanged();
@@ -635,6 +645,8 @@ private:
     // The morph to a control (controlMorph, controlState).
     bool m_controlMorph = false;
     ControlState m_controlState = NoControl;
+    QRectF m_wasRoom; ///< What controlRoomChanged() last told.
+    void noteRoom();
     std::size_t m_wasLevels = 0; ///< How many levels were open at the last change.
     QTimer m_morphTimeout;
     /// The state an engine change leads to: a control that opened or closed.

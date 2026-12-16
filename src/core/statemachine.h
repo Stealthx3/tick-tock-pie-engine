@@ -49,6 +49,8 @@ struct Level {
     /// control never zoomed has none and takes the pie's. `geometry` stays at
     /// the pie's zoom: controlGeometry() is where the control really is.
     std::optional<double> ownZoom;
+    /// What a control said it needs round its centre (setControlRoom()).
+    std::optional<Room> room;
 };
 
 /// How a summon shows its menu.
@@ -325,6 +327,16 @@ public:
     /// the pie's again (a reset). Moves nothing but controlGeometry().
     /// Ignored with no control open or without separate control zoom.
     void setControlZoom(std::optional<double> zoom);
+    /// The room the open control needs on screen, at zoom 1: used in place of
+    /// the rim and rimOverhang to place it, at its own zoom, for as long as it
+    /// is open. Nothing: the usual room again. It never counts as less than
+    /// the rim. Moves nothing but controlGeometry(). Ignored with no control
+    /// open, or with a size that is no number.
+    void setControlRoom(std::optional<Room> room);
+    std::optional<Room> controlRoom() const
+    {
+        return controlActive() ? m_levels.back().room : std::nullopt;
+    }
     /// The zoom the open control is drawn at: its own, else the pie's.
     double controlZoom() const
     {
@@ -456,7 +468,7 @@ private:
     void close(CloseReason reason);
     void relayout();
     /// Level `levelIndex` (a control or a reel) in its pie's place, at `zoom`.
-    PieGeometry inPlaceAt(std::size_t levelIndex, Point at, double zoom, std::size_t slices, const std::vector<bool> &enabled) const;
+    PieGeometry inPlaceAt(std::size_t levelIndex, Point at, double zoom, std::size_t slices, const std::vector<bool> &enabled, const std::optional<Room> &room = std::nullopt) const;
     /// Asks for the front control's remembered zoom (controlZoomFor).
     void adoptControlZoom();
     /// Brings controlZoom() and controlGeometry() up to date; says so if they changed.

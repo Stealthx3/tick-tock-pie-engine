@@ -11,6 +11,9 @@
 
 #include <QTest>
 
+#include <cmath>
+#include <limits>
+
 using namespace ticktock::pieengine;
 
 namespace
@@ -152,6 +155,71 @@ private Q_SLOTS:
         QVERIFY(!readMenuItem(R"({"id":"a","label":"A","control":{"type":7}})").item);
         QVERIFY(!readMenuItem(R"({"id":"a","label":"A","control":{}})").item);
         QVERIFY(!readMenu(R"({"format":"org.ticktock.menu","version":2,"menu":{"id":"m","label":"M","control":{"type":"knob"}}})").menu);
+    }
+
+    // ---- The room a control needs ----
+
+    void aControlKeepsItsOrbitsOnScreen()
+    {
+        Menu menu = testmenus::flat(3);
+        menu.root.items[0] = item(playing);
+        for (const bool own : {false, true}) {
+            PieStateMachine pie;
+            pie.setControlsAvailable(true);
+            pie.setSeparateControlZoom(own);
+            int moves = 0, changes = 0;
+            Callbacks cb;
+            cb.controlGeometryChanged = [&moves] {
+                ++moves;
+            };
+            cb.changed = [&changes] {
+                ++changes;
+            };
+            pie.setCallbacks(cb);
+            const Room pills{190, 210, 190, 170}; // at zoom 1
+            pie.setControlRoom(pills); // no control: nothing
+            pie.summon(menu, {960, 175}, screen, Mode::NodeChain, false);
+            pie.setControlRoom(pills);
+            QVERIFY(!pie.controlRoom());
+            pie.chooseItem(0);
+            QVERIFY(pie.controlActive());
+            const double usual = pie.metrics().radius + pie.metrics().rimOverhang;
+            QCOMPARE(pie.controlGeometry().center.y, std::max(175.0, usual));
+            moves = changes = 0;
+            pie.setControlRoom(pills);
+            QCOMPARE(pie.controlGeometry().center.y, 210.0); // moved down just enough
+            QCOMPARE(pie.controlGeometry().center.x, 960.0);
+            QCOMPARE(moves, 1);
+            QCOMPARE(changes, 0);
+            pie.setControlRoom(pills); // the same: nothing moves
+            QCOMPARE(moves, 1);
+            // It grows with the control's zoom.
+            pie.zoomBy(3);
+            QVERIFY(std::abs(pie.controlGeometry().center.y - 210 * pie.controlZoom()) < 1e-9);
+            pie.zoomBy(-3);
+            // The pills went: back toward its pie's place. Never less than the rim.
+            pie.setControlRoom(Room{0, 0, 0, 0});
+            QCOMPARE(pie.controlGeometry().center.y, 175.0);
+            pie.setControlRoom(Room{190, std::numeric_limits<double>::quiet_NaN(), 190, 190});
+            QCOMPARE(pie.controlGeometry().center.y, 175.0);
+            pie.setControlRoom(std::nullopt);
+            QCOMPARE(pie.controlGeometry().center.y, std::max(175.0, usual));
+            // The next control starts without.
+            pie.setControlRoom(pills);
+            pie.back();
+            QVERIFY(!pie.controlRoom());
+            pie.chooseItem(0);
+            QVERIFY(!pie.controlRoom());
+            QCOMPARE(pie.controlGeometry().center.y, std::max(175.0, usual));
+        }
+        // A screen too small for it: still somewhere, its top left in view.
+        PieStateMachine small;
+        small.setControlsAvailable(true);
+        small.summon(menu, {100, 100}, {0, 0, 200, 200}, Mode::NodeChain, false);
+        small.chooseItem(0);
+        small.setControlRoom(Room{190, 210, 190, 170});
+        QCOMPARE(small.controlGeometry().center.x, 190.0);
+        QCOMPARE(small.controlGeometry().center.y, 210.0);
     }
 
     // ---- One slice replaced ----

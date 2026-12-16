@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <vector>
@@ -326,12 +327,27 @@ Point platePosition(const PieGeometry &fan, double gap);
 /// farthest from them (in 15° steps; the one nearer below on a tie).
 double nodeLabelAngle(const std::vector<double> &links);
 
+/// How far a control reaches from its centre on each side, at zoom 1, with
+/// everything it draws past its rim (its orbits).
+struct Room {
+    double left = 0;
+    double top = 0;
+    double right = 0;
+    double bottom = 0;
+    bool operator==(const Room &) const = default;
+    double most() const
+    {
+        return std::max({left, top, right, bottom});
+    }
+};
+
 /// Lays out a control or a reel in the place of the pie it was opened from
 /// (rule 2.7): a whole disc around `at`, the size of a pie at this zoom.
 /// PLACEHOLDER: near a screen edge the disc moves just far enough to stay whole
 /// on screen; the design documents do not say how a control meets an edge.
-/// Reels list their items as slices with no angles (the reel places them).
-PieGeometry layoutInPlace(PieForm form, std::size_t count, const std::vector<bool> &enabled, Point at, const Rect &screen, double zoom, const Metrics &metrics);
+/// `room`: what it needs on each side; without one, the rim and rimOverhang all
+/// round. Reels list their items as slices with no angles (the reel places them).
+PieGeometry layoutInPlace(PieForm form, std::size_t count, const std::vector<bool> &enabled, Point at, const Rect &screen, double zoom, const Metrics &metrics, const std::optional<Room> &room = std::nullopt);
 
 struct Hit {
     enum class Kind { None, Hub, Slice, Back };

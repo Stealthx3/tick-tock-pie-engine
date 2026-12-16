@@ -200,18 +200,18 @@ std::string PieStateMachine::hubDescription() const
     return m_levels.empty() ? std::string() : m_levels.back().item->description;
 }
 
-PieGeometry PieStateMachine::inPlaceAt(std::size_t i, Point at, double zoom, std::size_t slices, const std::vector<bool> &enabled) const
+PieGeometry PieStateMachine::inPlaceAt(std::size_t i, Point at, double zoom, std::size_t slices, const std::vector<bool> &enabled, const std::optional<Room> &room) const
 {
     const PieForm form = m_levels[i].item->isSubmenu() ? PieForm::Reel : PieForm::Control;
-    PieGeometry g = layoutInPlace(form, slices, enabled, at, m_screen, zoom, m_metrics);
+    PieGeometry g = layoutInPlace(form, slices, enabled, at, m_screen, zoom, m_metrics, room);
     // In the place of an anchored pie (the Timepiece's Move, a reel of
     // ten): clear of the host's widget and band like a submenu beside it
     // (LW-70; timepiece#136): its rim and overhang off the widget's
     // circle and the host's rect, the shortest clear way, on screen.
     if (m_anchor && m_levels[0].geometry.form != PieForm::List) {
-        const Point c = besideAnchor(g.center, g.radius + m_metrics.rimOverhang * zoom);
+        const Point c = besideAnchor(g.center, room ? room->most() * zoom : g.radius + m_metrics.rimOverhang * zoom);
         if (c.x != g.center.x || c.y != g.center.y) {
-            g = layoutInPlace(form, slices, enabled, c, m_screen, zoom, m_metrics);
+            g = layoutInPlace(form, slices, enabled, c, m_screen, zoom, m_metrics, room);
         }
     }
     return g;
@@ -730,6 +730,23 @@ void PieStateMachine::setControlZoom(std::optional<double> zoom)
     updateControl();
 }
 
+void PieStateMachine::setControlRoom(std::optional<Room> room)
+{
+    if (!controlActive()) {
+        return;
+    }
+    if (room) {
+        for (double *side : {&room->left, &room->top, &room->right, &room->bottom}) {
+            if (!std::isfinite(*side)) {
+                return;
+            }
+            *side = std::max(*side, m_metrics.radius);
+        }
+    }
+    m_levels.back().room = room;
+    updateControl();
+}
+
 void PieStateMachine::adoptControlZoom()
 {
     if (!m_separateControlZoom || !controlActive() || !m_cb.controlZoomFor) {
@@ -748,7 +765,7 @@ void PieStateMachine::updateControl()
     if (item) {
         const std::size_t i = m_levels.size() - 1;
         zoom = m_levels[i].ownZoom.value_or(m_zoom);
-        g = inPlaceAt(i, i > 0 ? m_levels[i - 1].geometry.center : m_levels[i].openedAt, zoom, 0, {});
+        g = inPlaceAt(i, i > 0 ? m_levels[i - 1].geometry.center : m_levels[i].openedAt, zoom, 0, {}, m_levels[i].room);
     }
     const bool same = item == m_controlItem && zoom == m_controlZoom && g.form == m_controlGeometry.form && g.center.x == m_controlGeometry.center.x
         && g.center.y == m_controlGeometry.center.y && g.radius == m_controlGeometry.radius && g.hubRadius == m_controlGeometry.hubRadius;

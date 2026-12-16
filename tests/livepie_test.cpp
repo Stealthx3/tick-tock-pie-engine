@@ -193,6 +193,29 @@ private Q_SLOTS:
         QVERIFY(!m_pie->property("open").toBool());
     }
 
+    void theRoomAControlAsksFor()
+    {
+        summon(playing);
+        QSignalSpy room(m_pie, SIGNAL(controlRoomChanged()));
+        const QRectF wants(-190, -320, 380, 490);
+        m_pie->setProperty("controlRoom", wants);
+        QCOMPARE(m_pie->property("controlRoom").toRectF(), QRectF()); // no control yet
+        choose(1);
+        QCOMPARE(m_pie->property("controlZoomKey").toString(), u"control/music"_s);
+        QCOMPARE(m_pie->property("controlCenter").toPointF(), QPointF(400, 300));
+        QSignalSpy levels(m_pie, SIGNAL(changed()));
+        m_pie->setProperty("controlRoom", wants);
+        QCOMPARE(m_pie->property("controlRoom").toRectF(), wants);
+        QCOMPARE(m_pie->property("controlCenter").toPointF(), QPointF(400, 320));
+        QCOMPARE(room.count(), 1);
+        QCOMPARE(levels.count(), 0); // a move is the control's alone
+        QCOMPARE(state(), Waiting); // and no step of the morph
+        call("controlReady");
+        call("back");
+        QCOMPARE(m_pie->property("controlRoom").toRectF(), QRectF());
+        QCOMPARE(room.count(), 2);
+    }
+
     void theMorphIsNotHeldUp()
     {
         summon(playing);

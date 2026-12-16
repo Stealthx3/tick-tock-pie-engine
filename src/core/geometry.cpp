@@ -187,16 +187,18 @@ double nodeLabelAngle(const std::vector<double> &links)
     return best;
 }
 
-PieGeometry layoutInPlace(PieForm form, std::size_t count, const std::vector<bool> &enabled, Point at, const Rect &screen, double zoom, const Metrics &m)
+PieGeometry layoutInPlace(PieForm form, std::size_t count, const std::vector<bool> &enabled, Point at, const Rect &screen, double zoom, const Metrics &m, const std::optional<Room> &room)
 {
     PieGeometry g;
     g.form = form;
     g.hubRadius = m.hubRadius * zoom;
     g.innerRadius = g.hubRadius;
     g.radius = m.radius * zoom;
-    const double r = g.radius + m.rimOverhang * zoom; // what the control draws past its rim too (audit LW-29)
+    const double r = m.radius + m.rimOverhang; // what the control draws past its rim too (audit LW-29)
+    const Room need = room.value_or(Room{r, r, r, r});
     const double left = screen.x, top = screen.y, right = screen.x + screen.width, bottom = screen.y + screen.height;
-    g.center = {std::clamp(at.x, left + r, std::max(left + r, right - r)), std::clamp(at.y, top + r, std::max(top + r, bottom - r))};
+    const double l = left + need.left * zoom, t = top + need.top * zoom;
+    g.center = {std::clamp(at.x, l, std::max(l, right - need.right * zoom)), std::clamp(at.y, t, std::max(t, bottom - need.bottom * zoom))};
     for (std::size_t i = 0; i < count; ++i) {
         g.slices.push_back({i, 0, 0, 0, enabled.empty() || (i < enabled.size() && enabled[i])});
     }

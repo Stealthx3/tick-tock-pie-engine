@@ -62,7 +62,11 @@ ticktock::pieengine::Mode toCore(PieController::Mode m)
 // other control has a binding (menu.cpp refuses one without).
 QString controlKey(const MenuItem &control)
 {
-    return QStringLiteral("control/") + (control.isSubmenu() ? QStringLiteral("a-z-reel") : QString::fromStdString(control.control.binding));
+    if (control.isSubmenu()) {
+        return QStringLiteral("control/a-z-reel");
+    }
+    // A control with no binding (music follows whatever plays): its type.
+    return QStringLiteral("control/") + QString::fromStdString(control.control.binding.empty() ? controlTypeName(control.control.type) : control.control.binding);
 }
 } // namespace
 
@@ -130,6 +134,7 @@ PieController::PieController(QObject *parent)
     };
     cb.controlGeometryChanged = [this] {
         Q_EMIT controlGeometryChanged();
+        noteRoom(); // another control, or none: no room said for it yet
     };
     cb.controlZoomFor = [this](const MenuItem &control, std::optional<double> now) -> std::optional<double> {
         if (!m_rememberZoom) {
@@ -442,6 +447,26 @@ qreal PieController::controlHubRadius() const
 qreal PieController::controlRadius() const
 {
     return m_engine.controlActive() ? m_engine.controlGeometry().radius : 0;
+}
+
+QRectF PieController::controlRoom() const
+{
+    const auto room = m_engine.controlRoom();
+    return room ? QRectF(QPointF(-room->left, -room->top), QPointF(room->right, room->bottom)) : QRectF();
+}
+
+void PieController::setControlRoom(const QRectF &room)
+{
+    m_engine.setControlRoom(room.isEmpty() ? std::nullopt : std::optional(ticktock::pieengine::Room{-room.left(), -room.top(), room.right(), room.bottom()}));
+    noteRoom();
+}
+
+void PieController::noteRoom()
+{
+    if (const QRectF now = controlRoom(); now != m_wasRoom) {
+        m_wasRoom = now;
+        Q_EMIT controlRoomChanged();
+    }
 }
 
 QString PieController::controlZoomKey() const
