@@ -26,5 +26,5 @@ Tests: statemachine `controlsHaveTheirOwnZoom` (six kinds of control, from a who
 ## Interface needs
 
 - **tick-tock-controls:** `ControlHost` sets `separateControlZoom` and takes the control's place and size from the four properties, on `controlGeometryChanged()` without reading `levels`. Until then nothing changes, the lag included (but for the writes).
-- **tick-tock-themes:** what ThemedLook draws round a control follows `controlCenter`, `controlRadius` and `controlZoom`. It can land before or after controls' change: the properties are right in both modes.
+- **tick-tock-themes:** what ThemedLook draws round a control follows `controlCenter`, `controlRadius` and `controlZoom`. Before controls' change or together with it, not after: the properties are right in both modes, but once controls zooms on its own, a ring that still follows `levels` stays at the pie's size while the control grows.
 - **Settings page:** six new keys in `ticktock-pie.kcfg`, listed by `RememberedZoom.declaredKeys`; they need names where the page lists elements.
