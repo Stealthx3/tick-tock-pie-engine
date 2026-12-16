@@ -117,7 +117,7 @@ Item {
     signal announced(string text)
     onAimKeyChanged: {
         const c = view.controller
-        if (aimKey === "")
+        if (aimKey === "" || c.rehearsed) // a rehearsal is not heard either
             return
         const name = c.backAimed ? c.backTo(c.hubLabel) : c.hubLabel
         const spoken = c.hubAccessibleDescription ?? c.hubDescription

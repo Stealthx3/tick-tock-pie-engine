@@ -135,7 +135,7 @@ Item {
         if ("slicesContentHidden" in item)
             item.slicesContentHidden = Qt.binding(() => view.slicesContentHidden);
         if ("soundMuted" in item)
-            item.soundMuted = Qt.binding(() => view.soundMuted);
+            item.soundMuted = Qt.binding(() => view.soundMuted || view.controller?.rehearsed === true);
         if ("speed" in item)
             item.speed = view.speed;
         if (typeof item.closeDone === "function")

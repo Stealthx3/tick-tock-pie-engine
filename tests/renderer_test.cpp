@@ -2337,6 +2337,86 @@ private Q_SLOTS:
         QVERIFY(!look->property("soundMuted").toBool());
     }
 
+    // A rehearsal (docs/one-pie.md) is drawn but not heard: the look is muted
+    // before it opens and until the next summon, and nothing is announced.
+    void aRehearsalIsNotHeard()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            Item {
+                id: root
+                width: 400; height: 300
+                property alias controller: pie
+                property alias mutedView: muted
+                property alias plainView: plain
+                property var heard: []
+                function summon() {
+                    return pie.summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 2, menu: { id: "h", label: "Home", items: [
+                        { id: "a", label: "Apps", action: { type: "t" } }, { id: "f", label: "Files", action: { type: "t" } }] } }),
+                        200, 150, PieController.NodeChain, true, false)
+                }
+                PieController { id: pie; screen: Qt.rect(0, 0, 400, 300); rememberZoom: false; recordDims: false }
+                PieView {
+                    id: muted; anchors.fill: parent; controller: pie
+                    // As ThemedLook plays: "open" on the first change, "cancel" on closed().
+                    look: Component {
+                        Item {
+                            id: player
+                            required property PieController controller
+                            property bool soundMuted: false
+                            property bool wasOpen: false
+                            function play(name) { if (!soundMuted) root.heard.push(name) }
+                            Connections {
+                                target: player.controller
+                                function onChanged() {
+                                    if (player.controller.open && !player.wasOpen) player.play("open")
+                                    player.wasOpen = player.controller.open
+                                }
+                                function onClosed() { player.play("cancel") }
+                            }
+                        }
+                    }
+                }
+                PieView { id: plain; anchors.fill: parent; controller: pie; motionScale: 0 }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("controller").value<QObject *>();
+        QObject *mutedLook = root->property("mutedView").value<QObject *>()->property("lookItem").value<QObject *>();
+        QObject *plainLook = root->property("plainView").value<QObject *>()->property("lookItem").value<QObject *>();
+        QVERIFY(mutedLook && plainLook);
+        QSignalSpy announced(plainLook, SIGNAL(announced(QString)));
+        const auto summon = [&] {
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok));
+            return ok.toBool();
+        };
+        const auto heard = [&] {
+            return root->property("heard").toStringList();
+        };
+
+        pie->setProperty("rehearsal", true);
+        QVERIFY(!mutedLook->property("soundMuted").toBool()); // from the summon on
+        QVERIFY(summon());
+        QVERIFY(mutedLook->property("soundMuted").toBool());
+        QCOMPARE(plainLook->property("levelsNow").toList().size(), 1); // drawn all the same
+        pie->setProperty("rehearsal", false); // a host done with it, before it closes
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QCOMPARE(heard(), QStringList());
+        QCOMPARE(announced.count(), 0);
+
+        // The first real summon is heard and announced as ever.
+        QVERIFY(summon());
+        QVERIFY(!mutedLook->property("soundMuted").toBool());
+        QVERIFY(announced.count() > 0);
+        QCOMPARE(announced.last().first().toString(), QStringLiteral("Home"));
+        QMetaObject::invokeMethod(pie, "dismiss");
+        QCOMPARE(heard(), (QStringList{QStringLiteral("open"), QStringLiteral("cancel")}));
+    }
+
     // Each change of what is aimed is announced exactly once: a pie opening,
     // a slice aimed, a submenu opening, Back, and the pie opening again. On
     // Qt 6.11 an opening pie, an opening submenu and Back were said twice.
