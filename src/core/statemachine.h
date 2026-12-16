@@ -45,6 +45,10 @@ struct Level {
     /// Degrees the ring is turned by a rotating pull (setPullAngle()); its
     /// geometry is already turned by it. 0 when no pull turns it.
     double rotation = 0;
+    /// A control's own zoom (setSeparateControlZoom()), once it has one; a
+    /// control never zoomed has none and takes the pie's. `geometry` stays at
+    /// the pie's zoom: controlGeometry() is where the control really is.
+    std::optional<double> ownZoom;
 };
 
 /// How a summon shows its menu.
@@ -100,8 +104,17 @@ struct Callbacks {
     /// A flip slice was flipped (rules 2.12, 2.26); `checked` is its new state.
     /// The pie stays open unless a stroke ended on the slice.
     std::function<void(const std::vector<std::string> &path, const MenuItem &item, bool checked)> toggled;
-    /// Anything visible changed (aim, levels, zoom, mode).
+    /// Anything visible changed (aim, levels, zoom, mode), except a
+    /// control's own zoom.
     std::function<void()> changed;
+    /// controlZoom() or controlGeometry() changed: the open control was
+    /// zoomed, or one opened or closed. Called before changed() when both
+    /// do; a control's own zoom calls only this.
+    std::function<void()> controlGeometryChanged;
+    /// Asked when a control comes to the front (opened, or Back to it) with
+    /// separate control zoom: the zoom remembered for it, or nothing for one
+    /// never zoomed. `now` is the zoom of its own that it has already.
+    std::function<std::optional<double>(const MenuItem &control, std::optional<double> now)> controlZoomFor;
 };
 
 class PieStateMachine
@@ -249,7 +262,38 @@ public:
     /// pie's does not.
     bool onlyFlipSlices() const;
 
-    void zoomBy(int notches); ///< Size only; directions and actions stay (rule 1.15).
+    /// Size only; directions and actions stay (rule 1.15). The open control's
+    /// with separate control zoom, else the pie's.
+    void zoomBy(int notches);
+    /// A control has a zoom of its own (the maintainer, 2026-12-16: "Zoom
+    /// values for controls should only affect the control that's been zoomed,
+    /// not the pie"). Off (the default): the pie and its controls share one.
+    void setSeparateControlZoom(bool separate);
+    bool separateControlZoom() const
+    {
+        return m_separateControlZoom;
+    }
+    /// The open control's own zoom, clamped to the limits; nothing: it takes
+    /// the pie's again (a reset). Moves nothing but controlGeometry().
+    /// Ignored with no control open or without separate control zoom.
+    void setControlZoom(std::optional<double> zoom);
+    /// The zoom the open control is drawn at: its own, else the pie's.
+    double controlZoom() const
+    {
+        return m_controlZoom;
+    }
+    /// The open control's item (a reel's is its level's), or nullptr.
+    const MenuItem *openControl() const
+    {
+        return controlActive() ? m_levels.back().item : nullptr;
+    }
+    /// Where the open control is, at controlZoom(): whole on screen, in the
+    /// place of its pie. Centre, hub and rim only, no slices. Its level's own
+    /// `geometry` is the same at the pie's zoom.
+    const PieGeometry &controlGeometry() const
+    {
+        return m_controlGeometry;
+    }
     /// Sets the open pie's zoom, clamped to the limits: a remembered zoom
     /// changed elsewhere (another process, the settings page) applies live.
     void setZoom(double zoom);
@@ -363,6 +407,12 @@ private:
     void truncateTo(std::size_t level);
     void close(CloseReason reason);
     void relayout();
+    /// Level `levelIndex` (a control or a reel) in its pie's place, at `zoom`.
+    PieGeometry inPlaceAt(std::size_t levelIndex, Point at, double zoom, std::size_t slices, const std::vector<bool> &enabled) const;
+    /// Asks for the front control's remembered zoom (controlZoomFor).
+    void adoptControlZoom();
+    /// Brings controlZoom() and controlGeometry() up to date; says so if they changed.
+    void updateControl();
     PieGeometry layoutFor(std::size_t levelIndex, Point at) const;
     /// Where level `levelIndex`, opened by the pointer at `at`, goes so that
     /// its parent's node stays clear of it at the current zoom.
@@ -393,6 +443,10 @@ private:
     bool m_homeAvailable = true;
     SummonForm m_form = SummonForm::Auto;
     double m_zoom = 1.0;
+    bool m_separateControlZoom = false;
+    double m_controlZoom = 1.0;
+    PieGeometry m_controlGeometry;
+    const MenuItem *m_controlItem = nullptr; ///< What updateControl() last saw open.
     std::vector<Level> m_levels;
     std::optional<std::size_t> m_aimed;
     bool m_backAimed = false; ///< The newest level's Back slice is aimed (then m_aimed is empty).

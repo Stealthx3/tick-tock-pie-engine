@@ -56,6 +56,14 @@ ticktock::pieengine::Mode toCore(PieController::Mode m)
 {
     return m == PieController::ChildRing ? ticktock::pieengine::Mode::ChildRing : ticktock::pieengine::Mode::NodeChain;
 }
+
+// What a control's zoom is remembered under (docs/zoom.md, "Controls"): what
+// it is, not where it was opened from. Every reel is the one A to Z reel; any
+// other control has a binding (menu.cpp refuses one without).
+QString controlKey(const MenuItem &control)
+{
+    return QStringLiteral("control/") + (control.isSubmenu() ? QStringLiteral("a-z-reel") : QString::fromStdString(control.control.binding));
+}
 } // namespace
 
 PieController::PieController(QObject *parent)
@@ -107,6 +115,18 @@ PieController::PieController(QObject *parent)
         if (restoredNow) {
             Q_EMIT restored();
         }
+    };
+    cb.controlGeometryChanged = [this] {
+        Q_EMIT controlGeometryChanged();
+    };
+    cb.controlZoomFor = [this](const MenuItem &control, std::optional<double> now) -> std::optional<double> {
+        if (!m_rememberZoom) {
+            return now; // as long as it is open, in memory only
+        }
+        watchZoom();
+        const RememberedZoom *store = RememberedZoom::instance();
+        const QString key = controlKey(control);
+        return store->isSet(key) ? std::optional<double>(store->zoomFor(key)) : std::nullopt;
     };
     cb.activated = [this](const std::vector<std::string> &path, const MenuItem &item) {
         QStringList p;
@@ -357,10 +377,83 @@ bool PieController::quickSelect(const QString &shortcut)
 }
 void PieController::zoomBy(int notches)
 {
+    const bool control = m_engine.separateControlZoom() && m_engine.controlActive();
+    const double before = control ? m_engine.controlZoom() : 0;
     m_engine.zoomBy(notches);
-    if (m_rememberZoom && m_engine.isOpen() && !m_activeZoomKey.isEmpty()) {
-        RememberedZoom::instance()->setZoomFor(m_activeZoomKey, m_engine.zoom());
+    if (!m_rememberZoom || !m_engine.isOpen()) {
+        return;
     }
+    if (!control) {
+        RememberedZoom::instance()->setZoomSoon(m_activeZoomKey, m_engine.zoom());
+    } else if (m_engine.controlZoom() != before) { // at a limit nothing is stored
+        RememberedZoom::instance()->setZoomSoon(controlZoomKey(), m_engine.controlZoom());
+    }
+}
+
+bool PieController::separateControlZoom() const
+{
+    return m_engine.separateControlZoom();
+}
+
+void PieController::setSeparateControlZoom(bool separate)
+{
+    if (separate != m_engine.separateControlZoom()) {
+        m_engine.setSeparateControlZoom(separate);
+        Q_EMIT separateControlZoomChanged();
+    }
+}
+
+qreal PieController::controlZoom() const
+{
+    return m_engine.controlZoom();
+}
+
+QPointF PieController::controlCenter() const
+{
+    if (!m_engine.controlActive()) {
+        return {};
+    }
+    const Point c = m_engine.controlGeometry().center;
+    return {c.x - m_screen.x(), c.y - m_screen.y()};
+}
+
+qreal PieController::controlHubRadius() const
+{
+    return m_engine.controlActive() ? m_engine.controlGeometry().hubRadius : 0;
+}
+
+qreal PieController::controlRadius() const
+{
+    return m_engine.controlActive() ? m_engine.controlGeometry().radius : 0;
+}
+
+QString PieController::controlZoomKey() const
+{
+    const MenuItem *control = m_engine.openControl();
+    return control ? controlKey(*control) : QString();
+}
+
+void PieController::watchZoom()
+{
+    if (m_watchingZoom) {
+        return;
+    }
+    m_watchingZoom = true;
+    // The open pie's or control's zoom changed elsewhere (another process,
+    // the settings page, a reset): apply it live. Our own zoomBy comes back
+    // here with the size it already has.
+    connect(RememberedZoom::instance(), &RememberedZoom::zoomChanged, this, [this](const QString &key) {
+        if (!m_rememberZoom || !m_engine.isOpen()) {
+            return;
+        }
+        const RememberedZoom *store = RememberedZoom::instance();
+        if (key == m_activeZoomKey) {
+            m_engine.setZoom(store->zoomFor(key));
+        }
+        if (m_engine.separateControlZoom() && m_engine.controlActive() && key == controlZoomKey()) {
+            m_engine.setControlZoom(store->isSet(key) ? std::optional<double>(store->zoomFor(key)) : std::nullopt);
+        }
+    });
 }
 
 qreal PieController::startZoom(const Menu &menu, const QString &requestedKey)
@@ -373,17 +466,7 @@ qreal PieController::startZoom(const Menu &menu, const QString &requestedKey)
     }
     m_activeZoomKey = !requestedKey.isEmpty() ? requestedKey : !m_zoomKey.isEmpty() ? m_zoomKey : q(menu.root.id);
     RememberedZoom *store = RememberedZoom::instance();
-    if (!m_watchingZoom) {
-        m_watchingZoom = true;
-        // The open pie's zoom changed elsewhere (another process, the
-        // settings page, a reset): apply it live. Our own zoomBy comes back
-        // here with the size the pie already has.
-        connect(store, &RememberedZoom::zoomChanged, this, [this](const QString &key) {
-            if (m_rememberZoom && m_engine.isOpen() && key == m_activeZoomKey) {
-                m_engine.setZoom(RememberedZoom::instance()->zoomFor(key));
-            }
-        });
-    }
+    watchZoom();
     store->reload();
     return store->zoomFor(m_activeZoomKey);
 }
@@ -699,6 +782,7 @@ void PieController::setScreen(const QRectF &screen)
     if (screen != m_screen) {
         m_screen = screen;
         updateDensity();
+        Q_EMIT controlGeometryChanged(); // controlCenter counts from the screen's corner
         notifyChanged();
     }
 }

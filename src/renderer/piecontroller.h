@@ -80,6 +80,29 @@ class PieController : public QObject
     /// process, the settings page) applies to the open pie live
     /// (RememberedZoom; docs/zoom.md, docs/decisions.md). Off: a summon starts
     /// at 1 and nothing is read or saved (tests, previews).
+    /// A control (reel, dial, colour wheel, hub pad) has a zoom of its own
+    /// (the maintainer, 2026-12-16; docs/zoom.md, "Controls"): zoomBy() while
+    /// one is open changes that control only, remembered under
+    /// `controlZoomKey`, and `zoom` and `levels` stay the pie's. Whatever
+    /// draws the controls (tick-tock-controls' ControlHost) turns it on and
+    /// then takes their place and size from the four properties below. Off
+    /// (the default): a pie and its controls share `zoom`, as before.
+    Q_PROPERTY(bool separateControlZoom READ separateControlZoom WRITE setSeparateControlZoom NOTIFY separateControlZoomChanged)
+    /// The open control: its zoom, and its centre (in the coordinates of the
+    /// levels' x and y), hub and rim at that zoom, whole on screen. Right in
+    /// both modes. With no control open `controlZoom` is the pie's zoom and
+    /// the rest is 0. All are new before controlGeometryChanged() says so,
+    /// and before the changed() that announces an opening control. The
+    /// control's entry in `levels` keeps the place and size it has at `zoom`.
+    Q_PROPERTY(qreal controlZoom READ controlZoom NOTIFY controlGeometryChanged)
+    Q_PROPERTY(QPointF controlCenter READ controlCenter NOTIFY controlGeometryChanged)
+    Q_PROPERTY(qreal controlHubRadius READ controlHubRadius NOTIFY controlGeometryChanged)
+    Q_PROPERTY(qreal controlRadius READ controlRadius NOTIFY controlGeometryChanged)
+    /// What the open control's zoom is remembered under: "control/a-z-reel"
+    /// for any reel, else "control/" and its binding
+    /// ("control/output-volume"), wherever it was opened from. Empty with no
+    /// control open.
+    Q_PROPERTY(QString controlZoomKey READ controlZoomKey NOTIFY controlGeometryChanged)
     Q_PROPERTY(bool rememberZoom READ rememberZoom WRITE setRememberZoom NOTIFY rememberZoomChanged)
     /// This controller's pie, for its remembered zoom ("home", "window", ...;
     /// the key list is in docs/zoom.md). A summon call's own zoomKey wins;
@@ -325,6 +348,7 @@ public:
     Q_INVOKABLE void back();
     Q_INVOKABLE void goHome();
     Q_INVOKABLE bool quickSelect(const QString &shortcut);
+    /// The open control's size with separateControlZoom, else the pie's.
     Q_INVOKABLE void zoomBy(int notches);
     Q_INVOKABLE void dismiss();
     /// Closes the pie with CloseReason Swap: another pie, of this host or
@@ -429,6 +453,13 @@ public:
     Mode mode() const;
     void setMode(Mode mode);
     qreal zoom() const;
+    bool separateControlZoom() const;
+    void setSeparateControlZoom(bool separate);
+    qreal controlZoom() const;
+    QPointF controlCenter() const;
+    qreal controlHubRadius() const;
+    qreal controlRadius() const;
+    QString controlZoomKey() const;
     QVariantMap metrics() const;
     bool rememberZoom() const;
     void setRememberZoom(bool remember);
@@ -498,6 +529,10 @@ Q_SIGNALS:
     void pieIdChanged();
     void pointerChanged();
     void rememberZoomChanged();
+    void separateControlZoomChanged();
+    /// The open control was zoomed, opened or closed. A control's own zoom
+    /// emits this and nothing else: no changed(), no new `levels`.
+    void controlGeometryChanged();
     void zoomKeyChanged();
     void swapInChanged();
     /// A leaf was chosen: its id path and its action.
@@ -579,6 +614,8 @@ private:
     QString m_zoomKey;
     QString m_activeZoomKey;
     bool m_watchingZoom = false;
+    /// Follows the store: an open pie's or control's zoom changed elsewhere.
+    void watchZoom();
     /// Picks the key for a summon and returns the zoom it starts at.
     qreal startZoom(const ticktock::pieengine::Menu &menu, const QString &requestedKey);
     void notePointer(qreal x, qreal y);
