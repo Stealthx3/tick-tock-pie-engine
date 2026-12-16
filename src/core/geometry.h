@@ -90,16 +90,6 @@ struct Metrics {
     /// every zoom, so the hub's own ring is never cut (audit XC-1, LW-29; the
     /// title-bar pie's rule). PLACEHOLDER.
     double hubEdgeMargin = 8;
-    /// How far past the rim a pull slice is dragged to its notch and a little
-    /// beyond, at zoom 1 (rules 2.14, 2.29). Hollow rings, child-ring arcs
-    /// and the submenus of an anchored pie keep that much room on screen all
-    /// round when they have a pull slice. Ordinary pies and fans do not move
-    /// for it: the ring turns the pulled slice toward the pointer, so room in
-    /// one direction is enough (decision 17 refined, 2026-12-10).
-    /// PLACEHOLDER: tick-tock-controls' notch distance, 110 (72 until
-    /// 2026-12-16: the maintainer found the pull "a bit shallow"), plus 10 so
-    /// the pointer can pass the notch.
-    double pullReach = 110 + 10;
     std::size_t maxSlices = 8; ///< Rule 2.21: more than eight become a reel.
     /// The narrowest a slice of a fan should be, in degrees (audit LW-11: the
     /// Timepiece packed 7 to 8 slices into a quarter, 11 to 13 degrees each,
@@ -178,7 +168,7 @@ struct Anchor {
     bool slicesUnderAnchor = true;
     /// The host's whole widget on screen (the Timepiece's clock and band), in
     /// screen coordinates; empty (width or height 0): none. A submenu opened
-    /// from this fan as a pie keeps its rim, and what is drawn or pulled past
+    /// from this fan as a pie keeps its rim, and what is drawn past
     /// it, clear of this rect by Metrics::hubEdgeMargin (audit LW-70).
     Rect hostRect;
 
@@ -247,10 +237,10 @@ Point pointAt(Point origin, double angle, double dist);
 /// `enabled` may be empty (every slice enabled) or have `count` entries.
 /// `anchor`, for a first level (ring 0) that is not a list, places a fan with
 /// its apex exactly at `at`, in the anchor's form and direction, with no
-/// clamping to the screen and no edge rules. `pullReach` (px at zoom 1;
-/// Metrics::pullReach for a level with a pull slice): room kept on screen
-/// past the rim, so a pie that would leave less becomes a fan facing into
-/// the screen, and a hollow ring shifts until it has it.
+/// clamping to the screen and no edge rules. A pull slice changes nothing
+/// here: no form keeps room for its notch past the rim, since the ring turns
+/// the pulled slice toward the pointer and room in one direction is enough
+/// (decision 17 refined, 2026-12-10; every form since 2026-12-16).
 PieGeometry layoutLevel(std::size_t count,
                         const std::vector<bool> &enabled,
                         Point at,
@@ -260,8 +250,7 @@ PieGeometry layoutLevel(std::size_t count,
                         std::size_t ring,
                         const Metrics &metrics,
                         const PieGeometry *surrounds = nullptr,
-                        const Anchor *anchor = nullptr,
-                        double pullReach = 0);
+                        const Anchor *anchor = nullptr);
 
 /// Adds the Back slice to a whole pie (decided 2026-12-01): a sector centred
 /// on `backAngle`, the direction of the previous node. The pie then has one
@@ -300,8 +289,7 @@ void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Me
 
 /// Turns a child-ring arc (shaped by shapeAsArc()) the least it takes so
 /// that every slice, out to its rim plus `reach` (logical px with zoom
-/// applied: what a look draws past the rim, or a pull's room to its notch),
-/// lies on `screen`. A ring around a pie near an edge would otherwise run
+/// applied: what a look draws past the rim), lies on `screen`. A ring around a pie near an edge would otherwise run
 /// off it (the child-ring side of tick-tock-windows' pull finding). Inside a
 /// fan the arc stays within the fan's span. When no turn fits, the arc stays
 /// where it was. Anything but an Arc is left alone.

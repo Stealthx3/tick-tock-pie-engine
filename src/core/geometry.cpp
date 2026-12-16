@@ -22,7 +22,7 @@ double norm(double a)
     return a < 0 ? a + 360.0 : a;
 }
 
-void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, const Metrics &m, double pullReach);
+void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, const Metrics &m);
 void assignSlices(PieGeometry &g, std::size_t count, const std::function<bool(std::size_t)> &isEnabled);
 
 // Smallest angular distance between two directions.
@@ -57,10 +57,8 @@ PieGeometry layoutLevel(std::size_t count,
                         std::size_t ring,
                         const Metrics &m,
                         const PieGeometry *surrounds,
-                        const Anchor *anchor,
-                        double pullReach)
+                        const Anchor *anchor)
 {
-    pullReach = std::isfinite(pullReach) ? std::max(0.0, pullReach) : 0.0;
     PieGeometry g;
     g.hubRadius = m.hubRadius * zoom;
     const auto isEnabled = [&](std::size_t i) {
@@ -94,8 +92,10 @@ PieGeometry layoutLevel(std::size_t count,
         // though it no longer centres on its content (decided 2026-12-01 for
         // the top edge; every edge alike, interpretation). A ring wider than
         // the screen keeps its top-left inside.
-        // The look's overhang, or the pull's room to its notch where larger.
-        const double r = opening + depth + std::max(m.rimOverhang, pullReach) * zoom;
+        // It keeps what a look draws past its rim on screen, and no more: not
+        // a pull's room to its notch, which pushed the ring far off its
+        // content (2026-12-16; pullNotchReachableInOneDirection).
+        const double r = opening + depth + m.rimOverhang * zoom;
         const double left = screen.x, top = screen.y, right = screen.x + screen.width, bottom = screen.y + screen.height;
         g.center = {std::clamp(g.center.x, left + r, std::max(left + r, right - r)), std::clamp(g.center.y, top + r, std::max(top + r, bottom - r))};
         g.hollow = true;
@@ -154,7 +154,7 @@ PieGeometry layoutLevel(std::size_t count,
         g.spanStart = norm(anchor->spanStart);
         g.hubless = anchor->hubless;
     } else {
-        placeOnScreen(g, at, screen, zoom, m, pullReach);
+        placeOnScreen(g, at, screen, zoom, m);
     }
     assignSlices(g, count, isEnabled);
     return g;
@@ -205,7 +205,7 @@ PieGeometry layoutInPlace(PieForm form, std::size_t count, const std::vector<boo
 
 namespace
 {
-void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, const Metrics &m, double pullReach)
+void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, const Metrics &m)
 {
     // The hub always stays whole on screen, a margin clear of the edge so
     // its drawn ring is never cut (audit XC-1, LW-29).
@@ -262,14 +262,11 @@ void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, co
         }
     }
 
-    // A pull's notch stays reachable in at least one direction: the screen
-    // corner farthest from the centre is at least half the screen's diagonal
-    // away. On any screen of 1366 x 768 or more that holds the rim and the
-    // notch at every zoom up to maxZoom, and the whole of pullReach except
-    // from zoom 2.9 up on 1366 x 768, where the last few px past the notch
-    // are missing (geometry_test's pullNotchReachableInOneDirection).
-    // `pullReach` no longer changes the form.
-    (void)pullReach;
+    // A pull's notch (tick-tock-controls: 110 px past the rim at zoom 1)
+    // stays reachable in at least one direction: the screen corner farthest
+    // from the centre is at least half the screen's diagonal away, which holds
+    // it at every zoom on any screen of 1366 x 768 or more (geometry_test's
+    // pullNotchReachableInOneDirection).
 }
 
 void assignSlices(PieGeometry &g, std::size_t count, const std::function<bool(std::size_t)> &isEnabled)

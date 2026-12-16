@@ -829,7 +829,7 @@ private Q_SLOTS:
             // Reachable in at least one direction: the rotating pull turns
             // Close toward the pointer (decision 17 refined, 2026-12-10).
             const double farthest = std::hypot(std::max(g.center.x, small.width - g.center.x), std::max(g.center.y, small.height - g.center.y));
-            QVERIFY2(farthest >= g.radius + pie.metrics().pullReach,
+            QVERIFY2(farthest >= g.radius + 110, // tick-tock-controls' notch
                      qPrintable(QStringLiteral("slice %1: centre %2,%3").arg(slice).arg(g.center.x).arg(g.center.y)));
         }
     }
@@ -925,7 +925,7 @@ private Q_SLOTS:
             pie.summon(m, at, screen, Mode::NodeChain, false, false, zoom);
             const PieGeometry &g = pie.levels().back().geometry;
             QCOMPARE(int(g.form), int(PieForm::Full)); // a pull no longer makes it a fan
-            const double notchFrom = g.radius + pie.metrics().pullReach * zoom;
+            const double notchFrom = g.radius + 110 * zoom; // tick-tock-controls' notch
             QVERIFY(g.center.y + notchFrom > screen.height); // straight down: off screen
             // Pulled upward: the slice turns up, and its notch lies on screen.
             QVERIFY(pie.setPullAngle(2, 0));
@@ -940,8 +940,8 @@ private Q_SLOTS:
     }
 
     // Child rings near an edge: an arc that would run off the screen (with
-    // the look's overhang, or a pull's room to its notch) turns until it
-    // fits, at each edge and zoom; every slice is still aimed where drawn.
+    // the look's overhang) turns until it fits, at each edge and zoom, no
+    // further for a pull slice; every slice is still aimed where drawn.
     void childRingArcsStayOnScreen()
     {
         Menu m = testmenus::deep(8, 2);
@@ -964,7 +964,18 @@ private Q_SLOTS:
                     if (ring.form != PieForm::Arc) {
                         continue; // a whole ring or a list: not an arc to turn
                     }
-                    const double reach = std::max(pie.metrics().rimOverhang, pulls ? pie.metrics().pullReach : 0.0) * zoom;
+                    const double reach = pie.metrics().rimOverhang * zoom;
+                    if (pulls) { // where it would be without one
+                        PieStateMachine plain;
+                        Menu none = m;
+                        for (MenuItem &category : none.root.items) {
+                            category.items[0].control.type = ControlType::None;
+                        }
+                        plain.summon(none, at, screen, Mode::ChildRing, false, false, zoom);
+                        plain.step(int(slice) + 1);
+                        plain.select();
+                        QCOMPARE(ring.spanStart, plain.levels().back().geometry.spanStart);
+                    }
                     for (const SliceGeometry &s : ring.slices) {
                         for (const double a : {s.from, s.center, s.to}) {
                             const Point p = pointAt(ring.center, a, ring.radius + reach);
@@ -1020,7 +1031,7 @@ private Q_SLOTS:
     // given (Anchor::hostRect: the clock and its band), a submenu opened as a
     // pie keeps its rim and overhang clear of it, also one opened along the
     // band (Move, the leftmost slice at bottom-centre); at bottom-centre and
-    // in a corner, at two zooms, with and without a pull past the rim.
+    // in a corner, at two zooms, with a pull slice or without.
     void anchoredPieSubmenuClearsTheHostRect()
     {
         const Rect small{0, 0, 1366, 768};
@@ -1066,21 +1077,14 @@ private Q_SLOTS:
                         const QString where = QStringLiteral("%1, zoom %2, slice %3%4").arg(QString::fromLatin1(k.name)).arg(zoom).arg(slice).arg(pulled ? QStringLiteral(", pull") : QString());
                         QVERIFY2(g.form == PieForm::Full, qPrintable(where));
                         const Metrics &mm = pie.metrics();
-                        const double reach = g.radius + std::max(mm.rimOverhang, pulled ? mm.pullReach : 0.0) * zoom;
+                        const double reach = g.radius + mm.rimOverhang * zoom;
                         QVERIFY2(g.center.x - reach >= -1e-6 && g.center.y - reach >= -1e-6 && g.center.x + reach <= small.width + 1e-6
                                      && g.center.y + reach <= small.height + 1e-6,
                                  qPrintable(where + QStringLiteral(": off screen at %1,%2").arg(g.center.x).arg(g.center.y)));
-                        // What is drawn is always clear of the host; a pull's
-                        // room too, where the screen holds both across the
-                        // band (not at zoom 1.4 here, since the notch is 110).
-                        const bool along = k.host.width > k.host.height;
-                        const bool holds = 2 * reach + mm.hubEdgeMargin + (along ? k.host.height : k.host.width) <= (along ? small.height : small.width);
-                        QVERIFY2(holds || (pulled && zoom > 1.3), qPrintable(where));
-                        const double keeps = (holds ? reach : g.radius + mm.rimOverhang * zoom) + mm.hubEdgeMargin - 1e-6;
-                        QVERIFY2(distance(g.center, k.apex) >= root.anchorRadius + keeps, qPrintable(where));
+                        QVERIFY2(distance(g.center, k.apex) >= root.anchorRadius + reach + mm.hubEdgeMargin - 1e-6, qPrintable(where));
                         const double dx = std::max({k.host.x - g.center.x, 0.0, g.center.x - (k.host.x + k.host.width)});
                         const double dy = std::max({k.host.y - g.center.y, 0.0, g.center.y - (k.host.y + k.host.height)});
-                        QVERIFY2(std::hypot(dx, dy) >= keeps,
+                        QVERIFY2(std::hypot(dx, dy) >= reach + mm.hubEdgeMargin - 1e-6,
                                  qPrintable(where + QStringLiteral(": over the host at %1,%2").arg(g.center.x).arg(g.center.y)));
                     }
                 }

@@ -398,44 +398,80 @@ private Q_SLOTS:
         }
     }
 
-    // A level with a pull slice keeps its notch (Metrics::pullReach past the
-    // rim) reachable on screen in at least one direction, at all four edges,
-    // the corners and every zoom (windows' e2e found Close opened with its rim
-    // off an 800 px screen). Since the rotating pull (decision 17 refined,
-    // 2026-12-10) the ring turns the pulled slice toward the pointer, so one
-    // direction is enough and the pull no longer turns a pie into a fan.
+    // A pull's notch, 110 px past the rim at zoom 1 (tick-tock-controls, the
+    // maintainer, 2026-12-16), is reachable on screen in at least one
+    // direction: pies, edge and corner fans and hollow rings, wherever they
+    // open, at every zoom, on the laptop's, a common and the maintainer's
+    // screen. Since the rotating pull (decision 17 refined, 2026-12-10) the
+    // ring turns the pulled slice toward the pointer, so one is enough and
+    // nothing is kept free for it.
     void pullNotchReachableInOneDirection()
     {
-        const double pull = m.pullReach;
-        const double notch = pull - 10; // tick-tock-controls' notch; the rest is room to pass it
-        QCOMPARE(notch, 110.0);
-        const Rect laptop{0, 0, 1366, 768};
-        for (const Rect &on : {screen, laptop, Rect{0, 0, 2752, 1152}}) {
-            for (double z : {0.5, 0.8, 1.0, 1.25, 2.0, 2.9, 3.0}) {
-                // At maxZoom a pie in the middle of the laptop's screen has
-                // room for the notch, but not for all of the 10 past it.
-                const double need = on.width == laptop.width && z > 2.9 ? notch : pull;
-                for (double fx : {0.0, 0.06, 0.1, 0.14, 0.5, 0.86, 0.9, 0.94, 1.0}) {
-                    for (double fy : {0.0, 0.1, 0.18, 0.24, 0.5, 0.76, 0.82, 0.9, 1.0}) {
-                        for (std::size_t n : {2, 3, 5, 8}) {
-                            const Point at{on.width * fx, on.height * fy};
-                            const PieGeometry g = layoutLevel(n, {}, at, on, z, 1, 0, m, nullptr, nullptr, pull);
-                            const double farthest = std::hypot(std::max(g.center.x, on.width - g.center.x), std::max(g.center.y, on.height - g.center.y));
-                            QVERIFY2(farthest >= g.radius + need * z - 1e-9,
-                                     qPrintable(QStringLiteral("%1x%2, zoom %3 at %4,%5, %6 slices").arg(on.width).arg(on.height).arg(z).arg(at.x).arg(at.y).arg(n)));
-                            // The same form and place as without a pull.
-                            const PieGeometry plain = layoutLevel(n, {}, at, on, z, 1, 0, m);
-                            QCOMPARE(int(g.form), int(plain.form));
-                            QCOMPARE(g.center.x, plain.center.x);
-                            QCOMPARE(g.center.y, plain.center.y);
+        const double notch = 110;
+        for (const Rect &on : {Rect{0, 0, 1366, 768}, screen, Rect{0, 0, 2752, 1152}}) {
+            const auto reachable = [&](const PieGeometry &g, double z) {
+                const double farthest = std::hypot(std::max(g.center.x, on.width - g.center.x), std::max(g.center.y, on.height - g.center.y));
+                return farthest >= g.radius + notch * z - 1e-9;
+            };
+            for (double z : {0.5, 0.8, 1.0, 1.25, 2.0, 2.5, 3.0}) {
+                for (double fx : {0.0, 0.04, 0.1, 0.14, 0.3, 0.5, 0.7, 0.86, 0.9, 0.96, 1.0}) {
+                    for (double fy : {0.0, 0.05, 0.1, 0.18, 0.24, 0.5, 0.76, 0.82, 0.9, 0.95, 1.0}) {
+                        const Point at{on.width * fx, on.height * fy};
+                        const QString where = QStringLiteral("%1x%2, zoom %3 at %4,%5").arg(on.width).arg(on.height).arg(z).arg(at.x).arg(at.y);
+                        const PieGeometry g = layoutLevel(5, {}, at, on, z, 0, 0, m); // a pie or a fan
+                        QVERIFY2(reachable(g, z), qPrintable(where));
+                        for (const double content : {24.0, 96.0, 200.0}) {
+                            Anchor a;
+                            a.hollow = true;
+                            a.hubless = true;
+                            a.form = PieForm::Full;
+                            a.target = {at.x - content / 2, at.y - content / 2, content, content};
+                            QVERIFY2(reachable(layoutLevel(6, {}, at, on, z, 0, 0, m, nullptr, &a), z), qPrintable(where + QStringLiteral(", a ring")));
+                        }
+                        // Child rings reach further out. From about zoom 1.5 the
+                        // second, then the first, is larger than a laptop's
+                        // screen: there the notch has to come inward.
+                        for (std::size_t ring : {1, 2}) {
+                            if (z <= 1.5) {
+                                QVERIFY2(reachable(layoutLevel(4, {}, g.center, on, z, ring, ring, m, &g), z), qPrintable(where + QStringLiteral(", a child ring")));
+                            }
                         }
                     }
                 }
             }
         }
-        // 230 px from the bottom: a whole pie, with or without a pull.
+        // 230 px from the bottom: a whole pie.
         QCOMPARE(int(layoutLevel(4, {}, {960, 850}, screen, 1.0, 1, 0, m).form), int(PieForm::Full));
-        QCOMPARE(int(layoutLevel(4, {}, {960, 850}, screen, 1.0, 1, 0, m, nullptr, nullptr, pull).form), int(PieForm::Full));
+    }
+
+    // A hollow ring moves off its content only as far as its rim and what a
+    // look draws past it need (2026-12-16; it kept a pull's room too, and
+    // went 250 px off an icon in the desktop's corner). It is whole on screen
+    // wherever the screen is large enough for it.
+    void hollowRingStaysByItsContent()
+    {
+        for (const Rect &on : {Rect{0, 0, 1366, 768}, screen, Rect{0, 0, 2752, 1152}}) {
+            for (double z : {0.5, 0.8, 1.0, 1.25, 2.0, 3.0}) {
+                for (const Point at : {Point{70, 70}, Point{70, on.height / 2}, Point{on.width - 70, on.height - 70}, Point{on.width / 2, on.height / 2}}) {
+                    Anchor a;
+                    a.hollow = true;
+                    a.form = PieForm::Full;
+                    a.target = {at.x - 48, at.y - 48, 96, 96};
+                    const PieGeometry g = layoutLevel(6, {}, at, on, z, 0, 0, m, nullptr, &a);
+                    const QString where = QStringLiteral("%1x%2, zoom %3 at %4,%5").arg(on.width).arg(on.height).arg(z).arg(at.x).arg(at.y);
+                    const double reach = g.radius + m.rimOverhang * z;
+                    if (2 * reach > on.height) {
+                        QVERIFY2(on.height == 768 && z == 3.0, qPrintable(where)); // the only screen too small for it
+                        continue;
+                    }
+                    QVERIFY2(g.center.x - reach >= -1e-9 && g.center.y - reach >= -1e-9 && g.center.x + reach <= on.width + 1e-9
+                                 && g.center.y + reach <= on.height + 1e-9,
+                             qPrintable(where));
+                    QVERIFY2(std::fabs(g.center.x - at.x) <= std::max(0.0, reach - 70) + 1e-9 && std::fabs(g.center.y - at.y) <= std::max(0.0, reach - 70) + 1e-9,
+                             qPrintable(where));
+                }
+            }
+        }
     }
 
     // Audit LW-29 and XC-1: wherever a pie is summoned, at every zoom, its
