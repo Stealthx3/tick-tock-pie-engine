@@ -92,6 +92,14 @@ if(TICKTOCK_BUILD_RENDERER)
     add_test(NAME tick-tock-pie-engine.renderer.dimmed-slices COMMAND pieengine_dimmedslices_test)
     set_tests_properties(tick-tock-pie-engine.renderer.dimmed-slices PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+    # The morph from a pie to a control: PieController.controlState.
+    add_executable(pieengine_controlstate_test controlstate_test.cpp)
+    target_link_libraries(pieengine_controlstate_test PRIVATE Qt6::Qml Qt6::Test)
+    target_compile_definitions(pieengine_controlstate_test PRIVATE QML_IMPORT_DIR="${CMAKE_BINARY_DIR}/bin")
+    add_dependencies(pieengine_controlstate_test TickTockPieEngineQml)
+    add_test(NAME tick-tock-pie-engine.renderer.control-state COMMAND pieengine_controlstate_test)
+    set_tests_properties(tick-tock-pie-engine.renderer.control-state PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     # The pie at fractional scales (the workstation's 1.25 screen, 2026-12-13):
     # even slices, anti-aliased borders and text, the hub on the wedges' centre.
     add_executable(pieengine_fractionalscale_test fractionalscale_test.cpp)
