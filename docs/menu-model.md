@@ -18,7 +18,7 @@ The model holds no geometry and no look: where slices point on screen, edge fans
 | `description` | string | no | The hub's line of metadata while aimed (rule 1.3). On the root: the metadata at rest. |
 | `shortcut` | string | no | A key combination that quick-selects the slice while its pie is open, written as Qt writes it (`Ctrl+X`, `Alt+F`, `Meta+1`). Opened from the keyboard, each slice shows its combination (rule 2.35). Which modifier carries what is an open point in the matrix. |
 | `enabled` | boolean | no, default `true` | `false`: the item stays in its slot, dimmed, and cannot be chosen (rules 2.28 and 2.30). Never leave an item out to disable it: that would move the slices after it and break learned strokes. |
-| `action` | object | leaves only | What the host runs: `type` (string) and `args` (object of strings). The engine never runs actions. Types are defined by the component that builds the menu, for example `window.activate` with `args.window`. A submenu cannot have an action. |
+| `action` | object | leaves only | What the host runs: `type` (string), `args` (object of strings) and `stays` (boolean, default `false`: "An action that stays" below). The engine never runs actions. Types are defined by the component that builds the menu, for example `window.activate` with `args.window`. A submenu cannot have an action. |
 | `control` | object | no (version 2) | The slice is a control (rules 2.7 to 2.16): see "Controls" below. |
 | `checked` | boolean | no (version 2), default `false` | A flip slice: the switch is on (rules 2.12, 2.20, 2.26). A plain slice (no `control`): the current choice of a radio group, such as the Timepiece status pie's current output (LW-38). Looks draw it as a flip slice's on state; choosing it runs its action as usual, and the host moves the mark with `setChecked`. Not on other controls or gaps. |
 | `accessibleDescription` | string | no (version 2) | What a screen reader says in place of `description` where the drawn text does not read well, such as "…" for a value not known yet. Empty: say nothing. Absent: say `description`. Looks use it for the slice's accessible description and in the aim announcement (`docs/accessibility.md`). Asked for by The Timepiece. |
@@ -35,18 +35,44 @@ A control slice changes a value inside the pie instead of running an action and 
 
 | Field | Type | Meaning |
 |---|---|---|
-| `type` | string | `dial`, `detent-dial`, `flip`, `color-wheel`, `pull`, `reel` or `hub-pad`. Any other name is refused. |
-| `binding` | string | What the control is bound to, for example `output-volume`, `screen-brightness` or `output-mute` (the built-in bindings are listed in tick-tock-controls' README). Required for `dial`, `detent-dial`, `color-wheel` and `hub-pad`; optional for `flip`, where the host may handle the switch itself. |
+| `type` | string | `dial`, `detent-dial`, `flip`, `color-wheel`, `pull`, `reel`, `hub-pad` or `music`. Any other name: "A type this engine doesn't know" below. |
+| `binding` | string | What the control is bound to, for example `output-volume`, `screen-brightness` or `output-mute` (the built-in bindings are listed in tick-tock-controls' README). Required for `dial`, `detent-dial`, `color-wheel` and `hub-pad`; optional for `flip`, where the host may handle the switch itself, and for `music`, which follows whatever is playing. |
 | `args` | object of strings | Settings for the binding, such as which player or which display. |
 
 How the engine treats each type:
 
-- **`dial`, `detent-dial`, `color-wheel`, `hub-pad`**: choosing the slice (a click, a stroke that ends on it, Enter or its shortcut) opens the control **in the pie's place**, as a pie of its own (form `Control`): it adds no node to a chain, every held press is reset, and the control runs its own input until a selection or Back. Back restores the pie, aimed at the control's slice. A crossing stroke never opens one. No items and no action.
+- **`dial`, `detent-dial`, `color-wheel`, `hub-pad`, `music`**: choosing the slice (a click, a stroke that ends on it, Enter or its shortcut) opens the control **in the pie's place**, as a pie of its own (form `Control`): it adds no node to a chain, every held press is reset, and the control runs its own input until a selection or Back. Back restores the pie, aimed at the control's slice. A crossing stroke never opens one. No items and no action.
 - **`reel`**: its items open as an A to Z reel in the pie's place (form `Reel`, rule 2.15). Every submenu of **more than eight** items opens the same way without declaring it (rule 2.21), down to the third level; below it a list (rule 2.23). Choosing a submenu on a reel opens it in the reel's place; Back returns to the reel.
 - **`flip`**: the slice is a switch that shows `checked`. A click, Enter or its shortcut flips it and the pie stays open; a stroke that ends on it flips it and closes the pie (rule 2.26). The engine reports every flip to the host (`toggled`), and the host reports outside changes back (`setChecked`). No items; an action is optional and is passed along with the flip.
 - **`pull`**: needs the action it confirms, and no items. The slice is pulled past the rim to a notch (rule 2.14): tick-tock-controls' `ControlHost` follows the pull and, when it is let go at the notch, calls `confirmPull`, which runs the action and closes the pie. A click, a stroke that ends on it, Enter or its shortcut only aims it (case study p. 27, interpretation). Without a control host it stays dimmed, so a destructive action never runs on a plain click.
 
 Only a host that draws and drives controls (tick-tock-controls' `ControlHost`) turns them on (`controlsAvailable`). Without one, levels of more than eight are plain lists and control slices other than flips are dimmed, exactly as with version 1.
+
+**A type this engine doesn't know**, from a menu made for a newer one: the slice keeps its place, dimmed, and can never be chosen, not even after `setEnabled(path, true)`, since nobody can say what choosing it would do. The rest of the menu works. `readMenu()` gives a warning, and `writeMenu()` writes the type back as it was. A `control` without a `type`, or a root of an unknown type, is still refused.
+
+### An action that stays
+
+`"action": {"type": "music.open", "stays": true}` on a plain leaf: choosing it runs the action and **leaves the pie open**, for an action that may fail where the person should learn of it, such as starting an app. It works the same for a click, Enter, the shortcut and a held stroke that ends on the slice.
+
+1. The host gets `activated` as ever. `PieController.pendingPath` is the slice's path, and the slice has `pending` (and `chosen`) in `levels`, so looks show it pressed.
+2. Until the host answers, every other choice does nothing. Aiming, Back, Esc and a click outside work as ever; a pie that closes ends the wait.
+3. The host answers:
+   - **It worked:** `done()`. The pie closes as after any choice.
+   - **It didn't:** `done("Elisa did not start")`, translated. The pie stays open, the slice can be chosen again, and the hub names the slice with that text as its line (`actionError`) until the aim moves. Looks announce it.
+
+There is no time limit: the host always answers. If that took long, the person may have closed the pie and opened another, so the host checks `pendingPath` before it calls `done()`.
+
+An engine before this ignores `stays` and closes the pie.
+
+### Changing one slice
+
+`PieController.setItem(path, json)` puts an item, written as in `items`, in the place of the open pie's slice at `path`. The `id` must be the same, so the slot is too. Everything else may differ: the words, the action, whether it is a control or has items. The pie keeps its place, zoom and aim, and no opening plays. Only a slice that can no longer be chosen loses its aim.
+
+**A slice in use waits.** That is one whose submenu, reel or control is open, or a pull slice being pulled. The item takes its place when that ends: on Back, or right after the pull was let go. What was pulled is what runs. If there were several, the newest counts, and `setEnabled`, `setDescription` and `setChecked` meanwhile change the waiting one too. A pie that closes first forgets it: the host builds the next menu anyway.
+
+It returns false, with `lastError`, when no pie is open, no slice has that path (the root is no slice), the item can't be read, or it has another `id`. Icons chosen in System Settings are the host's to fill in, as `applyPieLayouts()` does for a whole menu.
+
+From C++: `readMenuItem()` and `PieStateMachine::setItem()`.
 
 ### Rules the engine applies, not the menu
 
@@ -152,3 +178,7 @@ Owners whose pies are edited in System Settings fill `layouts` with `applyPieLay
 | 2 | 2026-12-04 | Additive: `badge` on items, a short mark drawn on the slice's rim (plate nt-history). A version 1 reader warns and skips it. |
 | 2 | 2026-12-04 | Additive: `layouts` on submenus and the root (`fan`, `corner`): the slot order when the level opens as an edge or corner fan ("Layouts per form"). A version 1 reader warns and skips it. `applyPieLayouts()` fills it from ticktockrc and the pie's descriptor. |
 | 2 | 2026-12-04 | Additive: `kind` on items; `"app"` makes the hub preview the aimed app's icon (rule 1.3). A version 1 reader warns and skips it. |
+| 2 | 2026-12-16 | Additive: the control type `music`. Engines before this refuse a menu that has it. |
+| 2 | 2026-12-16 | A control type the engine doesn't know no longer refuses the whole menu: that slice is dimmed, with a warning. |
+| 2 | 2026-12-16 | Additive: `stays` in an `action`: choosing it leaves the pie open until `done()` or `done(error)`. An engine before this ignores it and closes. |
+| 2 | 2026-12-16 | No format change. `setItem(path, json)` replaces one slice of the open pie in place. |

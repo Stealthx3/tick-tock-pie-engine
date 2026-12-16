@@ -104,6 +104,9 @@ struct Callbacks {
     /// A flip slice was flipped (rules 2.12, 2.26); `checked` is its new state.
     /// The pie stays open unless a stroke ended on the slice.
     std::function<void(const std::vector<std::string> &path, const MenuItem &item, bool checked)> toggled;
+    /// setItem() put an item in place: at once, or when what it waited for
+    /// had ended. Called before changed().
+    std::function<void()> itemReplaced;
     /// Anything visible changed (aim, levels, zoom, mode), except a
     /// control's own zoom.
     std::function<void()> changed;
@@ -192,8 +195,28 @@ public:
     /// at its marker (rule 2.15). A leaf runs and closes, a submenu opens in
     /// the reel's place, a flip slice flips, a control opens.
     void chooseItem(std::size_t index);
-    /// A control finished with a selection: the pie closes (CloseReason::Chosen).
-    void done();
+    /// A control finished with a selection, or an action that stays
+    /// (Action::stays) has worked: the pie closes (CloseReason::Chosen).
+    /// With `error`: the action did not work. The pie stays open, the slice
+    /// can be chosen again, and the hub names it with `error` as its line
+    /// (actionError()) until the aim moves. Nothing without an action under
+    /// way (pending()).
+    void done(const std::string &error = {});
+    /// The path of the slice whose action runs while the pie stays open
+    /// (Action::stays); empty: none. Until done() every other choice does
+    /// nothing; aiming, Back and closing work as ever. A close ends it: a host
+    /// whose action takes long asks this before done(), so that it does not
+    /// close a pie opened since.
+    const std::vector<std::string> &pending() const
+    {
+        return m_pending;
+    }
+    /// Why the action just chosen did not work, as given to done(); empty:
+    /// nothing to say.
+    const std::string &actionError() const
+    {
+        return m_failure.text;
+    }
     /// A pull slice (ControlType::Pull) of the newest level was pulled past
     /// the rim to its notch and let go (rule 2.14): its action runs and the
     /// pie closes. Nothing else runs a pull slice: a click, a stroke, Enter or
@@ -236,6 +259,31 @@ public:
     /// stepping skips it. A level already open from it stays open. False for
     /// an unknown path or the root (it is no slice).
     bool setEnabled(const std::vector<std::string> &path, bool enabled);
+    /// Puts `item` in the place of the open pie's slice at `path` (as in
+    /// activated()): the same id, so the same slot. Everything about the slice
+    /// may differ: its words, its action, whether it is a control or has
+    /// items. The pie keeps its place, zoom and aim; only a slice that can no
+    /// longer be chosen loses its aim. No opening plays.
+    ///
+    /// It waits while the slice is in use: its submenu, reel or control is
+    /// open, or it is a pull slice being pulled. Then it takes its place when
+    /// that ends (Back; for a pull, settleItems()), the newest one if there
+    /// were more. A pie that closes first forgets it. What setChecked(), setDescription()
+    /// and setEnabled() change meanwhile, they change in the waiting one too.
+    ///
+    /// False, and nothing happens: no pie is open, no slice has that path
+    /// (the root is no slice), or another id. `item` is to pass validate(), as
+    /// readMenuItem()'s does.
+    bool setItem(const std::vector<std::string> &path, const MenuItem &item);
+    /// Puts the items that waited for a pull in place, if it is over. Not done
+    /// by endPull() or a release themselves: confirmPull() comes right after
+    /// those, and must run what the person pulled. Call it once that event has
+    /// been dealt with (PieController does).
+    void settleItems();
+    bool itemsWaiting() const
+    {
+        return !m_waiting.empty();
+    }
     /// One level of the menu and the slices it draws dimmed (audit LW-40).
     struct DimmedLevel {
         std::vector<std::string> path; ///< Submenu ids from the root down; empty: the root.
@@ -424,6 +472,15 @@ private:
     Point besideAnchor(Point at, double reach) const;
     /// The item at `path` (ids from the root down), or nullptr.
     MenuItem *itemAt(const std::vector<std::string> &path);
+    static MenuItem *itemUnder(MenuItem *from, const std::vector<std::string> &path, std::size_t skip);
+    /// What setItem() has waiting for the item at `path`, or nullptr.
+    MenuItem *waitingAt(const std::vector<std::string> &path);
+    /// The slice is in use: setItem() waits.
+    bool inUse(const MenuItem *item) const;
+    void replaceItem(MenuItem *at, const MenuItem &item);
+    /// Puts what waited in place, where it can be now; true if any was.
+    bool placeWaiting();
+    void clearFailure();
     PieGeometry layoutListFormLevel(std::size_t levelIndex, Point at, const std::vector<bool> &enabled) const;
     void notify();
     std::vector<std::string> pathTo(std::size_t slice) const;
@@ -455,6 +512,18 @@ private:
     bool clearRefused();
     /// The item the hub names: the aimed one, else a refused one.
     const MenuItem *hubItem() const;
+    struct Waiting {
+        std::vector<std::string> path;
+        MenuItem item;
+    };
+    std::vector<Waiting> m_waiting; ///< setItem()s for slices in use.
+    std::vector<std::string> m_pending; ///< pending().
+    struct Failure {
+        std::vector<std::string> path;
+        std::string text;
+    };
+    Failure m_failure; ///< The slice whose action did not work, and why.
+    std::optional<std::size_t> m_pulled; ///< The newest level's slice a rotating pull turns.
     bool m_hubAimed = false; ///< The pointer is over a hub that leads home (hubAimed()).
     bool m_hubArmed = false; ///< The pointer has left the newest level's hub since it opened.
     std::string m_backTarget; ///< setBackTarget(); cleared on close.

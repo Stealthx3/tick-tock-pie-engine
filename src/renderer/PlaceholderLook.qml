@@ -111,7 +111,7 @@ Item {
     // Back twice.
     readonly property string aimKey: {
         const c = view.controller
-        return c.open ? [c.levels.length, c.aimedIndex, c.backAimed, c.hubAimed, c.hubLabel].join("|") : ""
+        return c.open ? [c.levels.length, c.aimedIndex, c.backAimed, c.hubAimed, c.hubLabel, c.actionError].join("|") : ""
     }
     /// The text of every announcement (for tests).
     signal announced(string text)

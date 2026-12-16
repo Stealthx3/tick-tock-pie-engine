@@ -29,6 +29,17 @@ struct MenuReadResult {
 /// and menus that fail validate().
 MenuReadResult readMenu(const std::string &json);
 
+struct MenuItemReadResult {
+    std::optional<MenuItem> item; ///< Set when the item could be read.
+    std::vector<std::string> errors; ///< Why it could not (empty on success).
+    std::vector<std::string> warnings; ///< Read anyway, e.g. unknown keys.
+};
+
+/// Reads one item, an object as in a document's `items`, by the rules of
+/// MenuFormatVersion: what PieStateMachine::setItem() takes. `path` names it
+/// in the messages.
+MenuItemReadResult readMenuItem(const std::string &json, const std::string &path = "?");
+
 /// Writes a menu document at MenuFormatVersion. Indented when `pretty`.
 std::string writeMenu(const Menu &menu, bool pretty = true);
 
