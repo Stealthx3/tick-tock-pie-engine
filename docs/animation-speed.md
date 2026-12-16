@@ -22,14 +22,16 @@ In `~/.config/ticktockrc`:
 
 Each value is one of these steps; the case does not matter:
 
-| Step | Factor |
-|---|---|
-| `off` | 0, instant (also reduced motion) |
-| `faster` | 0.5 |
-| `fast` | 0.75 |
-| `standard` | 1 |
-| `slow` | 1.5 |
-| `slower` | 2 |
+| Step | On the settings page | Factor on the duration |
+|---|---|---|
+| `off` | Disabled | 0, instant (also reduced motion) |
+| `slower` | 0.5× | 2 |
+| `standard` | 1× | 1 |
+| `fast` | 1.5× | 2/3 |
+| `faster` | 2× | 0.5 |
+| `slow` | no longer offered, shown as 0.5× | 2 (was 1.5) |
+
+The page's number is the speed, so 2× takes half the time (maintainer, 2026-12-16). The stored names are unchanged.
 
 **Standard** is today's feel: the half-speed look of 29 November, with the look's durations as they are. A missing `[Pie]` key, or one that is not a step, follows `AllEffects`. A missing `AllEffects`, or one that is not a step, is Standard. The `[Pie]` keys are declared in `src/renderer/ticktock-pie.kcfg` (KConfigXT), and `[Animation]` belongs to the shell. The engine never writes either.
 

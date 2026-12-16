@@ -4,8 +4,8 @@
 // The animation speed setting, for the pie's own effects (shell settings
 // list, "Animation speed"; themes#24 for the keys and the scale). Read only:
 // the settings page writes it. Every factor multiplies the effect's Standard
-// duration, today's feel: off 0 (instant), faster 0.5, fast 0.75, standard 1,
-// slow 1.5, slower 2.
+// duration, today's feel: off 0 (instant), faster 0.5, fast 2/3, standard 1,
+// slower 2. slow is no longer offered: an old stored one is half speed, 2.
 //
 // ~/.config/ticktockrc:
 //   [Animation] AllEffects=<step>      every effect; owned by the shell
