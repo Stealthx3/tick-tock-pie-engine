@@ -181,6 +181,20 @@ class PieController : public QObject
     /// bloom, its slices unfolding from the hub, the disc and hub already
     /// there (motion studies, "Home and context swap in place").
     Q_PROPERTY(bool swappedIn READ swappedIn NOTIFY changed)
+    /// The next summon is a rehearsal (docs/one-pie.md, "Exceptions"): the
+    /// host opens the pie unseen so that it is created and drawn once before
+    /// the person asks for it (home-search, at login). It never owns
+    /// org.ticktock.ActivePie and never closes another pie, here or in
+    /// another process; no other pie closes it either, so the host does.
+    /// Read at each summon: changing it while a pie is open changes nothing
+    /// for that pie. Off by default.
+    Q_PROPERTY(bool rehearsal READ rehearsal WRITE setRehearsal NOTIFY rehearsalChanged)
+    /// The open pie, or the last one that was, was summoned as a rehearsal.
+    /// Set before the pie opens and kept through its closed() and its look's
+    /// close motion, until the next summon. A rehearsal emits changed() and
+    /// closed() as any pie does: a host that acts on them asks this first.
+    /// PieView mutes the look while it is true.
+    Q_PROPERTY(bool rehearsed READ rehearsed NOTIFY rehearsedChanged)
     /// Records what this pie draws dimmed, under its menu's id, for the Pies
     /// settings preview (dimmedSlices(), audit LW-40). On by default; a
     /// preview turns it off, so its own pie never replaces the live record.
@@ -381,6 +395,15 @@ public:
     /// was never shown. For the Pies settings preview (audit LW-40), which
     /// sets recordDims to false.
     Q_INVOKABLE QVariantMap dimmedSlices(const QString &pieId, const QStringList &submenuPath = {}) const;
+    bool rehearsal() const
+    {
+        return m_rehearsal;
+    }
+    void setRehearsal(bool rehearsal);
+    bool rehearsed() const
+    {
+        return m_rehearsed;
+    }
     bool recordDims() const
     {
         return m_recordDims;
@@ -470,6 +493,8 @@ Q_SIGNALS:
     void ringTurnTransformChanged();
     void errorChanged();
     void recordDimsChanged();
+    void rehearsalChanged();
+    void rehearsedChanged();
     void pieIdChanged();
     void pointerChanged();
     void rememberZoomChanged();
@@ -535,6 +560,11 @@ private:
     /// Passes homeEnabled() to the engine (at summon, and when it is set).
     void applyHomeEnabled();
     bool m_recordDims = true;
+    bool m_rehearsal = false;
+    bool m_rehearsed = false;
+    /// At every summon: a real pie becomes the one open pie, a rehearsal
+    /// does not (docs/one-pie.md).
+    void takeTurn();
     QString m_pieId;
     /// Records what the pie draws dimmed (recordDims), after a summon or a
     /// live setEnabled().

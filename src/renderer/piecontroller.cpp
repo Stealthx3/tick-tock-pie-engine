@@ -143,6 +143,32 @@ PieController::~PieController()
     ActivePie::release(this);
 }
 
+void PieController::takeTurn()
+{
+    // Taken before the pie opens, so its look is muted for the opening too.
+    const bool changed = m_rehearsed != m_rehearsal;
+    m_rehearsed = m_rehearsal;
+    if (changed) {
+        Q_EMIT rehearsedChanged();
+    }
+    if (m_rehearsed) {
+        // Nothing to give back unless this very pie was open for real. Its
+        // close needs no case of its own: release() acts only for the pie
+        // that holds the claim, whatever `rehearsal` says by then.
+        ActivePie::release(this);
+    } else {
+        ActivePie::claim(this);
+    }
+}
+
+void PieController::setRehearsal(bool rehearsal)
+{
+    if (m_rehearsal != rehearsal) {
+        m_rehearsal = rehearsal;
+        Q_EMIT rehearsalChanged();
+    }
+}
+
 void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome, bool buttonHeld, const QString &zoomKey, SummonForm form)
 {
     updateDensity();
@@ -150,7 +176,7 @@ void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome,
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
     // One pie at a time (docs/one-pie.md): another pie of this process
     // closes before this one opens, so its closed() never follows our open.
-    ActivePie::claim(this);
+    takeTurn();
     applyHomeEnabled();
     takeSwapIn();
     // Rule 2.41 everywhere: a Shift+right-click summon opens the list, unless
@@ -200,7 +226,7 @@ void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor 
     const Rect screen{m_screen.x(), m_screen.y(), m_screen.width(), m_screen.height()};
     // One pie at a time (docs/one-pie.md): another pie of this process
     // closes before this one opens, so its closed() never follows our open.
-    ActivePie::claim(this);
+    takeTurn();
     applyHomeEnabled();
     takeSwapIn();
     form = summonFormFor(form, TriggerWatch::current());
@@ -959,7 +985,7 @@ bool PieController::setEnabled(const QStringList &path, bool enabled)
 
 void PieController::noteDims()
 {
-    if (m_recordDims) {
+    if (m_recordDims && !m_rehearsed) { // a rehearsal was never shown
         DimmedSlices::record(!m_pieId.isEmpty() ? m_pieId : QString::fromStdString(m_engine.menuId()), m_engine.dimmedLevels());
     }
 }
