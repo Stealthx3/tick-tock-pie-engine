@@ -5,6 +5,14 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-16: a control has its own zoom
+
+The maintainer, on round 30, relayed by the integration session: "Zoom values for controls should only affect the control that's been zoomed, not the pie." And: "A-Z reel zoom is still incredibly laggy".
+
+**Built as:** `docs/zoom.md`, "Controls have their own zoom". Zooming while a control is open changes that control only, remembered by what it is (`control/a-z-reel`, `control/output-volume`), the same wherever it is opened from. A control never zoomed takes the zoom of the pie it is opened from, which is not stored. `PieController.separateControlZoom` turns it on, set by whatever draws the controls; the control's place and size come in four properties with a notice of their own, `controlGeometryChanged()`, so a notch no longer rebuilds and converts every level.
+
+**Changes the decision of 2026-12-01 a little** ("each value is persisted reliably and at once"): a zoom made with notches applies at once, and is written 250 ms after the last notch (PLACEHOLDER) or when the program quits, not on every notch. A value set from the settings page is still written at once.
+
 ## 2026-12-13: a child pie's slices are even (supersedes decision 32's offset)
 
 The maintainer, on the release candidate's Apps submenus, relayed by the integration session: "The slices in the app submenu pie are weirdly uneven. They should be even slices."

@@ -67,10 +67,17 @@ RememberedZoom::RememberedZoom(QObject *parent)
     // A change with no KConfig notice (a file copied in, synced, edited by
     // hand, or a lost --notify) applies live too (audit LW-78).
     connect(new RcFileWatch(configName(), this), &RcFileWatch::changed, this, &RememberedZoom::reload);
+    m_writeTimer.setSingleShot(true);
+    m_writeTimer.setInterval(writeDelayMs);
+    connect(&m_writeTimer, &QTimer::timeout, this, &RememberedZoom::flush);
+    if (QCoreApplication *app = QCoreApplication::instance()) {
+        connect(app, &QCoreApplication::aboutToQuit, this, &RememberedZoom::flush);
+    }
 }
 
 RememberedZoom::~RememberedZoom()
 {
+    flush();
     if (s_instance == this) {
         s_instance = nullptr;
     }
@@ -105,6 +112,9 @@ void RememberedZoom::readStored()
             now.insert(key, z);
         }
     }
+    for (auto it = m_pending.cbegin(); it != m_pending.cend(); ++it) {
+        now.insert(it.key(), it.value()); // newer than the file
+    }
     QStringList changedKeys;
     for (auto it = now.cbegin(); it != now.cend(); ++it) {
         if (!m_stored.contains(it.key()) || m_stored.value(it.key()) != it.value()) {
@@ -137,6 +147,7 @@ void RememberedZoom::write(const QString &key, const double *zoom)
     // Read what other processes wrote first, so their keys are kept.
     m_config->reparseConfiguration();
     KConfigGroup g = group();
+    m_pending.remove(key); // replaced by this
     if (zoom) {
         // Notify: hosts in other processes pick it up through KConfigWatcher.
         g.writeEntry(key, *zoom, KConfig::Notify);
@@ -159,36 +170,79 @@ bool RememberedZoom::isSet(const QString &key) const
     return m_stored.contains(key);
 }
 
-void RememberedZoom::setZoomFor(const QString &key, qreal zoom)
+std::optional<double> RememberedZoom::newZoom(const QString &key, qreal zoom) const
 {
     if (key.isEmpty() || !std::isfinite(zoom)) {
-        return;
+        return std::nullopt;
     }
     const double z = clampZoom(zoom);
     if (m_stored.contains(key) && m_stored.value(key) == z) {
+        return std::nullopt;
+    }
+    return z;
+}
+
+void RememberedZoom::setZoomFor(const QString &key, qreal zoom)
+{
+    if (const auto z = newZoom(key, zoom)) {
+        write(key, &*z);
+    } else if (m_pending.contains(key)) {
+        flush(); // the same value, asked to be written now
+    }
+}
+
+void RememberedZoom::setZoomSoon(const QString &key, qreal zoom)
+{
+    if (const auto z = newZoom(key, zoom)) {
+        m_pending.insert(key, *z);
+        m_stored.insert(key, *z);
+        m_writeTimer.start(); // again from the last notch
+        announce({key});
+    }
+}
+
+void RememberedZoom::flush()
+{
+    m_writeTimer.stop();
+    if (m_pending.isEmpty()) {
         return;
     }
-    write(key, &z);
+    // Read what other processes wrote first, so their keys are kept.
+    m_config->reparseConfiguration();
+    KConfigGroup g = group();
+    for (auto it = m_pending.cbegin(); it != m_pending.cend(); ++it) {
+        // Notify: hosts in other processes pick it up through KConfigWatcher.
+        g.writeEntry(it.key(), it.value(), KConfig::Notify);
+    }
+    m_pending.clear();
+    m_config->sync();
+    readStored();
 }
 
 void RememberedZoom::zoomBy(const QString &key, int notches)
 {
-    setZoomFor(key, zoomFor(key) * std::pow(s_metrics.zoomStep, notches));
+    setZoomSoon(key, zoomFor(key) * std::pow(s_metrics.zoomStep, notches));
 }
 
 void RememberedZoom::reset(const QString &key)
 {
-    if (!key.isEmpty() && group().hasKey(key)) {
+    if (!key.isEmpty() && (group().hasKey(key) || m_pending.contains(key))) {
         write(key, nullptr);
     }
 }
 
 void RememberedZoom::resetAll()
 {
+    const bool waiting = !m_pending.isEmpty();
+    m_pending.clear();
+    m_writeTimer.stop();
     m_config->reparseConfiguration();
     KConfigGroup g = group();
     const QStringList all = g.keyList();
     if (all.isEmpty()) {
+        if (waiting) {
+            readStored();
+        }
         return;
     }
     for (const QString &key : all) {

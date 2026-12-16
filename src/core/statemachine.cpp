@@ -99,6 +99,7 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
     root.item = &m_menu.root;
     root.openedAt = at;
     root.inPlace = opensInPlace(m_menu.root, 0);
+    m_controlItem = nullptr; // an item of the menu before this one
     m_levels.push_back(root);
     m_levels.back().geometry = layoutFor(0, at);
     m_open = true;
@@ -112,6 +113,7 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
     m_summonPress = m_pressed;
     m_pressTarget = {Target::Kind::Hub, 0};
     m_leftHub = false;
+    adoptControlZoom();
     notify();
 }
 
@@ -181,6 +183,23 @@ std::string PieStateMachine::hubDescription() const
     return m_levels.empty() ? std::string() : m_levels.back().item->description;
 }
 
+PieGeometry PieStateMachine::inPlaceAt(std::size_t i, Point at, double zoom, std::size_t slices, const std::vector<bool> &enabled) const
+{
+    const PieForm form = m_levels[i].item->isSubmenu() ? PieForm::Reel : PieForm::Control;
+    PieGeometry g = layoutInPlace(form, slices, enabled, at, m_screen, zoom, m_metrics);
+    // In the place of an anchored pie (the Timepiece's Move, a reel of
+    // ten): clear of the host's widget and band like a submenu beside it
+    // (LW-70; timepiece#136): its rim and overhang off the widget's
+    // circle and the host's rect, the shortest clear way, on screen.
+    if (m_anchor && m_levels[0].geometry.form != PieForm::List) {
+        const Point c = besideAnchor(g.center, g.radius + m_metrics.rimOverhang * zoom);
+        if (c.x != g.center.x || c.y != g.center.y) {
+            g = layoutInPlace(form, slices, enabled, c, m_screen, zoom, m_metrics);
+        }
+    }
+    return g;
+}
+
 PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
 {
     const MenuItem &item = *m_levels[i].item;
@@ -190,19 +209,7 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
         enabled.push_back(c.enabled && choosable(c));
     }
     if (m_levels[i].inPlace) {
-        const PieForm form = item.isSubmenu() ? PieForm::Reel : PieForm::Control;
-        PieGeometry g = layoutInPlace(form, item.items.size(), enabled, at, m_screen, m_zoom, m_metrics);
-        // In the place of an anchored pie (the Timepiece's Move, a reel of
-        // ten): clear of the host's widget and band like a submenu beside it
-        // (LW-70; timepiece#136): its rim and overhang off the widget's
-        // circle and the host's rect, the shortest clear way, on screen.
-        if (m_anchor && m_levels[0].geometry.form != PieForm::List) {
-            const Point c = besideAnchor(g.center, g.radius + m_metrics.rimOverhang * m_zoom);
-            if (c.x != g.center.x || c.y != g.center.y) {
-                g = layoutInPlace(form, item.items.size(), enabled, c, m_screen, m_zoom, m_metrics);
-            }
-        }
-        return g;
+        return inPlaceAt(i, at, m_zoom, item.items.size(), enabled);
     }
     if (m_form == SummonForm::List) {
         return layoutListFormLevel(i, at, enabled);
@@ -669,7 +676,71 @@ void PieStateMachine::zoomBy(int notches)
     if (!m_open || notches == 0) {
         return;
     }
+    if (m_separateControlZoom && controlActive()) {
+        const double z = std::clamp(m_controlZoom * std::pow(m_metrics.zoomStep, notches), m_metrics.minZoom, m_metrics.maxZoom);
+        if (z != m_controlZoom) { // at a limit a control never zoomed stays so
+            setControlZoom(z);
+        }
+        return;
+    }
     setZoom(m_zoom * std::pow(m_metrics.zoomStep, notches));
+}
+
+void PieStateMachine::setSeparateControlZoom(bool separate)
+{
+    if (separate == m_separateControlZoom) {
+        return;
+    }
+    m_separateControlZoom = separate;
+    if (!separate) {
+        for (Level &level : m_levels) {
+            level.ownZoom.reset();
+        }
+    }
+    adoptControlZoom();
+    updateControl();
+}
+
+void PieStateMachine::setControlZoom(std::optional<double> zoom)
+{
+    if (!m_separateControlZoom || !controlActive() || (zoom && !std::isfinite(*zoom))) {
+        return;
+    }
+    m_levels.back().ownZoom = zoom ? std::optional<double>(std::clamp(*zoom, m_metrics.minZoom, m_metrics.maxZoom)) : std::nullopt;
+    updateControl();
+}
+
+void PieStateMachine::adoptControlZoom()
+{
+    if (!m_separateControlZoom || !controlActive() || !m_cb.controlZoomFor) {
+        return;
+    }
+    Level &level = m_levels.back();
+    const std::optional<double> z = m_cb.controlZoomFor(*level.item, level.ownZoom);
+    level.ownZoom = z && std::isfinite(*z) ? std::optional<double>(std::clamp(*z, m_metrics.minZoom, m_metrics.maxZoom)) : std::nullopt;
+}
+
+void PieStateMachine::updateControl()
+{
+    double zoom = m_zoom;
+    PieGeometry g;
+    const MenuItem *item = openControl();
+    if (item) {
+        const std::size_t i = m_levels.size() - 1;
+        zoom = m_levels[i].ownZoom.value_or(m_zoom);
+        g = inPlaceAt(i, i > 0 ? m_levels[i - 1].geometry.center : m_levels[i].openedAt, zoom, 0, {});
+    }
+    const bool same = item == m_controlItem && zoom == m_controlZoom && g.form == m_controlGeometry.form && g.center.x == m_controlGeometry.center.x
+        && g.center.y == m_controlGeometry.center.y && g.radius == m_controlGeometry.radius && g.hubRadius == m_controlGeometry.hubRadius;
+    if (same) {
+        return;
+    }
+    m_controlItem = item;
+    m_controlZoom = zoom;
+    m_controlGeometry = std::move(g);
+    if (m_cb.controlGeometryChanged) {
+        m_cb.controlGeometryChanged();
+    }
 }
 
 void PieStateMachine::setZoom(double zoom)
@@ -845,6 +916,7 @@ void PieStateMachine::openInPlace(std::size_t slice)
     m_backAimed = false;
     m_hubAimed = false;
     m_hubArmed = false;
+    adoptControlZoom();
     // Opening a control resets every held button, stroke or press (rule 2.7).
     m_pressed = false;
     m_summonPress = false;
@@ -1262,6 +1334,7 @@ void PieStateMachine::truncateTo(std::size_t level)
     if (m_levels.back().item->items[reopened].enabled && choosable(m_levels.back().item->items[reopened])) {
         m_aimed = reopened; // The way back points at where you came from.
     }
+    adoptControlZoom(); // Back to a reel: its zoom may have changed elsewhere
     m_pressed = false;
     m_leftHub = false;
     notify();
@@ -1298,6 +1371,7 @@ void PieStateMachine::close(CloseReason reason)
 
 void PieStateMachine::notify()
 {
+    updateControl(); // first: what changed() announces is already in place
     if (m_cb.changed) {
         m_cb.changed();
     }

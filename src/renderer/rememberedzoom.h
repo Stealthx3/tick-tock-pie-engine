@@ -15,7 +15,10 @@
 #include <QHash>
 #include <QObject>
 #include <QStringList>
+#include <QTimer>
 #include <qqmlregistration.h>
+
+#include <optional>
 
 #include <KConfigGroup>
 #include <KConfigWatcher>
@@ -64,7 +67,17 @@ public:
     /// empty key or a value that is not a number.
     Q_INVOKABLE void setZoomFor(const QString &key, qreal zoom);
     /// Grows (positive) or shrinks the zoom for `key` by `notches` steps.
+    /// A gesture: here at once, on disk once it rests (setZoomSoon()).
     Q_INVOKABLE void zoomBy(const QString &key, int notches);
+    /// As setZoomFor(), for a zoom under way: this process sees it at once,
+    /// and it is written once, writeDelayMs after the last one (or when the
+    /// program quits), not on every notch.
+    void setZoomSoon(const QString &key, qreal zoom);
+    /// Writes what setZoomSoon() still holds back.
+    void flush();
+    /// Longer than the gap between two notches of a wheel, short enough that
+    /// nothing is lost in practice. PLACEHOLDER.
+    static constexpr int writeDelayMs = 250;
     /// Removes `key`'s zoom: it is back at defaultZoom.
     Q_INVOKABLE void reset(const QString &key);
     /// Removes every stored zoom.
@@ -99,11 +112,16 @@ private:
     /// Stores (zoom set) or removes (nullptr) `key`, syncs, and updates m_stored.
     void write(const QString &key, const double *zoom);
     void announce(const QStringList &changedKeys);
+    /// A valid, different zoom for `key`, clamped; nothing otherwise.
+    std::optional<double> newZoom(const QString &key, qreal zoom) const;
 
     KSharedConfigPtr m_config;
     KConfigWatcher::Ptr m_watcher;
     /// What the file holds, as read: not clamped, so a value is never
     /// rewritten behind the user's back.
     QHash<QString, double> m_stored;
+    /// Set but not written yet; readStored() keeps them over the file's.
+    QHash<QString, double> m_pending;
+    QTimer m_writeTimer;
     int m_revision = 0;
 };

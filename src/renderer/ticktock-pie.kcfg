@@ -151,5 +151,41 @@ pull request.
       <min>0.5</min>
       <max>3.0</max>
     </entry>
+    <entry name="ControlAZReel" key="control/a-z-reel" type="Double">
+      <label>The A to Z reel, wherever it opens; every host with a level of more than eight</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="ControlOutputVolume" key="control/output-volume" type="Double">
+      <label>The volume dial; tick-tock-timepiece</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="ControlInputVolume" key="control/input-volume" type="Double">
+      <label>The microphone dial; tick-tock-timepiece</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="ControlScreenBrightness" key="control/screen-brightness" type="Double">
+      <label>The brightness dial; tick-tock-timepiece</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="ControlNightLight" key="control/night-light" type="Double">
+      <label>The night light pad; tick-tock-timepiece</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
+    <entry name="ControlNotificationHideDelay" key="control/notification-hide-delay" type="Double">
+      <label>The notification hide delay dial; tick-tock-timepiece</label>
+      <default>1.0</default>
+      <min>0.5</min>
+      <max>3.0</max>
+    </entry>
   </group>
 </kcfg>

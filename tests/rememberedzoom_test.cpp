@@ -105,6 +105,10 @@ private Q_SLOTS:
         QMetaObject::invokeMethod(m_b, "dismiss");
         m_a->setProperty("rememberZoom", true);
         m_a->setProperty("zoomKey", QString());
+        for (QObject *pie : {m_a, m_b}) {
+            pie->setProperty("controlsAvailable", false);
+            pie->setProperty("separateControlZoom", false);
+        }
         QMetaObject::invokeMethod(m_store, "resetAll");
     }
 
@@ -114,7 +118,7 @@ private Q_SLOTS:
     void keysAreDeclaredInTheKcfg()
     {
         const QStringList declared = m_store->property("declaredKeys").toStringList();
-        QCOMPARE(declared.size(), 17);
+        QCOMPARE(declared.size(), 23);
         QVERIFY(declared.contains(u"home"_s));
         QVERIFY(declared.contains(u"timepiece/clock"_s));
 
@@ -291,7 +295,7 @@ private Q_SLOTS:
         QVERIFY(m_a->property("rememberZoom").toBool());
     }
 
-    // Each pie keeps its own zoom, written to the file at once.
+    // Each pie keeps its own zoom, written to the file as the gesture rests.
     void eachPieRemembersItsOwn()
     {
         QVERIFY(call("pie", u"home"_s));
@@ -300,7 +304,7 @@ private Q_SLOTS:
         const double grown = 1.12 * 1.12;
         QVERIFY(near(zoom(m_a), grown));
         QVERIFY(near(zoomFor(u"home"_s), grown));
-        QVERIFY(near(stored(u"home"_s).toDouble(), grown)); // at once, no delay
+        QTRY_VERIFY(near(stored(u"home"_s).toDouble(), grown));
         QMetaObject::invokeMethod(m_a, "dismiss");
 
         // A Timepiece fan has its own key: still at the default.
@@ -316,6 +320,169 @@ private Q_SLOTS:
         QVERIFY(call("pie", u"home"_s));
         QVERIFY(near(zoom(m_a), grown));
         QCOMPARE(m_store->property("keys").toStringList(), (QStringList{u"home"_s, u"timepiece/home"_s}));
+    }
+
+    // Zooming writes once, after the last notch, and is here at once (the
+    // maintainer, 2026-12-16: zoom lagged). Nothing waiting is lost to the
+    // settings page, another process, a reset or the program quitting.
+    void aGestureIsWrittenOnce()
+    {
+        QVERIFY(call("pie", u"home"_s));
+        double z = 1;
+        for (int i = 0; i < 8; ++i) {
+            QMetaObject::invokeMethod(m_a, "zoomBy", Q_ARG(int, 1));
+            z *= 1.12;
+            QVERIFY(near(zoomFor(u"home"_s), z));
+            QTest::qWait(30); // as a wheel turns
+            QCOMPARE(stored(u"home"_s), u"<none>"_s);
+        }
+        // The settings page sets another element, another process writes a
+        // third, meanwhile: theirs arrive, and this one is not undone.
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, u"status"_s), Q_ARG(qreal, 1.5));
+        writeOther(u"table"_s, u"2"_s);
+        QMetaObject::invokeMethod(m_store, "reload");
+        QCOMPARE(zoomFor(u"table"_s), 2.0);
+        QCOMPARE(stored(u"status"_s).toDouble(), 1.5);
+        QVERIFY(near(zoom(m_a), z));
+        QTRY_VERIFY(near(stored(u"home"_s).toDouble(), z));
+        QCOMPARE(stored(u"status"_s).toDouble(), 1.5);
+        QCOMPARE(stored(u"table"_s).toDouble(), 2.0);
+
+        // Reset right after a notch: the notch does not come back.
+        QMetaObject::invokeMethod(m_a, "zoomBy", Q_ARG(int, 1));
+        QMetaObject::invokeMethod(m_store, "reset", Q_ARG(QString, u"home"_s));
+        QCOMPARE(zoom(m_a), 1.0);
+        QTest::qWait(400);
+        QCOMPARE(stored(u"home"_s), u"<none>"_s);
+        QMetaObject::invokeMethod(m_a, "zoomBy", Q_ARG(int, 1));
+        QMetaObject::invokeMethod(m_store, "resetAll");
+        QTest::qWait(400);
+        QCOMPARE(stored(u"home"_s), u"<none>"_s);
+        QCOMPARE(zoom(m_a), 1.0);
+
+        // The program quits before the write was due.
+        QMetaObject::invokeMethod(m_a, "zoomBy", Q_ARG(int, 2));
+        QCOMPARE(stored(u"home"_s), u"<none>"_s);
+        QVERIFY(QMetaObject::invokeMethod(QCoreApplication::instance(), "aboutToQuit"));
+        QVERIFY(near(stored(u"home"_s).toDouble(), 1.12 * 1.12));
+    }
+
+    // A control has its own zoom (the maintainer, 2026-12-16), remembered by
+    // what it is: the same reel from the home pie and from a fan, a dial by
+    // its binding, the pies' own zooms untouched.
+    void controlsRememberTheirOwn()
+    {
+        const QString reel = u"control/a-z-reel"_s, dial = u"control/output-volume"_s;
+        for (QObject *pie : {m_a, m_b}) {
+            pie->setProperty("controlsAvailable", true);
+            pie->setProperty("separateControlZoom", true);
+        }
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, u"home"_s), Q_ARG(qreal, 1.25));
+        QVERIFY(call("pie", u"home"_s, controlMenu(240)));
+        QCOMPARE(m_a->property("controlZoomKey").toString(), QString());
+        openSlice(m_a, 0); // Apps, 240 of them: a reel
+        QCOMPARE(m_a->property("controlZoomKey").toString(), reel);
+        QCOMPARE(m_a->property("controlZoom").toReal(), 1.25); // the pie's, not stored
+        QVERIFY(!isSet(reel));
+        QMetaObject::invokeMethod(m_a, "zoomBy", Q_ARG(int, 2));
+        const double own = 1.25 * 1.12 * 1.12;
+        QVERIFY(near(m_a->property("controlZoom").toReal(), own));
+        QCOMPARE(zoom(m_a), 1.25);
+        QTRY_VERIFY(near(stored(reel).toDouble(), own));
+        QCOMPARE(stored(u"home"_s).toDouble(), 1.25);
+        QMetaObject::invokeMethod(m_a, "back");
+        QCOMPARE(zoom(m_a), 1.25);
+        QCOMPARE(m_a->property("controlZoomKey").toString(), QString());
+
+        // The volume dial has not been zoomed: the pie's size.
+        openSlice(m_a, 1);
+        QCOMPARE(m_a->property("controlZoomKey").toString(), dial);
+        QCOMPARE(m_a->property("controlZoom").toReal(), 1.25);
+        QMetaObject::invokeMethod(m_a, "zoomBy", Q_ARG(int, -1));
+        QTRY_VERIFY(near(stored(dial).toDouble(), 1.25 / 1.12));
+        QVERIFY(near(stored(reel).toDouble(), own));
+
+        // From another pie, at another zoom: the same reel, the same size.
+        QVERIFY(call("fan", u"timepiece/home"_s, controlMenu(12)));
+        openSlice(m_b, 0);
+        QVERIFY(near(m_b->property("controlZoom").toReal(), own));
+        QCOMPARE(zoom(m_b), 1.0);
+
+        // Reset, set on the settings page and by another process: live.
+        QMetaObject::invokeMethod(m_store, "reset", Q_ARG(QString, reel));
+        QCOMPARE(m_b->property("controlZoom").toReal(), 1.0);
+        QMetaObject::invokeMethod(m_store, "setZoomFor", Q_ARG(QString, reel), Q_ARG(qreal, 2.0));
+        QCOMPARE(m_b->property("controlZoom").toReal(), 2.0);
+        writeOther(reel, u"0.75"_s);
+        QMetaObject::invokeMethod(m_store, "reload");
+        QCOMPARE(m_b->property("controlZoom").toReal(), 0.75);
+        QCOMPARE(zoom(m_b), 1.0);
+
+        // Not remembering: its own all the same while the pie is open.
+        m_b->setProperty("rememberZoom", false);
+        QVERIFY(call("fan", u"timepiece/home"_s, controlMenu(12)));
+        openSlice(m_b, 0);
+        QCOMPARE(m_b->property("controlZoom").toReal(), 1.0);
+        QMetaObject::invokeMethod(m_b, "zoomBy", Q_ARG(int, 1));
+        QVERIFY(near(m_b->property("controlZoom").toReal(), 1.12));
+        QCOMPARE(zoomFor(reel), 0.75);
+        m_b->setProperty("rememberZoom", true);
+    }
+
+    // A control's zoom says only controlGeometryChanged: no changed(), no new
+    // `levels` (over 200 apps, converted at every read), and the levels agree
+    // with `zoom` for a reader that knows only those. A host that does not
+    // tell the two apart gets what it always did.
+    void aControlsZoomLeavesTheLevelsAlone()
+    {
+        m_a->setProperty("controlsAvailable", true);
+        m_a->setProperty("screen", QRectF(100, 50, 1280, 800)); // not at the origin
+        for (const bool separate : {true, false}) {
+            m_a->setProperty("separateControlZoom", separate);
+            QMetaObject::invokeMethod(m_store, "resetAll");
+            QVERIFY(call("pie", u"home"_s, controlMenu(240)));
+            openSlice(m_a, 0);
+            const auto entry = [&] {
+                return m_a->property("levels").toList().last().toMap();
+            };
+            const auto agree = [&](const QVariantMap &lv) {
+                const QPointF c = m_a->property("controlCenter").toPointF();
+                return near(c.x(), lv.value(u"x"_s).toReal()) && near(c.y(), lv.value(u"y"_s).toReal())
+                    && near(m_a->property("controlRadius").toReal(), lv.value(u"radius"_s).toReal())
+                    && near(m_a->property("controlHubRadius").toReal(), lv.value(u"hubRadius"_s).toReal());
+            };
+            const QVariantList levels = m_a->property("levels").toList();
+            QCOMPARE(entry().value(u"slices"_s).toList().size(), 240);
+            QVERIFY(agree(entry()));
+            QSignalSpy changed(m_a, SIGNAL(changed()));
+            QSignalSpy moved(m_a, SIGNAL(controlGeometryChanged()));
+            for (int i = 0; i < 5; ++i) {
+                QMetaObject::invokeMethod(m_a, "zoomBy", Q_ARG(int, 1));
+            }
+            const double z = std::pow(1.12, 5);
+            QTest::qWait(400); // the write and what comes back from it
+            QVERIFY(near(m_a->property("controlZoom").toReal(), z));
+            QVERIFY(near(m_a->property("controlRadius").toReal(), 150 * z));
+            QCOMPARE(moved.size(), 5);
+            if (separate) {
+                QCOMPARE(changed.size(), 0);
+                QCOMPARE(m_a->property("levels").toList(), levels);
+                QCOMPARE(zoom(m_a), 1.0);
+                // Built again for another reason: still the pie's size.
+                m_a->setProperty("previewIconSize", 30);
+                QVERIFY(near(entry().value(u"radius"_s).toReal(), 150));
+                m_a->setProperty("previewIconSize", 28);
+            } else {
+                QCOMPARE(changed.size(), 5);
+                QVERIFY(near(zoom(m_a), z));
+                QVERIFY(agree(entry()));
+                QTRY_VERIFY(near(stored(u"home"_s).toDouble(), z));
+                QVERIFY(!isSet(u"control/a-z-reel"_s));
+            }
+            QMetaObject::invokeMethod(m_a, "dismiss");
+            QCOMPARE(m_a->property("controlRadius").toReal(), 0.0);
+        }
+        m_a->setProperty("screen", QRectF(0, 0, 1280, 800));
     }
 
     // The key: a summon's own wins, then the controller's zoomKey, then the
@@ -533,10 +700,31 @@ private:
         QMetaObject::invokeMethod(m_store, "isSet", Q_RETURN_ARG(bool, set), Q_ARG(QString, key));
         return set;
     }
-    bool call(const char *fn, const QString &key)
+    /// A long level (a reel), a dial and two plain slices.
+    static QString controlMenu(int apps)
+    {
+        QStringList items;
+        for (int i = 0; i < apps; ++i) {
+            items << uR"({"id": "app%1", "label": "Application %1", "icon": "application-x-executable", "action": {"type": "t"}})"_s.arg(i);
+        }
+        return uR"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "h", "label": "Home", "items": [
+            {"id": "apps", "label": "Apps", "items": [%1]},
+            {"id": "vol", "label": "Volume", "control": {"type": "dial", "binding": "output-volume"}},
+            {"id": "a", "label": "A", "action": {"type": "t"}}, {"id": "b", "label": "B", "action": {"type": "t"}}]}})"_s.arg(items.join(u','));
+    }
+    /// Opens slice `index` of the newest level by key.
+    static void openSlice(QObject *pie, int index)
+    {
+        for (int i = 0; i < 8 && pie->property("aimedIndex").toInt() != index; ++i) {
+            QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+        }
+        QMetaObject::invokeMethod(pie, "select");
+        QVERIFY(pie->property("controlActive").toBool());
+    }
+    bool call(const char *fn, const QString &key, const QString &menu = {})
     {
         QVariant ok;
-        if (!QMetaObject::invokeMethod(m_root.data(), fn, Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, m_menu), Q_ARG(QVariant, key))) {
+        if (!QMetaObject::invokeMethod(m_root.data(), fn, Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, menu.isEmpty() ? m_menu : menu), Q_ARG(QVariant, key))) {
             return false;
         }
         return ok.toBool();

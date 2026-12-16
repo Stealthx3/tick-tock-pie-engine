@@ -834,6 +834,265 @@ private Q_SLOTS:
         }
     }
 
+    // A control has its own zoom (the maintainer, 2026-12-16: "Zoom values
+    // for controls should only affect the control that's been zoomed, not the
+    // pie"): every control type, opened from a whole pie, fans at edges and
+    // corners and a fan a host anchors, with the two at different zooms.
+    void controlsHaveTheirOwnZoom_data()
+    {
+        QTest::addColumn<int>("type");
+        QTest::addColumn<double>("x");
+        QTest::addColumn<double>("y");
+        QTest::addColumn<int>("form");
+        QTest::addColumn<bool>("anchored");
+        const std::pair<const char *, ControlType> types[] = {{"dial", ControlType::Dial},
+                                                              {"detent dial", ControlType::DetentDial},
+                                                              {"colour wheel", ControlType::ColorWheel},
+                                                              {"hub pad", ControlType::HubPad},
+                                                              {"reel", ControlType::Reel},
+                                                              {"long level", ControlType::None}};
+        for (const auto &[name, type] : types) {
+            const auto row = [&, n = name, t = type](const char *where, double x, double y, PieForm form, bool anchored = false) {
+                QTest::addRow("%s, %s", n, where) << int(t) << x << y << int(form) << anchored;
+            };
+            row("whole pie", 960, 540, PieForm::Full);
+            row("bottom edge", 960, 1060, PieForm::EdgeFan);
+            row("left edge", 20, 540, PieForm::EdgeFan);
+            row("corner", 1900, 20, PieForm::CornerFan);
+            row("anchored fan", 960, 1080, PieForm::EdgeFan, true);
+        }
+    }
+
+    void controlsHaveTheirOwnZoom()
+    {
+        QFETCH(int, type);
+        QFETCH(double, x);
+        QFETCH(double, y);
+        QFETCH(int, form);
+        QFETCH(bool, anchored);
+        Menu m = testmenus::flat(4);
+        MenuItem &item = m.root.items[1];
+        item.action = {};
+        item.control.type = ControlType(type);
+        if (item.control.type == ControlType::Reel || item.control.type == ControlType::None) {
+            item.items = testmenus::leaves("r", 12);
+        } else {
+            item.control.binding = "output-volume";
+        }
+        Anchor anchor;
+        anchor.form = PieForm::EdgeFan;
+        anchor.spanStart = 270;
+        anchor.anchorRadius = 40;
+        const auto same = [](const PieGeometry &a, const PieGeometry &b) {
+            bool slices = a.slices.size() == b.slices.size();
+            for (std::size_t i = 0; slices && i < a.slices.size(); ++i) {
+                slices = a.slices[i].from == b.slices[i].from && a.slices[i].to == b.slices[i].to && a.slices[i].enabled == b.slices[i].enabled;
+            }
+            return slices && a.form == b.form && a.center.x == b.center.x && a.center.y == b.center.y && a.radius == b.radius && a.hubRadius == b.hubRadius
+                && a.innerRadius == b.innerRadius && a.spanStart == b.spanStart;
+        };
+        for (const double pieZoom : {0.8, 1.0, 1.25}) {
+            PieStateMachine pie;
+            int changed = 0, moved = 0;
+            Callbacks cb;
+            cb.changed = [&] {
+                ++changed;
+            };
+            cb.controlGeometryChanged = [&] {
+                ++moved;
+            };
+            pie.setCallbacks(cb);
+            pie.setControlsAvailable(true);
+            pie.setSeparateControlZoom(true);
+            pie.summon(m, {x, y}, screen, Mode::NodeChain, false, false, pieZoom, anchored ? std::optional<Anchor>(anchor) : std::nullopt);
+            const PieGeometry before = pie.levels().back().geometry;
+            QCOMPARE(int(before.form), form);
+            QVERIFY(!pie.openControl());
+            pie.step(1);
+            pie.step(1);
+            moved = 0;
+            pie.select();
+            QVERIFY(pie.controlActive());
+            QCOMPARE(pie.openControl(), pie.levels().back().item);
+            // Never zoomed: the size of the pie it opened from, so no jump.
+            QCOMPARE(moved, 1);
+            QCOMPARE(pie.controlZoom(), pieZoom);
+            const PieGeometry entry = pie.levels().back().geometry;
+            QCOMPARE(pie.controlGeometry().center.x, entry.center.x);
+            QCOMPARE(pie.controlGeometry().center.y, entry.center.y);
+            QCOMPARE(pie.controlGeometry().radius, entry.radius);
+            QCOMPARE(pie.controlGeometry().hubRadius, entry.hubRadius);
+
+            // Zoomed: only the control changes, and only its own notice comes.
+            changed = moved = 0;
+            for (int i = 1; i <= 4; ++i) {
+                pie.zoomBy(1);
+                QCOMPARE(moved, i);
+            }
+            pie.zoomBy(-1);
+            const double z = pieZoom * std::pow(1.12, 3);
+            QCOMPARE(changed, 0);
+            QCOMPARE(moved, 5);
+            QCOMPARE(pie.controlZoom(), z);
+            QCOMPARE(pie.zoom(), pieZoom);
+            QVERIFY(same(pie.levels().front().geometry, before));
+            QVERIFY(same(pie.levels().back().geometry, entry));
+            const PieGeometry c = pie.controlGeometry();
+            QCOMPARE(c.radius, pie.metrics().radius * z);
+            QCOMPARE(c.hubRadius, pie.metrics().hubRadius * z);
+            const double reach = c.radius + pie.metrics().rimOverhang * z;
+            QVERIFY(c.center.x - reach >= -1e-6 && c.center.y - reach >= -1e-6 && c.center.x + reach <= screen.width + 1e-6
+                    && c.center.y + reach <= screen.height + 1e-6);
+
+            // The pie zoomed meanwhile (the settings page): not this control.
+            pie.setZoom(pieZoom * 1.5);
+            QCOMPARE(pie.controlZoom(), z);
+            QCOMPARE(pie.controlGeometry().radius, c.radius);
+            pie.setZoom(pieZoom);
+            QVERIFY(same(pie.levels().back().geometry, entry));
+
+            // Back: the pie exactly as it was, and zoomable on its own.
+            pie.back();
+            QVERIFY(!pie.controlActive());
+            QVERIFY(same(pie.levels().back().geometry, before));
+            QCOMPARE(pie.zoom(), pieZoom);
+            changed = 0;
+            pie.zoomBy(1);
+            QCOMPARE(pie.zoom(), pieZoom * 1.12);
+            QCOMPARE(changed, 1);
+        }
+    }
+
+    // What a control's zoom starts from, its limits, and a host that does not
+    // tell the two apart.
+    void controlZoomStartsLimitsAndOldHosts()
+    {
+        Menu m = testmenus::flat(4);
+        m.root.items[0].action = {};
+        m.root.items[0].control = {ControlType::Dial, "output-volume"};
+        const auto summon = [&](PieStateMachine &pie, double zoom) {
+            pie.setControlsAvailable(true);
+            pie.summon(m, {960, 540}, screen, Mode::NodeChain, false, false, zoom);
+            pie.step(1);
+            pie.select();
+            return pie.controlActive();
+        };
+        // Remembered: asked for when it opens, with what it has already.
+        {
+            PieStateMachine pie;
+            std::optional<double> stored = 2.0;
+            int changed = 0;
+            Callbacks cb;
+            cb.controlZoomFor = [&](const MenuItem &control, std::optional<double>) {
+                return control.control.binding == "output-volume" ? stored : std::nullopt;
+            };
+            cb.changed = [&] {
+                ++changed;
+                // Already right when the opening is announced.
+                if (pie.controlActive()) {
+                    QCOMPARE(pie.controlGeometry().radius, pie.metrics().radius * pie.controlZoom());
+                }
+            };
+            pie.setCallbacks(cb);
+            pie.setSeparateControlZoom(true);
+            QVERIFY(summon(pie, 1.0));
+            QCOMPARE(pie.controlZoom(), 2.0);
+            QCOMPARE(pie.zoom(), 1.0);
+            // Reset: the pie's size again, whatever that is.
+            changed = 0;
+            pie.setControlZoom(std::nullopt);
+            QCOMPARE(pie.controlZoom(), 1.0);
+            QCOMPARE(changed, 0);
+            pie.setZoom(1.5);
+            QCOMPARE(pie.controlZoom(), 1.5);
+            // A value that is none is ignored, one past a limit is clamped.
+            pie.setControlZoom(std::nan(""));
+            QCOMPARE(pie.controlZoom(), 1.5);
+            pie.setControlZoom(99);
+            QCOMPARE(pie.controlZoom(), pie.metrics().maxZoom);
+            // Opened again with another value stored.
+            pie.back();
+            stored = 0.75;
+            pie.select();
+            QCOMPARE(pie.controlZoom(), 0.75);
+        }
+        // A notch that meets a limit leaves a control never zoomed as it was.
+        {
+            PieStateMachine pie;
+            pie.setSeparateControlZoom(true);
+            QVERIFY(summon(pie, 3.0));
+            pie.zoomBy(1);
+            QVERIFY(!pie.levels().back().ownZoom);
+            pie.zoomBy(-1);
+            QVERIFY(pie.levels().back().ownZoom.has_value());
+            QCOMPARE(pie.controlZoom(), 3.0 / 1.12);
+        }
+        // Not separate (the default): one zoom for both, and the levels and
+        // the control's own geometry agree, as a reader that knows only
+        // `zoom` expects.
+        {
+            PieStateMachine pie;
+            int changed = 0;
+            Callbacks cb;
+            cb.changed = [&] {
+                ++changed;
+            };
+            pie.setCallbacks(cb);
+            QVERIFY(!pie.separateControlZoom());
+            QVERIFY(summon(pie, 1.0));
+            changed = 0;
+            pie.zoomBy(2);
+            QCOMPARE(changed, 1);
+            QCOMPARE(pie.zoom(), 1.12 * 1.12);
+            QCOMPARE(pie.controlZoom(), pie.zoom());
+            QCOMPARE(pie.levels().back().geometry.radius, pie.metrics().radius * pie.zoom());
+            QCOMPARE(pie.controlGeometry().radius, pie.levels().back().geometry.radius);
+            pie.setControlZoom(2.5); // not this host's
+            QCOMPARE(pie.controlZoom(), pie.zoom());
+            // Turned on with a control open, and off again.
+            pie.setSeparateControlZoom(true);
+            pie.zoomBy(1);
+            QCOMPARE(pie.zoom(), 1.12 * 1.12);
+            QVERIFY(pie.controlZoom() > pie.zoom());
+            pie.setSeparateControlZoom(false);
+            QCOMPARE(pie.controlZoom(), pie.zoom());
+        }
+    }
+
+    // A reel keeps its own zoom under a submenu opened from it, which opens
+    // at the pie's; and near an edge a control grows inward and comes back.
+    void aReelUnderASubmenuAndNearAnEdge()
+    {
+        Menu m = testmenus::flat(1);
+        m.root.items[0].action = {};
+        m.root.items[0].items = testmenus::leaves("r", 12);
+        m.root.items[0].items[3].action = {};
+        m.root.items[0].items[3].items = testmenus::leaves("s", 3);
+        PieStateMachine pie;
+        pie.setControlsAvailable(true);
+        pie.setSeparateControlZoom(true);
+        pie.summon(m, {200, 540}, screen, Mode::NodeChain, false, false, 1.0);
+        const Point at = pie.levels().back().geometry.center;
+        pie.step(1);
+        pie.select();
+        QVERIFY(pie.controlActive());
+        QCOMPARE(pie.controlGeometry().center.x, at.x);
+        pie.zoomBy(5);
+        const PieGeometry grown = pie.controlGeometry();
+        QVERIFY(grown.center.x > at.x); // moved in from the edge
+        pie.chooseItem(3);
+        QVERIFY(!pie.controlActive());
+        QCOMPARE(pie.levels().back().geometry.radius, pie.metrics().radius);
+        QCOMPARE(pie.controlZoom(), 1.0); // none open: the pie's
+        pie.back();
+        QVERIFY(pie.controlActive());
+        QCOMPARE(pie.controlGeometry().radius, grown.radius);
+        QCOMPARE(pie.controlGeometry().center.x, grown.center.x);
+        pie.zoomBy(-5);
+        QVERIFY(std::fabs(pie.controlGeometry().center.x - at.x) < 1e-9);
+        QVERIFY(std::fabs(pie.controlZoom() - 1.0) < 1e-12);
+    }
+
     // The rotating pull (decision 17 refined, the maintainer, 2026-12-10):
     // while a pull slice is pulled, the ring turns so the slice points at the
     // pointer, every move; the hub does not turn; confirm or cancel turns it
