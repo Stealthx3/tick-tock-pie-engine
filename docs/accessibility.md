@@ -18,6 +18,8 @@ The classic list (rule 2.41, Shift+right-click) is the same tree: its level is a
 
 A pie its host fades out with the view's opacity (home-search under its search overlay) keeps running, but at opacity 0 `PieView` hides its look, so nothing of it reads as visible or showing and a screen reader cannot land on slices nobody can see. Qt's accessibility reads only an item's own opacity, never its parents'.
 
+A rehearsal (`PieController.rehearsed`, `docs/one-pie.md`) is drawn unseen at login: a look announces nothing for it.
+
 Submenu slices are plain menu items; the level they open is announced when it opens. A slice's badge (`badge`, plate nt-history) is said after its description, after a comma: "Sam: Dinner at 7?, 3". A gap (an empty slot, `gap: true`) is not exposed at all (`Accessible.ignored`), and it is never aimed, so never announced.
 
 ## Announcing the aim

@@ -101,6 +101,24 @@ private Q_SLOTS:
         QCOMPARE(dims(u"home"_s, {u"apps"_s}), QVariantMap());
     }
 
+    // A rehearsal (docs/one-pie.md) was never shown: it replaces no record.
+    void aRehearsalIsNotRecorded()
+    {
+        QVERIFY(show(m_live, live));
+        QTRY_VERIFY(!dims(u"home"_s).isEmpty());
+        const QVariantMap before = dims(u"home"_s);
+        QMetaObject::invokeMethod(m_live, "dismiss");
+        m_live->setProperty("rehearsal", true);
+        QVERIFY(show(m_live, preview)); // nothing dimmed: a live pie would clear the record
+        QTest::qWait(100);
+        QCOMPARE(dims(u"home"_s), before);
+        QMetaObject::invokeMethod(m_live, "dismiss");
+        m_live->setProperty("rehearsal", false);
+        QVERIFY(show(m_live, preview));
+        QTRY_COMPARE(dims(u"home"_s), QVariantMap()); // and a live pie does
+        QMetaObject::invokeMethod(m_live, "dismiss");
+    }
+
     // A host whose menu's root id is not the pie's id names it (pieId), as
     // The Timepiece's "status" menu is the pie "timepiece-status". A menu
     // with no descriptor (a context menu, a host's placeholder) is not

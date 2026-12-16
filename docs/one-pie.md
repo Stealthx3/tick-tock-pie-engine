@@ -36,6 +36,14 @@ The maintainer, after the Dell test of 2026-12-01: "Only one pie should be able 
 
 The design documents state none (checked 2026-12-01: artbook rules, case study, decision log, device and input matrix, motion brief). The Timepiece and the window overview are not pies, and controls and reels open inside their pie. An exception would be a design decision; it would get a per-pie flag, not a guess.
 
+- **A rehearsal** (`PieController.rehearsal`, 2026-12-15) is not a pie anyone opened, so the rule does not count it. A host sets it to create and draw its pie once, unseen, before the first real summon (home-search, at login). It is off by default.
+  - It never owns `org.ticktock.ActivePie` and never closes another pie, in this process or another. No other pie closes it: the host dismisses it itself, before its first real summon, so that the look opens afresh.
+  - The value is read at each summon. Switching it while a pie is open changes nothing for that pie: a rehearsal's close never releases a name it did not claim, and a real pie's close always does. Summoning an open pie again takes the new value: a real pie summoned again as a rehearsal gives the name back, and a rehearsal summoned again for real claims it.
+  - `rehearsed` (read only) says the open pie, or the last one, was a rehearsal. It is set before the pie opens and lasts until the next summon, so it still holds in `onClosed` and through the look's close motion.
+  - **Signals:** `changed`, `pointerChanged`, `closed(Dismissed)` and PieView's `closeFinished` come as for any pie. A host that acts on them (a surface to show, a "last close" to note) checks `rehearsed` first. `activated`, `toggled`, `homeRequested` and `backRequested` come only from input, so a host gives a rehearsal none.
+  - **Nothing is heard:** PieView mutes the look (`soundMuted`), and looks announce nothing to screen readers while `rehearsed`. What it draws dimmed is not recorded for the settings preview.
+  - **To draw at all** the view needs an opacity above 0.001: at 0, Qt Quick draws nothing, and PieView hides its look.
+
 ## Tests
 
 `tick-tock-pie-engine.renderer.one-pie`, run under its own session bus (`dbus-run-session`):
@@ -47,3 +55,5 @@ The design documents state none (checked 2026-12-01: artbook rules, case study, 
   - A closes with `Dismissed` and runs nothing, and B owns the name.
   - A opens again; B's pie closes the same way.
   - Closing A releases the name.
+- A rehearsal claims nothing and closes no pie, in this process or another, as a pie or a fan.
+- `rehearsal` switched while a pie is open, and an open pie summoned again the other way.
