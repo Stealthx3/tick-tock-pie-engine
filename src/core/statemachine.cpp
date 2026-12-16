@@ -207,12 +207,6 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
     if (m_form == SummonForm::List) {
         return layoutListFormLevel(i, at, enabled);
     }
-    // A level with a pull slice keeps room on screen for the pull to reach
-    // its notch past the rim (rules 2.14, 2.29; windows' e2e).
-    const bool hasPull = m_controlsAvailable && std::any_of(item.items.begin(), item.items.end(), [](const MenuItem &c) {
-        return c.control.type == ControlType::Pull && c.enabled;
-    });
-    const double pull = hasPull ? m_metrics.pullReach : 0;
     const std::size_t base = baseOf(i);
     if (m_mode == Mode::ChildRing && i > base && i < m_metrics.maxPieDepth) {
         // A child ring around the same hub, as a short arc outside the slice
@@ -236,17 +230,17 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
         const std::size_t chosen = m_levels[i].chosenFromParent;
         if (const SliceGeometry *s = sliceFor(from, chosen)) {
             shapeAsArc(ring, s->center, m_levels[base].geometry, m_metrics);
-            // Near an edge the arc turns until it and what is drawn or
-            // pulled past it fit on screen (rim overhang, pull reach).
-            fitArcOnScreen(ring, m_levels[base].geometry, m_screen, std::max(m_metrics.rimOverhang, pull) * m_zoom);
+            // Near an edge the arc turns until it and what is drawn past it
+            // fit on screen.
+            fitArcOnScreen(ring, m_levels[base].geometry, m_screen, m_metrics.rimOverhang * m_zoom);
         }
         return ring;
     }
     const Anchor *anchor = i == 0 && m_anchor ? &*m_anchor : nullptr;
     if (i == 1 && m_anchor && m_mode == Mode::NodeChain && !m_levels[0].inPlace && m_levels[0].geometry.form != PieForm::List) {
-        at = besideAnchor(at, (m_metrics.radius + std::max(m_metrics.rimOverhang, pull)) * m_zoom);
+        at = besideAnchor(at, (m_metrics.radius + m_metrics.rimOverhang) * m_zoom);
     }
-    PieGeometry g = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor, pull);
+    PieGeometry g = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor);
     // A fan in its own order (tick-tock-themes' layouts per form): the form
     // is known only now, from where the pie opens or from the host's anchor.
     if (g.form == PieForm::EdgeFan || g.form == PieForm::CornerFan) {
@@ -255,7 +249,7 @@ PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
             for (const auto &slot : *order) {
                 slotEnabled.push_back(slot && enabled[*slot]);
             }
-            PieGeometry arranged = layoutLevel(order->size(), slotEnabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor, pull);
+            PieGeometry arranged = layoutLevel(order->size(), slotEnabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor);
             if (arranged.form == g.form) { // More slots could make it a list: then as given.
                 arrangeSlices(arranged, *order);
                 g = std::move(arranged);
@@ -864,8 +858,8 @@ Point PieStateMachine::besideAnchor(Point at, double reach) const
     // A submenu of a pie anchored on a host widget (The Timepiece's clock and
     // band, rule 4.2) opens as a whole pie on screen and clear of the widget,
     // never squeezed into a fan against the edge the host sits on, where the
-    // host's band covers it (audit LW-70). Its rim and what is drawn or
-    // pulled past it (rim overhang, pull reach) stay inside the screen, a
+    // host's band covers it (audit LW-70). Its rim and what is drawn past it
+    // (rim overhang) stay inside the screen, a
     // margin clear of the widget's circle and of the host's rect if it gave
     // one; of the points that do, the nearest to where it would open.
     const PieGeometry &root = m_levels[0].geometry;
