@@ -80,6 +80,13 @@ PieController::PieController(QObject *parent)
             }
         });
     }
+    m_morphTimeout.setSingleShot(true);
+    m_morphTimeout.setInterval(morphTimeoutMs);
+    connect(&m_morphTimeout, &QTimer::timeout, this, [this] {
+        qWarning("tick-tock-pie-engine: the control was not %s within %d ms; showing it without the morph", m_controlState == Waiting ? "ready" : "settled",
+                 morphTimeoutMs);
+        settleControl();
+    });
     m_rotateBack = new QVariantAnimation(this);
     m_rotateBack->setEasingCurve(QEasingCurve::OutCubic);
     connect(m_rotateBack, &QVariantAnimation::valueChanged, this, [this](const QVariant &v) {
@@ -110,8 +117,13 @@ PieController::PieController(QObject *parent)
         }
         const bool controlNow = m_engine.isOpen() && m_engine.controlActive();
         const bool restoredNow = m_wasControlActive && !controlNow && m_engine.isOpen();
+        const bool newState = enterState(stateAfterChange(controlNow));
         m_wasControlActive = controlNow;
+        m_wasLevels = m_engine.isOpen() ? m_engine.levels().size() : 0;
         notifyChanged();
+        if (newState) {
+            Q_EMIT controlStateChanged();
+        }
         if (restoredNow) {
             Q_EMIT restored();
         }
@@ -919,6 +931,63 @@ void PieController::applyHomeEnabled()
 bool PieController::controlActive() const
 {
     return m_engine.controlActive();
+}
+
+void PieController::setControlMorph(bool morph)
+{
+    if (morph == m_controlMorph) {
+        return;
+    }
+    m_controlMorph = morph;
+    Q_EMIT controlMorphChanged();
+    if (!morph) {
+        settleControl(); // nobody is left to say so
+    }
+}
+
+PieController::ControlState PieController::stateAfterChange(bool controlNow) const
+{
+    if (!controlNow) {
+        return NoControl;
+    }
+    const auto &levels = m_engine.levels();
+    if (m_wasControlActive && levels.size() == m_wasLevels) {
+        return m_controlState; // the same control: it was used, zoomed, aimed
+    }
+    if (!m_controlMorph || levels.size() < 2 || levels.size() <= m_wasLevels) {
+        return Settled; // the root, or gone back to
+    }
+    const Level &from = levels[levels.size() - 2];
+    const bool drawn = !from.inPlace && from.geometry.form != PieForm::List;
+    return drawn && sliceFor(from.geometry, levels.back().chosenFromParent) ? Waiting : Settled;
+}
+
+bool PieController::enterState(ControlState state)
+{
+    if (state == m_controlState) {
+        return false;
+    }
+    m_controlState = state;
+    if (state == Waiting) {
+        m_morphTimeout.start();
+    } else if (state != Ready) {
+        m_morphTimeout.stop();
+    }
+    return true;
+}
+
+void PieController::controlReady()
+{
+    if (m_controlState == Waiting && enterState(Ready)) {
+        Q_EMIT controlStateChanged();
+    }
+}
+
+void PieController::settleControl()
+{
+    if ((m_controlState == Waiting || m_controlState == Ready) && enterState(Settled)) {
+        Q_EMIT controlStateChanged();
+    }
 }
 
 void PieController::chooseItem(int index)

@@ -11,6 +11,7 @@
 #include <QObject>
 #include <optional>
 #include <QRectF>
+#include <QTimer>
 #include <QVariantList>
 #include <qqmlregistration.h>
 
@@ -159,6 +160,23 @@ class PieController : public QObject
     Q_PROPERTY(bool controlsAvailable READ controlsAvailable WRITE setControlsAvailable NOTIFY changed)
     /// The newest level is a control or a reel in the pie's place (rule 2.7).
     Q_PROPERTY(bool controlActive READ controlActive NOTIFY changed)
+    /// The morph from a pie to the control opened from one of its slices
+    /// (the maintainer, 2026-12-16; docs/looks.md, "The morph to a control").
+    /// On: opening one goes through `controlState`, so that the look can keep
+    /// moving while the control is being made. Whatever draws the controls
+    /// (tick-tock-controls' ControlHost) turns it on and then calls
+    /// controlReady() and settleControl(). Off (the default): an opening
+    /// control is Settled at once, so an older host never waits.
+    Q_PROPERTY(bool controlMorph READ controlMorph WRITE setControlMorph NOTIFY controlMorphChanged)
+    /// Where the open control is in that morph. New before the changed() that
+    /// announces an opening or closing control; its own notice comes right
+    /// after it, and is the only one for the steps between, so `levels` is
+    /// not read again for them. Waiting only when a slice of a drawn pie or
+    /// fan opened the control: that slice is the one `chosen` in the hidden
+    /// level under it, and the control's place is `controlCenter`,
+    /// `controlRadius` and `controlHubRadius`. Any other control (a reel as
+    /// the root, or come back to from its submenu) is Settled.
+    Q_PROPERTY(ControlState controlState READ controlState NOTIFY controlStateChanged)
     /// A button, finger or stroke is held on the pie (a press, or the summon's
     /// own). tick-tock-controls reads it to grab a pull slice (rule 2.14).
     Q_PROPERTY(bool held READ held NOTIFY changed)
@@ -233,6 +251,10 @@ public:
     /// Swap: closed by swapOut(), another pie opens in its place (audit F-04).
     enum CloseReason { Chosen, Cancelled, Dismissed, Swap };
     Q_ENUM(CloseReason)
+    /// NoControl; Waiting: chosen, not there to be seen yet; Ready: there, and
+    /// taking the pie's place; Settled: as if it had always been there.
+    enum ControlState { NoControl, Waiting, Ready, Settled };
+    Q_ENUM(ControlState)
     enum Form { Full, EdgeFan, CornerFan, List, Reel, Control, Arc };
     Q_ENUM(Form)
 
@@ -361,6 +383,17 @@ public:
     Q_INVOKABLE void chooseItem(int index);
     /// Controls: a control finished with a selection; the pie closes.
     Q_INVOKABLE void done();
+    /// Controls, with controlMorph: the opening control can be seen now
+    /// (Waiting to Ready). Nothing in any other state: the pie was closed, or
+    /// Back came first.
+    Q_INVOKABLE void controlReady();
+    /// Controls, with controlMorph: the morph has run its course, or the
+    /// person did something, which ends it at once (Waiting or Ready to
+    /// Settled). Nothing in any other state. A morph nobody ends settles by
+    /// itself after morphTimeoutMs, with a warning.
+    Q_INVOKABLE void settleControl();
+    /// PLACEHOLDER.
+    static constexpr int morphTimeoutMs = 3000;
     /// Controls: pull slice `index` was pulled past the rim to its notch and
     /// let go (rule 2.14); its action runs and the pie closes. False for
     /// anything that is not an enabled pull slice of the newest level.
@@ -507,6 +540,15 @@ public:
     bool controlsAvailable() const;
     void setControlsAvailable(bool available);
     bool controlActive() const;
+    bool controlMorph() const
+    {
+        return m_controlMorph;
+    }
+    void setControlMorph(bool morph);
+    ControlState controlState() const
+    {
+        return m_controlState;
+    }
     bool held() const;
     QString accessibleName() const;
     bool swapIn() const;
@@ -533,6 +575,8 @@ Q_SIGNALS:
     /// The open control was zoomed, opened or closed. A control's own zoom
     /// emits this and nothing else: no changed(), no new `levels`.
     void controlGeometryChanged();
+    void controlMorphChanged();
+    void controlStateChanged();
     void zoomKeyChanged();
     void swapInChanged();
     /// A leaf was chosen: its id path and its action.
@@ -566,6 +610,15 @@ private:
     QString m_lastError;
     QPointF m_pointer;
     bool m_wasControlActive = false;
+    // The morph to a control (controlMorph, controlState).
+    bool m_controlMorph = false;
+    ControlState m_controlState = NoControl;
+    std::size_t m_wasLevels = 0; ///< How many levels were open at the last change.
+    QTimer m_morphTimeout;
+    /// The state an engine change leads to: a control that opened or closed.
+    ControlState stateAfterChange(bool controlNow) const;
+    /// Sets it; returns whether it is new. The caller emits.
+    bool enterState(ControlState state);
     // The rotating pull as drawn: the engine's turn while a pull is under
     // way, then eased back to 0 after endPull().
     void syncRotation();

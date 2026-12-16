@@ -60,6 +60,22 @@ Everything on `PieController` that is a property or a notification. It may not c
 | `activated(path, actionType, actionArgs)`, `closed(reason)` | Events a look may answer with motion or sound (a select chime, a close fold). Do not connect to `homeRequested`: a connection there is how the controller knows that the host opens home (`homeEnabled`, audit LW-14), so a look's handler would offer Home where nothing happens. Read `hubAimed` instead. |
 | Screen readers | Not a property: every look follows the slice convention in `docs/accessibility.md` (roles, names, states) and announces the aim as it changes (decided 2026-12-01). |
 
+## The morph to a control
+
+A pie turns into the control opened from one of its slices (the maintainer, 2026-12-16). The controls' host turns `controlMorph` on; `controlState` then says where it is, with its own notice, `controlStateChanged()`:
+
+| State | The look | tick-tock-controls |
+|---|---|---|
+| `Waiting` | Keeps the pie and gathers it into one ring, then holds. The pie is the hidden level under the control, with its `chosen` slice; the control's place is `controlCenter`, `controlRadius`, `controlHubRadius`. | Takes input at once. Makes the control's view after the look's first frame has gone out, then calls `controlReady()`. |
+| `Ready` | Gives way. | The view unrolls; `settleControl()` at the end, or at once when the person does something. |
+| `Settled` | Draws nothing of the pie, wherever it was. | The control as it is. |
+| `NoControl` | The pie; after Back, `restored()` comes as before. | |
+
+- The state is new before the `changed()` that announces the control, so a look that reads it there never sees a gap.
+- **Run it on the render thread** (Animator types, a shader's uniform): making the control keeps the GUI thread busy, and everything else stands still meanwhile.
+- Back, Esc, a dismissal or another summon while `Waiting` goes to `NoControl`; a `controlReady()` that comes late does nothing. Nobody calling it: `Settled` after 3 s (PLACEHOLDER), with a warning.
+- With `controlMorph` off, for a control with no slice behind it, or one opened from a list, it is `Settled` from the start.
+
 ## Closing: hosts wait for the look
 
 A pie closes in the engine at once (`closed(reason)`): what it chose has already run, and the one-pie rule's `org.ticktock.ActivePie` is released. The look's close motion (Ember's close, 220 ms, and the selection's rim flash, 320 ms; motion studies) plays after that, so the host must keep the pie's surface up until the look is done.
