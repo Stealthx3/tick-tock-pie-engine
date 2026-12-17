@@ -1715,21 +1715,33 @@ private Q_SLOTS:
         QVERIFY2(root, qPrintable(component.errorString()));
         QObject *pie = root->property("controller").value<QObject *>();
         const QString json = QStringLiteral(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "r", "label": "Root", "items": [
-            {"id": "d", "label": "Dolphin", "icon": "org.kde.dolphin", "kind": "app", "action": {"type": "t"}},
-            {"id": "s", "label": "Settings", "icon": "configure", "action": {"type": "t"}}]}})");
+            {"id": "d", "label": "Dolphin", "icon": "org.kde.dolphin", "kind": "app", "appId": "org.kde.dolphin", "action": {"type": "t"}},
+            {"id": "s", "label": "Settings", "icon": "configure", "action": {"type": "t"}},
+            {"id": "p", "label": "Printers", "icon": "printer", "appId": "org.example.Printers", "action": {"type": "t"}}]}})");
         QVariant ok;
         QVERIFY(QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json)));
         QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
         const QVariantList slices = pie->property("levels").toList().value(0).toMap().value(QStringLiteral("slices")).toList();
         QCOMPARE(slices.value(0).toMap().value(QStringLiteral("app")).toBool(), true);
         QCOMPARE(slices.value(1).toMap().value(QStringLiteral("app")).toBool(), false);
+        // The app each slice starts, for the look's icon (appId).
+        QCOMPARE(slices.value(0).toMap().value(QStringLiteral("appId")).toString(), QStringLiteral("org.kde.dolphin"));
+        QCOMPARE(slices.value(1).toMap().value(QStringLiteral("appId")).toString(), QString());
+        QCOMPARE(slices.value(2).toMap().value(QStringLiteral("appId")).toString(), QStringLiteral("org.example.Printers"));
+        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("appId")).toString(), QString());
         QVERIFY(!pie->property("hubIsApp").toBool()); // nothing aimed
+        QCOMPARE(pie->property("hubAppId").toString(), QString());
         QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
         QVERIFY(pie->property("hubIsApp").toBool());
         QCOMPARE(pie->property("hubIcon").toString(), QStringLiteral("org.kde.dolphin"));
+        QCOMPARE(pie->property("hubAppId").toString(), QStringLiteral("org.kde.dolphin"));
         QCOMPARE(pie->property("hubLabel").toString(), QStringLiteral("Dolphin"));
         QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
         QVERIFY(!pie->property("hubIsApp").toBool()); // Settings: no icon in the hub
+        QCOMPARE(pie->property("hubAppId").toString(), QString());
+        QMetaObject::invokeMethod(pie, "step", Q_ARG(int, 1));
+        QVERIFY(!pie->property("hubIsApp").toBool()); // Printers starts an app but is no app slice
+        QCOMPARE(pie->property("hubAppId").toString(), QStringLiteral("org.example.Printers"));
     }
 
     void restoredPieReblooms()

@@ -129,6 +129,10 @@ class PieController : public QObject
     /// (docs/accessibility.md). Looks announce this, not the drawn text.
     Q_PROPERTY(QString hubAccessibleDescription READ hubAccessibleDescription NOTIFY changed)
     Q_PROPERTY(QString hubIcon READ hubIcon NOTIFY changed)
+    /// The aimed item's `appId`: the app it starts or stands for, as its
+    /// desktop file id, so a look can draw the theme's own icon for that app
+    /// beside `hubIcon`. Empty when not known, and while `hubAimed`.
+    Q_PROPERTY(QString hubAppId READ hubAppId NOTIFY changed)
     Q_PROPERTY(int aimedIndex READ aimedIndex NOTIFY changed)
     /// The dimmed slice that was just chosen (a click, a tap, a stroke that
     /// ends on it, its shortcut), or -1. Nothing ran; hubLabel names it and
@@ -546,6 +550,7 @@ public:
     /// The hub counts what is on: a pie of switches whose root has no line.
     bool countsSwitches() const;
     QString hubIcon() const;
+    QString hubAppId() const;
     int aimedIndex() const;
     int refusedIndex() const;
     /// How long the hub says why (PLACEHOLDER: the study's 2.4 s).
