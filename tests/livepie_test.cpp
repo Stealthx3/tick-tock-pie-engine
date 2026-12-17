@@ -119,6 +119,48 @@ private Q_SLOTS:
         QCOMPARE(drawn->property("enabled").toBool(), true);
     }
 
+    // A dimmed slice that is chosen: nothing runs, the hub says what it is
+    // and why, for a while (the maintainer, 2026-12-16).
+    void aDimmedSliceSaysWhy()
+    {
+        const auto text = [this](const char *property) {
+            return m_pie->property(property).toString();
+        };
+        QSignalSpy refused(m_pie, SIGNAL(sliceRefused(int)));
+        QSignalSpy activated(m_pie, SIGNAL(activated(QStringList, QString, QVariantMap)));
+        summon(nothing);
+        QCOMPARE(m_pie->property("refusedIndex").toInt(), -1);
+        QCOMPARE(text("hubLabel"), u"Pie"_s);
+        choose(1);
+        QCOMPARE(refused.size(), 1);
+        QCOMPARE(refused.at(0).at(0).toInt(), 1);
+        QCOMPARE(m_pie->property("refusedIndex").toInt(), 1);
+        QCOMPARE(m_pie->property("aimedIndex").toInt(), -1);
+        QCOMPARE(text("hubLabel"), u"Music"_s);
+        QCOMPARE(text("hubDescription"), u"No music app installed"_s);
+        QCOMPARE(text("hubAccessibleDescription"), u"Not available: No music app installed"_s);
+        // Tried again: told again, and its time starts over.
+        QTest::qWait(1400);
+        choose(1);
+        QCOMPARE(refused.size(), 2);
+        QTest::qWait(1400);
+        QCOMPARE(text("hubLabel"), u"Music"_s);
+        QTRY_COMPARE_WITH_TIMEOUT(text("hubLabel"), u"Pie"_s, 2000);
+        QCOMPARE(m_pie->property("refusedIndex").toInt(), -1);
+        // It can be used now: the hub has nothing to excuse.
+        choose(1);
+        QVERIFY(setItem(music, starts));
+        QCOMPARE(m_pie->property("refusedIndex").toInt(), -1);
+        QCOMPARE(activated.size(), 0);
+        QVERIFY(m_pie->property("open").toBool());
+
+        // One that gives no reason.
+        summon(uR"({"id":"music","label":"Music","enabled":false})"_s);
+        choose(1);
+        QCOMPARE(text("hubDescription"), u"Not available right now"_s);
+        QCOMPARE(text("hubAccessibleDescription"), u"Not available right now"_s);
+    }
+
     void whyItRefused()
     {
         QVERIFY(!setItem(music, playing));
