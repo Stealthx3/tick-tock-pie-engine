@@ -112,6 +112,15 @@ struct MenuItem {
     /// (rule 1.3). Empty: an ordinary item. Other values are kept but mean
     /// nothing yet.
     std::string kind;
+    /// Format version 2: the app this item starts or stands for, as its
+    /// desktop file id ("org.kde.kate", ".desktop" optional), where the
+    /// owner knows it. Looks use it to find the theme's own icon for the app
+    /// (tick-tock-themes, docs/app-icons.md), which `icon` alone cannot do
+    /// when the app borrows a common icon name ("printer") or has none.
+    /// A look may draw that icon in place of `icon`, so it is set only where
+    /// the slice should show the app's icon. Empty: not known, or not an
+    /// app. Independent of `kind`.
+    std::string appId;
     /// Format version 2, submenus (and the root) only: the order of this
     /// level's slots when it opens as an edge fan (`fan`) or a corner fan
     /// (`corner`), each as entries "item:<id>" (a child by its id) or "empty"

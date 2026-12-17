@@ -838,6 +838,14 @@ QString PieController::hubIcon() const
     const MenuItem *item = m_engine.aimedItem();
     return item ? q(item->icon) : QString();
 }
+QString PieController::hubAppId() const
+{
+    if (m_engine.hubAimed()) {
+        return {};
+    }
+    const MenuItem *item = m_engine.aimedItem();
+    return item ? q(item->appId) : QString();
+}
 bool PieController::backAimed() const
 {
     return m_engine.backAimed();
@@ -1407,6 +1415,7 @@ QVariantList PieController::buildLevels() const
                                   {QStringLiteral("gap"), item.gap},
                                   {QStringLiteral("badge"), q(item.badge)},
                                   {QStringLiteral("app"), item.kind == "app"},
+                                  {QStringLiteral("appId"), q(item.appId)},
                                   {QStringLiteral("aimed"), newest && m_engine.aimed() == s.index},
                                   {QStringLiteral("pending"), pending == path + QStringList{q(item.id)}},
                                   {QStringLiteral("chosen"), (!newest && levels[i + 1].chosenFromParent == s.index) || pending == path + QStringList{q(item.id)}}};
@@ -1446,6 +1455,7 @@ QVariantList PieController::buildLevels() const
                                   {QStringLiteral("gap"), false},
                                   {QStringLiteral("badge"), QString()},
                                   {QStringLiteral("app"), false},
+                                  {QStringLiteral("appId"), QString()},
                                   {QStringLiteral("aimed"), newest && m_engine.backAimed()},
                                   {QStringLiteral("chosen"), false}};
         }
@@ -1480,6 +1490,7 @@ QVariantList PieController::buildLevels() const
                            {QStringLiteral("description"), q(l.item->description)},
                            {QStringLiteral("accessibleDescription"), q(l.item->spokenDescription())},
                            {QStringLiteral("icon"), q(l.item->icon)},
+                           {QStringLiteral("appId"), q(l.item->appId)},
                            {QStringLiteral("inPlace"), l.inPlace},
                            {QStringLiteral("openedFromAngle"), openedFromAngle},
                            {QStringLiteral("openedFromX"), openedFrom.x - m_screen.x()},

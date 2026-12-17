@@ -32,6 +32,29 @@ private Q_SLOTS:
             {"id": "a", "label": "A", "kind": true, "action": {"type": "t"}}]}})").menu);
     }
 
+    // An item names the app it starts (appId), so a look can find the
+    // theme's icon for an app whose icon name says nothing ("printer").
+    void appIdRoundTrip()
+    {
+        const std::string json = R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "r", "label": "R", "appId": "org.example.Root", "items": [
+            {"id": "a", "label": "Printers", "icon": "printer", "appId": "org.example.Printers.desktop", "action": {"type": "t"}},
+            {"id": "b", "label": "Kate", "icon": "org.example.Kate", "kind": "app", "appId": "org.example.Kate", "action": {"type": "t"}},
+            {"id": "c", "label": "C", "action": {"type": "t"}}]}})";
+        const MenuReadResult r = readMenu(json);
+        QVERIFY(r.menu);
+        QCOMPARE(r.warnings.size(), 0u);
+        QCOMPARE(r.menu->root.appId, std::string("org.example.Root"));
+        QCOMPARE(r.menu->root.items[0].appId, std::string("org.example.Printers.desktop")); // kept as given
+        QCOMPARE(r.menu->root.items[0].kind, std::string()); // independent of kind
+        QCOMPARE(r.menu->root.items[1].appId, std::string("org.example.Kate"));
+        QCOMPARE(r.menu->root.items[2].appId, std::string());
+        const std::string written = writeMenu(*r.menu);
+        QCOMPARE(readMenu(written).menu, r.menu);
+        QCOMPARE(QString::fromStdString(written).count(QStringLiteral("\"appId\"")), 3); // none for "c"
+        QVERIFY(!readMenu(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "r", "label": "R", "items": [
+            {"id": "a", "label": "A", "appId": 7, "action": {"type": "t"}}]}})").menu);
+    }
+
     void formLayoutsRoundTrip()
     {
         const std::string json = R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "home", "label": "Home",
