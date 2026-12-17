@@ -534,10 +534,32 @@ Item {
 
             // A list: below the third level (rule 2.23), and the stand-in for
             // the A to Z reel (rule 2.21) when no controls are available.
-            Column {
+            Item {
                 visible: level.isList && !level.asNode
                 x: level.modelData.x
                 y: level.modelData.y
+                width: level.modelData.width
+                height: level.modelData.height ?? 0
+                // The plate behind the header and the separator rows (rule
+                // 2.42), so the window behind never shows between rows.
+                Rectangle {
+                    anchors.fill: parent
+                    color: palette.base
+                    border.color: palette.mid
+                }
+                // The themed list's header names the target (rule 2.42).
+                Text {
+                    objectName: "listHeader"
+                    visible: (level.modelData.headerHeight ?? 0) > 0 && !view.slicesContentHidden
+                    width: parent.width
+                    height: level.modelData.headerHeight ?? 0
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                    font.bold: true
+                    text: level.modelData.label ?? ""
+                    color: palette.text
+                }
                 Repeater {
                     model: level.isList ? level.modelData.slices.length : 0
                     delegate: Rectangle {
@@ -553,11 +575,12 @@ Item {
                         Accessible.description: [modelData.accessibleDescription ?? modelData.description ?? "", modelData.badge ?? ""].filter(t => t !== "").join(", ")
                         // As a slice: a plain row marked checked is a radio
                         // group's current choice (LW-38).
-                        Accessible.checkable: modelData.flip === true || modelData.checked === true
+                        Accessible.checkable: modelData.flip === true || modelData.checked === true || modelData.radio === true
                         Accessible.checked: modelData.checked === true
                         Accessible.selected: modelData.aimed === true
                         Accessible.focused: modelData.aimed === true
                         enabled: modelData.enabled
+                        y: modelData.rowY ?? index * level.modelData.rowHeight
                         width: level.modelData.width
                         height: level.modelData.rowHeight
                         antialiasing: true

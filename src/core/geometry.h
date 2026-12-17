@@ -68,6 +68,15 @@ struct Metrics {
     double commitDistance = 60;
     double listRowHeight = 32; ///< PLACEHOLDER. Rows of a list (below the third level, rule 2.23).
     double listWidth = 260; ///< PLACEHOLDER.
+    /// The themed list's header (rule 2.42: a header naming the target): the
+    /// target's name, its line below and a rule of ticks, above the first
+    /// row of a List form's first level. 58, as plate p. 60 draws it (artbook
+    /// ed. 5.17, the generator's `menuList` head).
+    double listHeaderHeight = 58;
+    /// A separator in a list (rule 2.42: separators as rows of ticks): its
+    /// own short row between two rows, which aims nothing. 13, as plate p. 60
+    /// draws it.
+    double listSeparatorHeight = 13;
     double zoomStep = 1.12; ///< One notch (approved 2026-11-30: looks spec, effects.zoomStep).
     double minZoom = 0.5; ///< PLACEHOLDER (open point: remembered zoom and its limits).
     double maxZoom = 3.0; ///< PLACEHOLDER.
@@ -215,6 +224,12 @@ struct PieGeometry {
     double radius = 0; ///< Where its band ends (the drawn rim).
     double rowHeight = 0; ///< Lists only.
     double width = 0; ///< Lists only.
+    /// Lists only: the header above the first row (rule 2.42), 0 for none.
+    double headerHeight = 0;
+    /// Lists only: each row's top, from `center`'s y (the plate's top): after
+    /// the header and the separators before it. Empty: rows one after the
+    /// other from the top, `rowHeight` apart.
+    std::vector<double> rowTops;
     std::vector<SliceGeometry> slices;
     /// A child pie in a node chain has a Back slice in the back direction,
     /// toward the previous node (decided 2026-12-01; addBackSlice()). Its
@@ -361,6 +376,10 @@ struct Hit {
 /// fan's span goes to the nearer end slice. Lists hit by row. Reels and
 /// controls hit nothing here: their own input mapping does (rule 2.7).
 Hit hitTest(const PieGeometry &level, Point p);
+/// A list's row `row`: its top, from the plate's top (`center`'s y).
+double rowTop(const PieGeometry &list, std::size_t row);
+/// A list's whole plate: header, rows and separators.
+double listHeight(const PieGeometry &list);
 
 /// A level laid out with one slot per entry of `order` (slotOrder() in
 /// menu.h) shows item order[k] in slot k: each slice's `index` becomes that

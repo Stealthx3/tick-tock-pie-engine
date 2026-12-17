@@ -133,7 +133,25 @@ struct MenuItem {
         bool operator==(const FormLayouts &) const = default;
     };
     FormLayouts layouts;
+    /// Format version 2: a separator comes before this item (rules 2.25 and
+    /// 2.42), as the app's menu had one there. In a list it is a short row of
+    /// ticks of its own between this item's row and the one before.
+    bool separator = false;
+    /// Format version 2: this item starts a named section (rule 2.25), such
+    /// as "View"; a separator with that name comes before it. Empty: none.
+    std::string section;
+    /// Format version 2: one option of a radio group shown as its own item,
+    /// as a list keeps the app's own items (rule 2.42: radio dots). Looks draw
+    /// a radio dot, filled for the current choice (`checked`). A plain slice
+    /// only: no control.
+    bool radio = false;
     std::vector<MenuItem> items;
+
+    /// A separator, named or not, comes before this item.
+    bool startsSeparator() const
+    {
+        return separator || !section.empty();
+    }
 
     bool isSubmenu() const
     {

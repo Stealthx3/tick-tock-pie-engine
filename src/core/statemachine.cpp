@@ -35,7 +35,7 @@ bool covers(const PieGeometry &g, Point p)
 {
     if (g.form == PieForm::List) {
         const double dx = p.x - g.center.x, dy = p.y - g.center.y;
-        return dx >= 0 && dx <= g.width && dy >= 0 && dy <= g.rowHeight * double(g.slices.size());
+        return dx >= 0 && dx <= g.width && dy >= 0 && dy <= listHeight(g);
     }
     const double d = distance(g.center, p);
     if (d > g.radius) {
@@ -247,6 +247,40 @@ PieGeometry PieStateMachine::inPlaceAt(std::size_t i, Point at, double zoom, std
 
 PieGeometry PieStateMachine::layoutFor(std::size_t i, Point at) const
 {
+    PieGeometry g = layoutUnspaced(i, at);
+    if (g.form == PieForm::List) {
+        spaceList(g, i);
+    }
+    return g;
+}
+
+void PieStateMachine::spaceList(PieGeometry &g, std::size_t i) const
+{
+    // Rule 2.42: the themed list's first level has a header naming the
+    // target; a separator is a short row of its own before its item, in any
+    // list. Neither aims anything.
+    const MenuItem &item = *m_levels[i].item;
+    g.headerHeight = m_form == SummonForm::List && i == 0 && !item.label.empty() ? m_metrics.listHeaderHeight * m_zoom : 0;
+    g.rowTops.clear();
+    double top = g.headerHeight;
+    for (std::size_t row = 0; row < g.slices.size() && row < item.items.size(); ++row) {
+        const MenuItem &c = item.items[row];
+        if (row > 0 && c.startsSeparator()) {
+            top += m_metrics.listSeparatorHeight * m_zoom;
+        }
+        g.rowTops.push_back(top);
+        top += g.rowHeight;
+    }
+    // Still on screen, as layoutLevel() keeps the rows: moved up only as
+    // far as the bottom needs, never above the top.
+    const double bottom = m_screen.y + m_screen.height;
+    if (g.center.y + top > bottom) {
+        g.center.y = std::max(m_screen.y, bottom - top);
+    }
+}
+
+PieGeometry PieStateMachine::layoutUnspaced(std::size_t i, Point at) const
+{
     const MenuItem &item = *m_levels[i].item;
     std::vector<bool> enabled;
     enabled.reserve(item.items.size());
@@ -354,7 +388,7 @@ PieGeometry PieStateMachine::layoutListFormLevel(std::size_t i, Point at, const 
     } else {
         const PieGeometry &parent = m_levels[i - 1].geometry;
         const std::size_t row = m_levels[i].chosenFromParent;
-        origin = {parent.center.x + parent.width, parent.center.y + parent.rowHeight * double(row)};
+        origin = {parent.center.x + parent.width, parent.center.y + rowTop(parent, row)};
         if (origin.x + width > right) {
             origin.x = parent.center.x - width;
         }
@@ -956,7 +990,7 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
             next.openedAt = *at; // kept clear of the parent's node in layout (clearOfParent())
             next.placedByPointer = true;
         } else if (parent.form == PieForm::List) {
-            next.openedAt = {parent.center.x + parent.width, parent.center.y + parent.rowHeight * double(slice)};
+            next.openedAt = {parent.center.x + parent.width, parent.center.y + rowTop(parent, slice)};
         } else {
             const SliceGeometry *from = sliceFor(parent, slice);
             next.openedAt = pointAt(parent.center, from ? from->center : 0, parent.radius + m_metrics.commitDistancePx());
@@ -965,7 +999,7 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
         // Child rings reach no further than the third level; below it a list
         // opens beside its row, as in a node chain, not on its parent's
         // corner where it would cover the parent whole.
-        next.openedAt = {parent.center.x + parent.width, parent.center.y + parent.rowHeight * double(slice)};
+        next.openedAt = {parent.center.x + parent.width, parent.center.y + rowTop(parent, slice)};
     } else {
         next.openedAt = parent.center;
     }

@@ -1351,7 +1351,8 @@ private Q_SLOTS:
                 PieStateMachine pie;
                 const Point apex{683, 740};
                 pie.summon(m, apex, small, Mode::NodeChain, false, false, zoom, a);
-                const PieGeometry &root = pie.levels().front().geometry;
+                // A copy: opening a submenu may move the levels.
+                const PieGeometry root = pie.levels().front().geometry;
                 const Point p = pointAt(apex, sliceFor(root, slice)->center, (root.anchorRadius + root.radius) / 2);
                 pie.pointerPressed(p);
                 pie.pointerReleased(p);
@@ -1410,7 +1411,8 @@ private Q_SLOTS:
                         PieStateMachine pie;
                         pie.setControlsAvailable(pulled);
                         pie.summon(m, k.apex, small, Mode::NodeChain, false, false, zoom, a);
-                        const PieGeometry &root = pie.levels().front().geometry;
+                        // A copy: opening a submenu may move the levels.
+                        const PieGeometry root = pie.levels().front().geometry;
                         const Point p = pointAt(k.apex, sliceFor(root, slice)->center, (root.anchorRadius + root.radius) / 2);
                         pie.pointerPressed(p);
                         pie.pointerReleased(p);
@@ -1468,7 +1470,8 @@ private Q_SLOTS:
                     PieStateMachine pie;
                     pie.setControlsAvailable(true);
                     pie.summon(m, k.apex, small, Mode::NodeChain, false, false, zoom, a);
-                    const PieGeometry &root = pie.levels().front().geometry;
+                    // A copy: opening a submenu may move the levels.
+                    const PieGeometry root = pie.levels().front().geometry;
                     const Point p = pointAt(k.apex, sliceFor(root, slice)->center, (root.anchorRadius + root.radius) / 2);
                     pie.pointerPressed(p);
                     pie.pointerReleased(p);
@@ -2453,11 +2456,11 @@ private Q_SLOTS:
                 const PieGeometry &g = pie.levels().back().geometry;
                 QCOMPARE(g.form, PieForm::List);
                 QCOMPARE(g.center.x, parent.center.x + parent.width);
-                QCOMPARE(g.center.y, parent.center.y + parent.rowHeight);
+                QCOMPARE(g.center.y, parent.center.y + rowTop(parent, 1)); // past the root's header too
             }
             // A click on a row chooses it.
             const PieGeometry &last = pie.levels().back().geometry;
-            const Point row2{last.center.x + 10, last.center.y + last.rowHeight * 2.5};
+            const Point row2{last.center.x + 10, last.center.y + rowTop(last, 2) + last.rowHeight / 2};
             pie.pointerPressed(row2);
             pie.pointerReleased(row2);
             QCOMPARE(rec.activated.size(), 1u);
@@ -2472,6 +2475,86 @@ private Q_SLOTS:
         }
     }
 
+    // Rule 2.42 (plate p. 60): the themed list's first level has a header
+    // naming the target; separators are short rows of their own. Neither
+    // aims anything, and rows and submenus sit past them.
+    void listHeaderAndSeparators()
+    {
+        Menu m = testmenus::flat(5);
+        m.root.items[2].separator = true;
+        m.root.items[3].section = "View";
+        m.root.items[0].separator = true; // before the first row: no separator row
+        m.root.items[4].items = testmenus::leaves("sub", 3);
+        m.root.items[4].action = {};
+        m.root.items[4].items[1].separator = true;
+        for (const double zoom : {1.0, 2.0}) {
+            Recorder rec;
+            PieStateMachine pie({}, rec.callbacks());
+            const Point at{300, 200};
+            pie.summon(m, at, screen, Mode::NodeChain, false, false, zoom, std::nullopt, SummonForm::List);
+            const PieGeometry &g = pie.levels().front().geometry;
+            const Metrics &mt = pie.metrics();
+            QCOMPARE(g.form, PieForm::List);
+            QCOMPARE(g.center.y, at.y + 1); // the header is below the pointer too
+            QCOMPARE(g.headerHeight, mt.listHeaderHeight * zoom);
+            const double sep = mt.listSeparatorHeight * zoom;
+            const std::vector<double> tops{g.headerHeight, g.headerHeight + g.rowHeight, g.headerHeight + 2 * g.rowHeight + sep,
+                                           g.headerHeight + 3 * g.rowHeight + 2 * sep, g.headerHeight + 4 * g.rowHeight + 2 * sep};
+            for (std::size_t row = 0; row < tops.size(); ++row) {
+                QCOMPARE(rowTop(g, row), tops[row]);
+                const Hit hit = hitTest(g, {g.center.x + 10, g.center.y + tops[row] + g.rowHeight / 2});
+                QVERIFY(hit.kind == Hit::Kind::Slice);
+                QCOMPARE(hit.slice, row);
+            }
+            QCOMPARE(listHeight(g), tops.back() + g.rowHeight);
+            // The header and a separator row aim nothing.
+            QVERIFY(hitTest(g, {g.center.x + 10, g.center.y + g.headerHeight / 2}).kind == Hit::Kind::None);
+            QVERIFY(hitTest(g, {g.center.x + 10, g.center.y + tops[2] - sep / 2}).kind == Hit::Kind::None);
+            pie.pointerMoved({g.center.x + 10, g.center.y + g.headerHeight / 2});
+            QVERIFY(!pie.aimed());
+            // A submenu opens beside its own row; it has no header, and its
+            // separator gets its row.
+            pie.pointerMoved({g.center.x + 10, g.center.y + tops[4] + g.rowHeight / 2});
+            pie.select();
+            QCOMPARE(pie.levels().size(), 2u);
+            const PieGeometry &sub = pie.levels().back().geometry;
+            QCOMPARE(sub.center.y, g.center.y + tops[4]);
+            QCOMPARE(sub.headerHeight, 0.0);
+            QCOMPARE(rowTop(sub, 1), sub.rowHeight + sep);
+            // A click on the row after the separator chooses it.
+            const Point second{sub.center.x + 10, sub.center.y + rowTop(sub, 1) + sub.rowHeight / 2};
+            pie.pointerPressed(second);
+            pie.pointerReleased(second);
+            QCOMPARE(rec.activated.size(), 1u);
+            QCOMPARE(rec.activated.front().back(), std::string("sub1"));
+        }
+        // A pie (not the List form) has no header, and its lists (more than
+        // eight) still get separator rows.
+        {
+            Menu longMenu = testmenus::flat(10);
+            longMenu.root.items[5].separator = true;
+            PieStateMachine pie;
+            pie.summon(longMenu, {300, 200}, screen, Mode::NodeChain, false, false);
+            const PieGeometry &g = pie.levels().front().geometry;
+            QCOMPARE(g.form, PieForm::List);
+            QCOMPARE(g.headerHeight, 0.0);
+            QCOMPARE(rowTop(g, 5), 5 * g.rowHeight + pie.metrics().listSeparatorHeight);
+        }
+        // A root with no label gets no header; near the bottom the whole
+        // plate, header included, stays on screen.
+        {
+            Menu unnamed = testmenus::flat(4);
+            unnamed.root.label.clear();
+            PieStateMachine pie;
+            pie.summon(unnamed, {300, 200}, screen, Mode::NodeChain, false, false, 1.0, std::nullopt, SummonForm::List);
+            QCOMPARE(pie.levels().front().geometry.headerHeight, 0.0);
+            PieStateMachine low;
+            low.summon(m, {300, screen.height - 5}, screen, Mode::NodeChain, false, false, 1.0, std::nullopt, SummonForm::List);
+            const PieGeometry &g = low.levels().front().geometry;
+            QCOMPARE(g.center.y + listHeight(g), screen.y + screen.height);
+        }
+    }
+
     void listFormEdgesAndLongMenus()
     {
         // Near the right and bottom edges the list opens left of the pointer,
@@ -2483,7 +2566,7 @@ private Q_SLOTS:
         pie.summon(testmenus::deep(8, 2), at, screen, Mode::NodeChain, false, true, 1.0, std::nullopt, SummonForm::List);
         const PieGeometry root = pie.levels().front().geometry;
         QCOMPARE(root.center.x + root.width, at.x - 1);
-        QCOMPARE(root.center.y + root.rowHeight * 8, screen.height); // flush with the bottom, not flipped above
+        QCOMPARE(root.center.y + listHeight(root), screen.height); // flush with the bottom, not flipped above
         pie.step(1);
         pie.select();
         const PieGeometry &sub = pie.levels().back().geometry;
@@ -2501,7 +2584,7 @@ private Q_SLOTS:
             dolphin.summon(testmenus::flat(13), click, laptop, Mode::NodeChain, false, true, 1.0, std::nullopt, SummonForm::List);
             const PieGeometry &g = dolphin.levels().front().geometry;
             QCOMPARE(g.form, PieForm::List);
-            const double height = g.rowHeight * 13;
+            const double height = listHeight(g);
             QVERIFY(click.y + height > laptop.height); // it does not fit below
             QCOMPARE(g.center.y + height, laptop.height); // moved up only as far as needed
             QVERIFY(g.center.y > click.y - height); // not flipped whole above the pointer
