@@ -392,7 +392,7 @@ private Q_SLOTS:
             {"id": "top", "label": "Keep on top", "action": {"type": "t"}},
             {"id": "shade", "label": "Shade", "enabled": false, "action": {"type": "t"}},
             {"gap": true},
-            {"id": "close", "label": "Close", "action": {"type": "t"}},
+            {"id": "close", "label": "Close", "separator": true, "action": {"type": "t"}},
             {"id": "min", "label": "Minimize", "action": {"type": "t"}}]}})");
         const auto summon = [&](const char *form) {
             QVariant ok;
@@ -406,7 +406,10 @@ private Q_SLOTS:
             QCOMPARE(level.value(QStringLiteral("form")).toInt(), 3); // PieController.List
             const qreal rows = level.value(QStringLiteral("slices")).toList().size();
             const QRectF plate(level.value(QStringLiteral("x")).toReal(), level.value(QStringLiteral("y")).toReal(),
-                               level.value(QStringLiteral("width")).toReal(), level.value(QStringLiteral("rowHeight")).toReal() * rows);
+                               level.value(QStringLiteral("width")).toReal(), level.value(QStringLiteral("height")).toReal());
+            // The header (rule 2.42) and the rows: the whole plate.
+            QVERIFY2(level.value(QStringLiteral("headerHeight")).toReal() > 0, qPrintable(where));
+            QVERIFY2(plate.height() >= level.value(QStringLiteral("rowHeight")).toReal() * rows, qPrintable(where));
             QVERIFY2(plate.width() > 0 && plate.height() > 0, qPrintable(where));
             // Pixels the plate's edge only partly covers may blend.
             const QRect inside(QPoint(qCeil(plate.left()), qCeil(plate.top())), QPoint(qFloor(plate.right()) - 1, qFloor(plate.bottom()) - 1));
@@ -789,7 +792,9 @@ private Q_SLOTS:
         // A parent node: the mode-node plate's 40 beside a 220 rim (themes#98).
         QCOMPARE(metrics.value(QStringLiteral("nodeRadius")).toDouble(), 150.0 * 40 / 220);
         QCOMPARE(metrics.value(QStringLiteral("maxZoom")).toDouble(), 3.0);
-        QCOMPARE(metrics.size(), 14); // with minSliceArc (LW-11)
+        QCOMPARE(metrics.size(), 16); // with minSliceArc (LW-11), the list header and separator rows (rule 2.42)
+        QCOMPARE(metrics.value(QStringLiteral("listHeaderHeight")).toDouble(), 58.0);
+        QCOMPARE(metrics.value(QStringLiteral("listSeparatorHeight")).toDouble(), 13.0);
         QCOMPARE(metrics.value(QStringLiteral("commitDistanceMm")).toDouble(), 16.0);
         QVERIFY(metrics.value(QStringLiteral("commitDistance")).toDouble() > 0); // pixels, for older hosts
         // The density is read from the screen unless the host sets it.

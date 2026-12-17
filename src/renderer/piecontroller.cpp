@@ -621,6 +621,8 @@ QVariantMap PieController::metrics() const
             {QStringLiteral("commitDistance"), m.commitDistancePx()},
             {QStringLiteral("listRowHeight"), m.listRowHeight},
             {QStringLiteral("listWidth"), m.listWidth},
+            {QStringLiteral("listHeaderHeight"), m.listHeaderHeight},
+            {QStringLiteral("listSeparatorHeight"), m.listSeparatorHeight},
             {QStringLiteral("hollowGap"), m.hollowGap},
             {QStringLiteral("homeDotRadius"), m.homeDotRadius},
             {QStringLiteral("zoomStep"), m.zoomStep},
@@ -1416,6 +1418,10 @@ QVariantList PieController::buildLevels() const
                                   {QStringLiteral("badge"), q(item.badge)},
                                   {QStringLiteral("app"), item.kind == "app"},
                                   {QStringLiteral("appId"), q(item.appId)},
+                                  {QStringLiteral("separator"), item.startsSeparator()},
+                                  {QStringLiteral("section"), q(item.section)},
+                                  {QStringLiteral("radio"), item.radio},
+                                  {QStringLiteral("rowY"), g.form == PieForm::List ? rowTop(g, s.index) : 0.0},
                                   {QStringLiteral("aimed"), newest && m_engine.aimed() == s.index},
                                   {QStringLiteral("pending"), pending == path + QStringList{q(item.id)}},
                                   {QStringLiteral("chosen"), (!newest && levels[i + 1].chosenFromParent == s.index) || pending == path + QStringList{q(item.id)}}};
@@ -1456,6 +1462,10 @@ QVariantList PieController::buildLevels() const
                                   {QStringLiteral("badge"), QString()},
                                   {QStringLiteral("app"), false},
                                   {QStringLiteral("appId"), QString()},
+                                  {QStringLiteral("separator"), false},
+                                  {QStringLiteral("section"), QString()},
+                                  {QStringLiteral("radio"), false},
+                                  {QStringLiteral("rowY"), 0.0},
                                   {QStringLiteral("aimed"), newest && m_engine.backAimed()},
                                   {QStringLiteral("chosen"), false}};
         }
@@ -1478,6 +1488,8 @@ QVariantList PieController::buildLevels() const
                            {QStringLiteral("radius"), g.radius},
                            {QStringLiteral("rowHeight"), g.rowHeight},
                            {QStringLiteral("width"), g.width},
+                           {QStringLiteral("headerHeight"), g.headerHeight},
+                           {QStringLiteral("height"), g.form == PieForm::List ? listHeight(g) : 0.0},
                            {QStringLiteral("newest"), newest},
                            {QStringLiteral("nodeRadius"), m_engine.metrics().nodeRadius * m_engine.zoom()},
                            // Anchored on a host widget (the Timepiece's clock): its

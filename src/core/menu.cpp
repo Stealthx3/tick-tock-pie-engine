@@ -19,6 +19,9 @@ void check(const MenuItem &item, const std::string &path, std::vector<std::strin
         }
         return;
     }
+    if (item.radio && item.control.type != ControlType::None) {
+        problems.push_back(path + ": a radio option is a plain slice, with no control");
+    }
     if (item.id.empty()) {
         problems.push_back(path + ": an item has no id");
     }

@@ -486,6 +486,11 @@ private:
     /// Brings controlZoom() and controlGeometry() up to date; says so if they changed.
     void updateControl();
     PieGeometry layoutFor(std::size_t levelIndex, Point at) const;
+    /// layoutFor() before a list gets its header and separators (spaceList()).
+    PieGeometry layoutUnspaced(std::size_t levelIndex, Point at) const;
+    /// A list's header (the List form's first level, rule 2.42) and its
+    /// separator rows: each row's top, and the list kept on screen.
+    void spaceList(PieGeometry &list, std::size_t levelIndex) const;
     /// Where level `levelIndex`, opened by the pointer at `at`, goes so that
     /// its parent's node stays clear of it at the current zoom.
     Point clearOfParent(std::size_t levelIndex, Point at) const;

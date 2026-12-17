@@ -620,6 +620,22 @@ const SliceGeometry *sliceFor(const PieGeometry &g, std::size_t index)
     return nullptr;
 }
 
+double rowTop(const PieGeometry &g, std::size_t row)
+{
+    if (row < g.rowTops.size()) {
+        return g.rowTops[row];
+    }
+    return g.headerHeight + g.rowHeight * double(row);
+}
+
+double listHeight(const PieGeometry &g)
+{
+    if (g.slices.empty()) {
+        return g.headerHeight;
+    }
+    return rowTop(g, g.slices.size() - 1) + g.rowHeight;
+}
+
 Hit hitTest(const PieGeometry &g, Point p)
 {
     if (g.form == PieForm::Reel || g.form == PieForm::Control) {
@@ -630,11 +646,14 @@ Hit hitTest(const PieGeometry &g, Point p)
         if (dx < 0 || dx > g.width || dy < 0 || g.rowHeight <= 0) {
             return {};
         }
-        const auto row = std::size_t(dy / g.rowHeight);
-        if (row >= g.slices.size()) {
-            return {};
+        // The header and the separators aim nothing.
+        for (std::size_t row = 0; row < g.slices.size(); ++row) {
+            const double top = rowTop(g, row);
+            if (dy >= top && dy < top + g.rowHeight) {
+                return {Hit::Kind::Slice, row};
+            }
         }
-        return {Hit::Kind::Slice, row};
+        return {};
     }
     if (distance(g.center, p) < g.hubRadius) {
         return {Hit::Kind::Hub, 0};

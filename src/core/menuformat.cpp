@@ -32,7 +32,7 @@ const QSet<QString> itemKeys = {QStringLiteral("id"),
                                 QStringLiteral("action"),
                                 QStringLiteral("items")};
 // Added in version 2: controls are slices (docs/menu-model.md, "Changes").
-const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked"), QStringLiteral("busy"), QStringLiteral("accessibleDescription"), QStringLiteral("gap"), QStringLiteral("badge"), QStringLiteral("layouts"), QStringLiteral("kind"), QStringLiteral("appId")};
+const QSet<QString> itemKeysV2 = {QStringLiteral("control"), QStringLiteral("checked"), QStringLiteral("busy"), QStringLiteral("accessibleDescription"), QStringLiteral("gap"), QStringLiteral("badge"), QStringLiteral("layouts"), QStringLiteral("kind"), QStringLiteral("appId"), QStringLiteral("separator"), QStringLiteral("section"), QStringLiteral("radio")};
 
 std::string str(const QString &s)
 {
@@ -136,6 +136,24 @@ bool readItem(const QJsonObject &o, const std::string &path, int version, MenuIt
                 ok = false;
             } else {
                 item.appId = str(v.toString());
+            }
+        }
+        for (const auto &[key, flag] : {std::pair{"separator", &item.separator}, std::pair{"radio", &item.radio}}) {
+            if (const QJsonValue v = o.value(QLatin1String(key)); !v.isUndefined()) {
+                if (!v.isBool()) {
+                    r.errors.push_back(path + ": \"" + key + "\" must be true or false");
+                    ok = false;
+                } else {
+                    *flag = v.toBool();
+                }
+            }
+        }
+        if (const QJsonValue v = o.value(QStringLiteral("section")); !v.isUndefined()) {
+            if (!v.isString()) {
+                r.errors.push_back(path + ": \"section\" must be a string");
+                ok = false;
+            } else {
+                item.section = str(v.toString());
             }
         }
         if (const QJsonValue v = o.value(QStringLiteral("layouts")); !v.isUndefined()) {
@@ -309,6 +327,15 @@ QJsonObject writeItem(const MenuItem &item)
     }
     if (!item.appId.empty()) {
         o[QStringLiteral("appId")] = QString::fromStdString(item.appId);
+    }
+    if (item.separator) {
+        o[QStringLiteral("separator")] = true;
+    }
+    if (!item.section.empty()) {
+        o[QStringLiteral("section")] = QString::fromStdString(item.section);
+    }
+    if (item.radio) {
+        o[QStringLiteral("radio")] = true;
     }
     if (item.layouts.fan || item.layouts.corner) {
         QJsonObject l;

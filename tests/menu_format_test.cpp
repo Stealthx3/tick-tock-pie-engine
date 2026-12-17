@@ -55,6 +55,40 @@ private Q_SLOTS:
             {"id": "a", "label": "A", "appId": 7, "action": {"type": "t"}}]}})").menu);
     }
 
+    // Separators, sections and radio options as items of their own (rules
+    // 2.25, 2.42), for the themed list.
+    void separatorsSectionsAndRadios()
+    {
+        const std::string json = R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "r", "label": "R", "items": [
+            {"id": "a", "label": "A", "action": {"type": "t"}},
+            {"id": "b", "label": "B", "separator": true, "action": {"type": "t"}},
+            {"id": "icons", "label": "Icons", "section": "View", "radio": true, "checked": true, "action": {"type": "t"}},
+            {"id": "details", "label": "Details", "radio": true, "action": {"type": "t"}}]}})";
+        const MenuReadResult r = readMenu(json);
+        QVERIFY(r.menu);
+        QCOMPARE(r.warnings.size(), 0u);
+        const auto &items = r.menu->root.items;
+        QVERIFY(!items[0].startsSeparator());
+        QVERIFY(items[1].separator && items[1].startsSeparator());
+        QCOMPARE(items[2].section, std::string("View"));
+        QVERIFY(items[2].startsSeparator() && items[2].radio && items[2].checked);
+        QVERIFY(items[3].radio && !items[3].checked && !items[3].startsSeparator());
+        QCOMPARE(readMenu(writeMenu(*r.menu)).menu, r.menu);
+        QVERIFY(!readMenu(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "r", "label": "R", "items": [
+            {"id": "a", "label": "A", "separator": "yes", "action": {"type": "t"}}]}})").menu);
+        QVERIFY(!readMenu(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "r", "label": "R", "items": [
+            {"id": "a", "label": "A", "section": 3, "action": {"type": "t"}}]}})").menu);
+        // A radio option is a plain slice.
+        QVERIFY(!readMenu(R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "r", "label": "R", "items": [
+            {"id": "a", "label": "A", "radio": true, "control": {"type": "flip"}, "action": {"type": "t"}}]}})").menu);
+        // A version 1 reader of these keys warns and skips them.
+        const MenuReadResult v1 = readMenu(R"({"format": "org.ticktock.menu", "version": 1, "menu": {"id": "r", "label": "R", "items": [
+            {"id": "a", "label": "A", "separator": true, "action": {"type": "t"}}]}})");
+        QVERIFY(v1.menu);
+        QCOMPARE(v1.warnings.size(), 1u);
+        QVERIFY(!v1.menu->root.items[0].separator);
+    }
+
     void formLayoutsRoundTrip()
     {
         const std::string json = R"({"format": "org.ticktock.menu", "version": 2, "menu": {"id": "home", "label": "Home",
