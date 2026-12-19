@@ -2206,31 +2206,109 @@ private Q_SLOTS:
     // Rule 2.32: in a hollow ring the opening is the content. A click on it
     // leaves the pie open; only the dot in the middle leads home; out to a
     // slice and back into the opening, then release, still cancels (rule 1.4).
-    // A submenu opened by a click inside the parent's band keeps the parent's
-    // node out of its ring, so its slice facing back still takes a press
-    // (tick-tock-windows' finding with category submenus).
-    void submenuKeepsTheParentNodeClear()
+    // A submenu opens where it was clicked (the maintainer, 2026-12-18), so
+    // every slice of it is as near as any other. The parent's node makes room:
+    // it stands clear of the new ring, on the side it came from, and a press on
+    // it still goes back, to the parent where it was.
+    void submenuOpensWhereItWasClicked()
+    {
+        for (const bool ring : {false, true}) { // a whole pie, and a hollow ring round a file's icon
+            for (std::size_t slice = 0; slice < 8; ++slice) {
+                PieStateMachine pie;
+                Recorder rec;
+                pie.setCallbacks(rec.callbacks());
+                const Point c{960, 540};
+                std::optional<Anchor> a;
+                if (ring) {
+                    a.emplace();
+                    a->hollow = true;
+                    a->hubless = true;
+                    a->target = {900, 496, 120, 88};
+                }
+                pie.summon(testmenus::deep(8, 2), c, screen, Mode::NodeChain, false, false, 1.0, a);
+                const PieGeometry root = pie.levels().front().geometry;
+                const Point mid = pointAt(root.center, root.slices[slice].center, (root.hubRadius + root.radius) / 2);
+                pie.pointerPressed(mid);
+                pie.pointerReleased(mid);
+                QCOMPARE(pie.levels().size(), 2u);
+                const PieGeometry child = pie.levels().back().geometry;
+                QVERIFY(distance(child.center, mid) < 0.01);
+                const Point node = pie.nodePosition(0);
+                const double size = pie.metrics().nodeRadius;
+                QVERIFY(distance(child.center, node) >= child.radius + 2 * size - 0.01);
+                QVERIFY(std::abs(std::remainder(angleOf(child.center, node) - angleOf(child.center, root.center), 360)) < 1);
+                // Every point of the child's band toward the parent belongs to
+                // a child slice, none to the parent node.
+                for (double d = child.innerRadius + 1; d < child.radius; d += 5) {
+                    pie.pointerMoved(pointAt(child.center, angleOf(child.center, node), d));
+                    QVERIFY(pie.aimed().has_value());
+                }
+                // A click on the node goes back, to the parent where it was.
+                pie.pointerPressed(node);
+                pie.pointerReleased(node);
+                QCOMPARE(pie.levels().size(), 1u);
+                QVERIFY(distance(pie.levels().front().geometry.center, root.center) < 0.01);
+            }
+        }
+    }
+
+    // The second press of a double-click lands on the hub of the submenu the
+    // first one opened. It is no click on the hub: home stays closed.
+    void doubleClickOnASubmenuDoesNotLeadHome()
     {
         PieStateMachine pie;
         Recorder rec;
         pie.setCallbacks(rec.callbacks());
+        pie.setHomeAvailable(true);
         const Point c{960, 540};
         pie.summon(testmenus::deep(8, 2), c, screen, Mode::NodeChain, false, false);
-        const SliceGeometry s = pie.levels().front().geometry.slices[4]; // the bottom
-        const Point mid = pointAt(c, s.center, 100); // a click mid-band
+        const Point mid = pointAt(c, 90, 100);
+        for (int press = 0; press < 2; ++press) {
+            pie.pointerPressed(mid);
+            pie.pointerReleased(mid);
+        }
+        QCOMPARE(pie.levels().size(), 2u);
+        QCOMPARE(rec.homeRequests, 0);
+        // Out of the hub and back: now it is the hub that is clicked.
+        pie.pointerMoved(pointAt(mid, 0, 100));
+        pie.pointerMoved(mid);
         pie.pointerPressed(mid);
         pie.pointerReleased(mid);
-        QCOMPARE(pie.levels().size(), 2u);
-        const PieGeometry &child = pie.levels().back().geometry;
-        const double node = pie.metrics().nodeRadius;
-        QVERIFY(distance(child.center, c) >= child.radius + 2 * node - 0.01);
-        QCOMPARE(angleOf(c, child.center), s.center); // still in the slice's direction
-        // Every point of the child's band toward the parent belongs to a child
-        // slice, none to the parent node.
-        const double back = angleOf(child.center, c);
-        for (double d = child.innerRadius + 1; d < child.radius; d += 5) {
-            pie.pointerMoved(pointAt(child.center, back, d));
-            QVERIFY(pie.aimed().has_value());
+        QCOMPARE(rec.homeRequests, 1);
+    }
+
+    // Deep in a chain, also where it folds back on itself or runs along an
+    // edge: every node is on the screen, off the newest ring and off the others.
+    void everyNodeKeepsClear()
+    {
+        for (const Point c : {Point{960, 540}, Point{200, 200}, Point{1700, 900}}) {
+            for (const int first : {0, 1, 4, 6}) {
+                for (const int second : {0, 2, 3, 4}) {
+                    PieStateMachine pie;
+                    Recorder rec;
+                    pie.setCallbacks(rec.callbacks());
+                    pie.summon(testmenus::deep(8, 4), c, screen, Mode::NodeChain, false, false);
+                    for (const int slice : {first, second, first}) {
+                        const PieGeometry &g = pie.levels().back().geometry;
+                        const Point p = pointAt(g.center, sliceFor(g, std::size_t(slice))->center, (g.hubRadius + g.radius) / 2);
+                        pie.pointerPressed(p);
+                        pie.pointerReleased(p);
+                    }
+                    const std::size_t n = pie.levels().size();
+                    QCOMPARE(n, 4u);
+                    const PieGeometry &front = pie.levels().back().geometry;
+                    const double node = pie.metrics().nodeRadius;
+                    const QString where = QStringLiteral("at %1,%2: %3 then %4").arg(c.x).arg(c.y).arg(first).arg(second);
+                    for (std::size_t i = 0; i + 1 < n; ++i) {
+                        const Point p = pie.nodePosition(i);
+                        QVERIFY2(p.x >= 0 && p.y >= 0 && p.x <= screen.width && p.y <= screen.height, qPrintable(where));
+                        QVERIFY2(distance(p, front.center) >= front.radius + node - 0.01, qPrintable(where));
+                        for (std::size_t j = 0; j < i; ++j) {
+                            QVERIFY2(distance(p, pie.nodePosition(j)) >= 2 * node - 0.01, qPrintable(where));
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -2250,12 +2328,13 @@ private Q_SLOTS:
         pie.pointerReleased({1830, 540});
         QCOMPARE(pie.levels().size(), 2u);
         const PieGeometry &child = pie.levels().back().geometry;
-        const Point node = pie.levels().front().geometry.center;
-        QVERIFY(distance(child.center, node) < child.radius); // the edge pulled it over the node
-        pie.pointerMoved({1745, 540});
+        const Point parent = pie.levels().front().geometry.center;
+        QVERIFY(distance(child.center, parent) < child.radius); // a fan at the edge, over the parent
+        QVERIFY(distance(child.center, pie.nodePosition(0)) >= child.radius + pie.metrics().nodeRadius); // its node made room
+        pie.pointerMoved({1775, 540});
         QVERIFY(pie.aimed().has_value());
-        pie.pointerPressed({1745, 540});
-        pie.pointerReleased({1745, 540});
+        pie.pointerPressed({1775, 540});
+        pie.pointerReleased({1775, 540});
         QCOMPARE(rec.activated.size(), 1u);
         QCOMPARE(rec.activated.front().front(), std::string("1"));
     }
@@ -2281,7 +2360,7 @@ private Q_SLOTS:
             const PieGeometry &child = pie.levels().back().geometry;
             const double clear = (pie.metrics().radius + 2 * pie.metrics().nodeRadius) * pie.zoom();
             if (child.form == PieForm::Full) {
-                QVERIFY2(distance(child.center, parent.center) >= clear - 0.01, qPrintable(QString::number(pie.zoom())));
+                QVERIFY2(distance(child.center, pie.nodePosition(0)) >= clear - 0.01, qPrintable(QString::number(pie.zoom())));
             }
             // Every point of the child's band toward the parent aims a child slice.
             const double back = angleOf(child.center, parent.center);
@@ -2295,7 +2374,7 @@ private Q_SLOTS:
             }
         }
         const PieGeometry &child = pie.levels().back().geometry;
-        const Point node = pie.levels().front().geometry.center;
+        const Point node = pie.nodePosition(0);
         if (distance(child.center, node) < child.radius) {
             pie.pointerPressed(node);
             pie.pointerReleased(node);

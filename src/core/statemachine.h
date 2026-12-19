@@ -36,7 +36,7 @@ struct Level {
     const MenuItem *item = nullptr; ///< Its items are this level's slices.
     std::size_t chosenFromParent = 0; ///< Which slice of the parent opened it.
     PieGeometry geometry;
-    Point openedAt; ///< Where the stroke or click opened it (node chain), before the clear-of-node and edge rules.
+    Point openedAt; ///< Where the stroke or click opened it (node chain), before the edge rules.
     bool placedByPointer = false; ///< Opened at a pointer position, not derived from its parent.
     /// A control or a reel in the place of the pie it was opened from (rule
     /// 2.7): it adds no node to a chain, and the pie it replaced is hidden
@@ -395,6 +395,12 @@ public:
     {
         return m_form;
     }
+    /// Where the node of level `level` is drawn and pressed, in a chain: the
+    /// level's own middle where the newest level leaves it clear, else beside
+    /// the newest level, on the side it came from. A submenu opens where it
+    /// was clicked, inside its parent, so the parent's node makes room. Only
+    /// the node moves: the level's geometry stays, for the way back.
+    Point nodePosition(std::size_t level) const;
     const std::vector<Level> &levels() const
     {
         return m_levels;
@@ -491,9 +497,6 @@ private:
     /// A list's header (the List form's first level, rule 2.42) and its
     /// separator rows: each row's top, and the list kept on screen.
     void spaceList(PieGeometry &list, std::size_t levelIndex) const;
-    /// Where level `levelIndex`, opened by the pointer at `at`, goes so that
-    /// its parent's node stays clear of it at the current zoom.
-    Point clearOfParent(std::size_t levelIndex, Point at) const;
     /// Where a submenu of an anchored pie, or a reel or control in its place,
     /// goes (LW-70): whole on screen, clear of the host's widget and rect.
     /// `reach`: how far the level reaches from its centre, zoom applied (its
@@ -556,6 +559,9 @@ private:
     Failure m_failure; ///< The slice whose action did not work, and why.
     std::optional<std::size_t> m_pulled; ///< The newest level's slice a rotating pull turns.
     bool m_hubAimed = false; ///< The pointer is over a hub that leads home (hubAimed()).
+    /// A submenu opened under the pointer, which has not left its hub since: a
+    /// press there (the second of a double-click) is no click on the hub.
+    bool m_openedUnderPointer = false;
     bool m_hubArmed = false; ///< The pointer has left the newest level's hub since it opened.
     std::string m_backTarget; ///< setBackTarget(); cleared on close.
     unsigned long m_summons = 0; ///< Counts summons, so a callback that summons keeps its pie open.
