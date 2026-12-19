@@ -476,6 +476,9 @@ private:
     void aim(std::optional<std::size_t> slice);
     /// `stroke`: a stroke ended on the slice, rather than a click or a key.
     void choose(std::size_t slice, std::optional<Point> at, bool stroke);
+    /// Runs a leaf, or flips a switch, at `path` (it may be deeper than the open level).
+    void run(const MenuItem &item, const std::vector<std::string> &path, bool stroke);
+    bool quickSelectInside(const std::string &shortcut);
     void openSubmenu(std::size_t slice, std::optional<Point> at);
     void openInPlace(std::size_t slice);
     bool opensInPlace(const MenuItem &item, std::size_t depth) const;

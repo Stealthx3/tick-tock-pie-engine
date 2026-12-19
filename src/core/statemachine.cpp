@@ -714,6 +714,58 @@ bool PieStateMachine::quickSelect(const std::string &shortcut)
         refuse(i); // the key is seen to have landed (audit LW-51)
         return false;
     }
+    return quickSelectInside(shortcut);
+}
+
+bool PieStateMachine::quickSelectInside(const std::string &shortcut)
+{
+    // Further in: a shortcut the app's menu has works from the first ring,
+    // whatever category its slice is in (rules 1.11, 2.34; the maintainer,
+    // 2026-12-18). The nearest level first, and slices in order: what More
+    // repeats comes last.
+    struct Found {
+        const MenuItem *item;
+        std::vector<std::string> path;
+        std::size_t first; ///< The slice of this level it is in.
+    };
+    std::vector<Found> level;
+    const auto &items = m_levels.back().item->items;
+    const PieGeometry &g = m_levels.back().geometry;
+    const bool all = g.form == PieForm::Reel || g.form == PieForm::List;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (items[i].isSubmenu() && items[i].enabled && (all || sliceFor(g, i))) {
+            level.push_back({&items[i], pathTo(i), i});
+        }
+    }
+    while (!level.empty()) {
+        std::vector<Found> next;
+        for (const Found &at : level) {
+            for (const MenuItem &item : at.item->items) {
+                std::vector<std::string> path = at.path;
+                path.push_back(item.id);
+                if (item.isSubmenu()) {
+                    if (item.enabled) {
+                        next.push_back({&item, path, at.first});
+                    }
+                    continue;
+                }
+                if (item.shortcut != shortcut || !item.enabled || !choosable(item) || item.gap) {
+                    continue;
+                }
+                clearRefused();
+                if (item.control.type == ControlType::Pull) {
+                    aim(at.first); // destructive: only the pull runs it (rule 2.14)
+                } else if (item.isFlip() || item.control.type == ControlType::None) {
+                    clearFailure();
+                    run(item, path, false);
+                } else {
+                    continue; // a control opens in its pie's place, which is not open
+                }
+                return true;
+            }
+        }
+        level = std::move(next);
+    }
     return false;
 }
 
@@ -926,11 +978,27 @@ void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool st
         return;
     }
     if (item.isFlip()) {
+        run(item, pathTo(slice), stroke);
+        return;
+    }
+    if (opensInPlace(item, m_levels.size())) {
+        openInPlace(slice);
+        return;
+    }
+    if (item.isSubmenu()) {
+        openSubmenu(slice, at);
+        return;
+    }
+    run(item, pathTo(slice), stroke);
+}
+
+void PieStateMachine::run(const MenuItem &item, const std::vector<std::string> &path, bool stroke)
+{
+    if (item.isFlip()) {
         // The slice is a switch: a click or a key flips it and the pie stays
         // open; a stroke that ends on it flips it and closes (rule 2.26).
         auto &flip = const_cast<MenuItem &>(item); // m_menu is ours; levels point into it.
         flip.checked = !flip.checked;
-        const std::vector<std::string> path = pathTo(slice);
         const MenuItem flipped = flip;
         const auto summons = m_summons;
         if (m_cb.toggled) {
@@ -946,15 +1014,6 @@ void PieStateMachine::choose(std::size_t slice, std::optional<Point> at, bool st
         }
         return;
     }
-    if (opensInPlace(item, m_levels.size())) {
-        openInPlace(slice);
-        return;
-    }
-    if (item.isSubmenu()) {
-        openSubmenu(slice, at);
-        return;
-    }
-    const std::vector<std::string> path = pathTo(slice);
     const MenuItem chosen = item; // close() may be followed by a new summon.
     const auto summons = m_summons;
     if (chosen.action.stays) {

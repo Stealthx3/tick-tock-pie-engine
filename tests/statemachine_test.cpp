@@ -2022,6 +2022,63 @@ private Q_SLOTS:
         QCOMPARE(rec.activated.size(), 1u);
     }
 
+    // A shortcut of a slice further in works from the first ring (rules 1.11,
+    // 2.34; the maintainer, 2026-12-18), without opening anything on the way.
+    void quickSelectReachesInside()
+    {
+        const auto leaf = [](const char *id, const char *shortcut) {
+            MenuItem i;
+            i.id = i.label = id;
+            i.shortcut = shortcut;
+            i.action.type = "t";
+            return i;
+        };
+        Menu menu;
+        menu.root.id = menu.root.label = "file";
+        MenuItem edit, remove, view, more, off;
+        edit.id = edit.label = "edit";
+        edit.items = {leaf("cut", "Ctrl+X"), leaf("rename", "F2")};
+        remove.id = remove.label = "remove";
+        remove.items = {leaf("trash", "Del"), leaf("delete", "Shift+Del")};
+        for (MenuItem &i : remove.items) {
+            i.control.type = ControlType::Pull;
+        }
+        view.id = view.label = "view";
+        view.items = {leaf("hidden", "Ctrl+H")};
+        view.items[0].control.type = ControlType::Flip;
+        off.id = off.label = "off";
+        off.enabled = false;
+        off.items = {leaf("gone", "Ctrl+G")};
+        more.id = more.label = "more";
+        more.items = {leaf("cut", "Ctrl+X"), leaf("zip", "Ctrl+Z")};
+        more.items[1].enabled = false;
+        menu.root.items = {edit, remove, view, off, more};
+        Recorder rec;
+        Callbacks callbacks = rec.callbacks();
+        std::vector<std::vector<std::string>> toggled;
+        callbacks.toggled = [&](const std::vector<std::string> &path, const MenuItem &, bool) {
+            toggled.push_back(path);
+        };
+        PieStateMachine pie({}, callbacks);
+        pie.setControlsAvailable(true);
+        pie.summon(menu, {960, 540}, screen, Mode::NodeChain, false);
+        // A switch flips and the pie stays, at the level it was.
+        QVERIFY(pie.quickSelect("Ctrl+H"));
+        QVERIFY(pie.isOpen() && pie.levels().size() == 1);
+        QCOMPARE(toggled, (std::vector<std::vector<std::string>>{{"view", "hidden"}}));
+        // What has to be pulled is only pointed at (rule 2.14).
+        QVERIFY(pie.quickSelect("Del"));
+        QVERIFY(pie.isOpen() && rec.activated.empty());
+        QCOMPARE(pie.aimed().value_or(9), 1u);
+        // Nothing dimmed, nor anything in a dimmed slice, nor one nobody has.
+        QVERIFY(!pie.quickSelect("Ctrl+G") && !pie.quickSelect("Ctrl+Z") && !pie.quickSelect("F5"));
+        // Run from where it is in its category, not from what More repeats.
+        QVERIFY(pie.quickSelect("Ctrl+X"));
+        QVERIFY(!pie.isOpen());
+        QCOMPARE(rec.activated.size(), 1u);
+        QCOMPARE(rec.activated.front(), (std::vector<std::string>{"edit", "cut"}));
+    }
+
     void zoomKeepsDirections()
     {
         PieStateMachine pie;

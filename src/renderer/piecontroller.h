@@ -547,6 +547,8 @@ public:
     QString hubAccessibleDescription() const;
     /// How to flip a switch, in the words of the input in use.
     QString flipHint() const;
+    /// `line` with the aimed slice's shortcut after it (rule 2.34).
+    QString withShortcut(const QString &line) const;
     /// The hub counts what is on: a pie of switches whose root has no line.
     bool countsSwitches() const;
     QString hubIcon() const;
