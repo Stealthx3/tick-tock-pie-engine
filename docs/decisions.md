@@ -5,6 +5,18 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-18: a submenu opens where it was clicked
+
+The maintainer, on the file pie proposal (change 1, "The next pie opens where you clicked"), approved with the pictures and relayed by the integration session. It holds for every pie with submenus.
+
+Before, the engine moved a submenu away from its parent until the parent's node was clear of it: 204 px from a whole pie's middle, 290 px from a hollow ring's, where the rule meant for the Timepiece's clock applied too. The action straight on was then the farthest one (Copy in the file pie: 231 px after the click on Edit; now 60 px, as every slice).
+
+**Built as:** the submenu's hub is at the click or the release. The parent's node makes room instead (`PieStateMachine::nodePosition()`): beside the new ring, on the side it came from, on screen and clear of the other nodes. The parent itself does not move, so Back finds it where it was. From the keys, and from child rings, a submenu still opens past the rim in the slice's direction. A pie anchored on a host's widget (The Timepiece's clock) keeps its submenus clear of the widget, at every level now; a hollow ring's content is no such widget. A reel or a control opened from a hollow ring takes the ring's place, instead of jumping 375 px to its side.
+
+A double-click on a slice lands its second press on the new hub. That is no click on the hub: home opens only once the pointer has left the hub.
+
+Near an edge the edge rule still decides (rule 1.6): a submenu clicked too close to one opens as a fan there.
+
 ## 2026-12-16: a control has its own zoom
 
 The maintainer, on round 30, relayed by the integration session: "Zoom values for controls should only affect the control that's been zoomed, not the pie." And: "A-Z reel zoom is still incredibly laggy".

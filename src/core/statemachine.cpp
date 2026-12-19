@@ -112,6 +112,7 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
     m_refused.reset();
     m_backAimed = false;
     m_hubAimed = false;
+    m_openedUnderPointer = false;
     m_hubArmed = false;
     // Opening a control resets every held press (rule 2.7).
     m_pressed = buttonHeld && !root.inPlace;
@@ -236,7 +237,9 @@ PieGeometry PieStateMachine::inPlaceAt(std::size_t i, Point at, double zoom, std
     // ten): clear of the host's widget and band like a submenu beside it
     // (LW-70; timepiece#136): its rim and overhang off the widget's
     // circle and the host's rect, the shortest clear way, on screen.
-    if (m_anchor && m_levels[0].geometry.form != PieForm::List) {
+    // A hollow ring's content is no widget to keep off: what opens from the
+    // ring takes the ring's place.
+    if (m_anchor && !m_anchor->hollow && m_levels[0].geometry.form != PieForm::List) {
         const Point c = besideAnchor(g.center, room ? room->most() * zoom : g.radius + m_metrics.rimOverhang * zoom);
         if (c.x != g.center.x || c.y != g.center.y) {
             g = layoutInPlace(form, slices, enabled, c, m_screen, zoom, m_metrics, room);
@@ -323,7 +326,8 @@ PieGeometry PieStateMachine::layoutUnspaced(std::size_t i, Point at) const
         return ring;
     }
     const Anchor *anchor = i == 0 && m_anchor ? &*m_anchor : nullptr;
-    if (i == 1 && m_anchor && m_mode == Mode::NodeChain && !m_levels[0].inPlace && m_levels[0].geometry.form != PieForm::List) {
+    if (i >= 1 && m_anchor && !m_anchor->hollow && m_mode == Mode::NodeChain && !m_levels[i - 1].inPlace && i < m_metrics.maxPieDepth
+        && m_levels[0].geometry.form != PieForm::List) {
         at = besideAnchor(at, (m_metrics.radius + m_metrics.rimOverhang) * m_zoom);
     }
     PieGeometry g = layoutLevel(item.items.size(), enabled, at, m_screen, m_zoom, i, 0, m_metrics, nullptr, anchor);
@@ -401,9 +405,6 @@ void PieStateMachine::relayout()
 {
     for (std::size_t i = 0; i < m_levels.size(); ++i) {
         Point at = m_levels[i].openedAt;
-        if (i > 0 && m_mode == Mode::NodeChain && m_levels[i].placedByPointer) {
-            at = clearOfParent(i, at); // the clear distance grows with the zoom
-        }
         if (i > 0 && (m_levels[i].inPlace || m_levels[i - 1].inPlace)) {
             at = m_levels[i - 1].geometry.center; // In the place of the pie it replaced.
         } else if (m_mode == Mode::NodeChain && i > 0 && !m_levels[i].placedByPointer && m_levels[i - 1].geometry.form != PieForm::List) {
@@ -431,8 +432,7 @@ PieStateMachine::Target PieStateMachine::targetAt(Point p) const
     // level wins: a node under it is not a target there.
     if (m_mode == Mode::NodeChain && !covers(m_levels.back().geometry, p)) {
         for (std::size_t i = 0; i + 1 < m_levels.size(); ++i) {
-            const PieGeometry &g = m_levels[i].geometry;
-            if (isNode(i) && distance(g.center, p) <= m_metrics.nodeRadius * m_zoom) {
+            if (isNode(i) && distance(nodePosition(i), p) <= m_metrics.nodeRadius * m_zoom) {
                 return {Target::Kind::ParentNode, i};
             }
         }
@@ -508,6 +508,7 @@ void PieStateMachine::pointerMoved(Point p)
     // only once the pointer has left it since (the Timepiece's walk; rule
     // 1.12: releasing in the hub without aiming leaves the pie open).
     if (t.kind != Target::Kind::Hub) {
+        m_openedUnderPointer = false;
         m_hubArmed = true;
     }
     const bool hubAimed = m_hubArmed && t.kind == Target::Kind::Hub && leadsHome && (!g.hollow || distance(g.center, p) <= g.homeDotRadius);
@@ -586,7 +587,9 @@ void PieStateMachine::pointerReleased(Point p)
             // 2.32); the rest of the opening is the content, so a click there
             // leaves the pie open.
             const PieGeometry &g = m_levels.back().geometry;
-            if (!m_summonPress && (!g.hollow || distance(g.center, p) <= g.homeDotRadius)) {
+            // Nor is the second press of a double-click on the slice that
+            // opened this level under the pointer.
+            if (!m_summonPress && !m_openedUnderPointer && (!g.hollow || distance(g.center, p) <= g.homeDotRadius)) {
                 home();
             }
             return;
@@ -987,7 +990,7 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
         // Where the stroke ended, or, from a key or a list, past the rim in
         // the slice's direction (PLACEHOLDER).
         if (at) {
-            next.openedAt = *at; // kept clear of the parent's node in layout (clearOfParent())
+            next.openedAt = *at; // the parent's node makes room (nodePosition())
             next.placedByPointer = true;
         } else if (parent.form == PieForm::List) {
             next.openedAt = {parent.center.x + parent.width, parent.center.y + rowTop(parent, slice)};
@@ -1005,11 +1008,12 @@ void PieStateMachine::openSubmenu(std::size_t slice, std::optional<Point> at)
     }
     m_levels.push_back(next);
     const std::size_t i = m_levels.size() - 1;
-    m_levels.back().geometry = layoutFor(i, next.placedByPointer ? clearOfParent(i, next.openedAt) : next.openedAt);
+    m_levels.back().geometry = layoutFor(i, next.openedAt);
     m_aimed.reset();
     m_refused.reset();
     m_backAimed = false;
     m_hubAimed = false;
+    m_openedUnderPointer = next.placedByPointer;
     m_hubArmed = false;
     // The stroke continues from the new hub: releasing there keeps it open.
     m_pressTarget = {Target::Kind::Hub, 0};
@@ -1031,6 +1035,7 @@ void PieStateMachine::openInPlace(std::size_t slice)
     m_refused.reset();
     m_backAimed = false;
     m_hubAimed = false;
+    m_openedUnderPointer = false;
     m_hubArmed = false;
     adoptControlZoom();
     // Opening a control resets every held button, stroke or press (rule 2.7).
@@ -1103,21 +1108,69 @@ Point PieStateMachine::besideAnchor(Point at, double reach) const
     return c;
 }
 
-Point PieStateMachine::clearOfParent(std::size_t i, Point at) const
+Point PieStateMachine::nodePosition(std::size_t level) const
 {
-    // A click inside the parent's band would open the submenu so close that
-    // the parent's node sat inside its ring, on the slice facing back: a press
-    // there would go back instead (tick-tock-windows' finding with category
-    // submenus). Keep the parent node clear of the new ring: at least a pie
-    // radius and two node radii away at this zoom, further out along the same
-    // direction. Against a screen edge the layout may still pull the ring back
-    // over the node; then the newest level wins there (targetAt()).
-    const PieGeometry &parent = m_levels[i - 1].geometry;
-    const double clear = (m_metrics.radius + 2 * m_metrics.nodeRadius) * m_zoom;
-    if (parent.form == PieForm::List || m_levels[i - 1].inPlace || distance(parent.center, at) >= clear) {
-        return at;
+    const Point own = m_levels[level].geometry.center;
+    if (m_mode != Mode::NodeChain || !isNode(level)) {
+        return own;
     }
-    return pointAt(parent.center, angleOf(parent.center, at), clear);
+    // A pie anchored on a host's widget: the widget stands for the node, and
+    // its submenus keep clear of it (besideAnchor()).
+    if (level == 0 && m_anchor && !m_anchor->hollow) {
+        return own;
+    }
+    const PieGeometry &front = m_levels.back().geometry;
+    if (front.form == PieForm::List) {
+        return own; // the list's rows win over a node under it (targetAt())
+    }
+    const double node = m_metrics.nodeRadius * m_zoom;
+    const double rim = front.radius + m_metrics.rimOverhang * m_zoom;
+    // Nearest the newest level first: each node keeps off the ones before it.
+    std::vector<Point> placed;
+    Point at = own;
+    for (std::size_t i = m_levels.size() - 1; i-- > level;) {
+        at = m_levels[i].geometry.center;
+        if (!isNode(i)) {
+            continue;
+        }
+        const auto free = [&](Point p, double clear) {
+            if (distance(p, front.center) < clear - 1e-6) {
+                return false;
+            }
+            return std::none_of(placed.begin(), placed.end(), [&](Point other) {
+                return distance(p, other) < 2 * node - 1e-6;
+            });
+        };
+        const auto onScreen = [&](Point p) {
+            return p.x >= m_screen.x + node && p.x <= m_screen.x + m_screen.width - node && p.y >= m_screen.y + node
+                && p.y <= m_screen.y + m_screen.height - node;
+        };
+        const bool host = i == 0 && m_anchor && !m_anchor->hollow;
+        if (!host && !free(at, rim + node)) {
+            // Beside the newest level, as near as can be to the side the node
+            // is on: a node's width off the rim, round it, then further out.
+            const double back = distance(at, front.center) > 1 ? angleOf(front.center, at) : 180;
+            const double beside = front.radius + 2 * node;
+            for (int ring = 0; ring < 3; ++ring) {
+                std::optional<Point> found;
+                for (int step = 0; step <= 36 && !found; ++step) {
+                    for (const int side : {1, -1}) {
+                        const Point p = pointAt(front.center, back + side * step * 5, beside + ring * 2 * node);
+                        if (onScreen(p) && free(p, rim)) {
+                            found = p;
+                            break;
+                        }
+                    }
+                }
+                if (found) {
+                    at = *found;
+                    break;
+                }
+            }
+        }
+        placed.push_back(at);
+    }
+    return at;
 }
 
 bool PieStateMachine::opensInPlace(const MenuItem &item, std::size_t depth) const
@@ -1581,6 +1634,7 @@ void PieStateMachine::truncateTo(std::size_t level)
     m_refused.reset();
     m_backAimed = false;
     m_hubAimed = false;
+    m_openedUnderPointer = false;
     m_hubArmed = false;
     // Back from a control restores the pie it replaced, aimed at the control's
     // slice (rule 2.7); from a submenu, aimed at where you came from.
@@ -1619,6 +1673,7 @@ void PieStateMachine::close(CloseReason reason)
     m_refused.reset();
     m_backAimed = false;
     m_hubAimed = false;
+    m_openedUnderPointer = false;
     m_hubArmed = false;
     if (m_cb.closed) {
         m_cb.closed(reason);

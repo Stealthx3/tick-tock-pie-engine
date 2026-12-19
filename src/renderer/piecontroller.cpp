@@ -1373,16 +1373,19 @@ QVariantList PieController::buildLevels() const
         }
         // A parent node's name (audit LW-08): on the side clearest of the
         // links to the levels before and after it, just past the node.
+        // A parent in a chain is drawn at its node's place, which makes room
+        // for a submenu opened inside it; `x` and `y` are that place.
+        const Point node = newest ? g.center : m_engine.nodePosition(i);
         double nodeLabelAngleDeg = 180;
-        Point nodeLabel = pointAt(g.center, 180, m_engine.metrics().nodeRadius * m_engine.zoom() * 1.25);
+        Point nodeLabel = pointAt(node, 180, m_engine.metrics().nodeRadius * m_engine.zoom() * 1.25);
         if (!newest && g.form != PieForm::List) {
             std::vector<double> links;
             if (i > 0) {
-                links.push_back(angleOf(g.center, levels[i - 1].geometry.center));
+                links.push_back(angleOf(node, m_engine.nodePosition(i - 1)));
             }
-            links.push_back(angleOf(g.center, levels[i + 1].geometry.center));
+            links.push_back(angleOf(node, i + 2 == levels.size() ? levels[i + 1].geometry.center : m_engine.nodePosition(i + 1)));
             nodeLabelAngleDeg = nodeLabelAngle(links);
-            nodeLabel = pointAt(g.center, nodeLabelAngleDeg, m_engine.metrics().nodeRadius * m_engine.zoom() * 1.25);
+            nodeLabel = pointAt(node, nodeLabelAngleDeg, m_engine.metrics().nodeRadius * m_engine.zoom() * 1.25);
         }
         QVariantList slices;
         for (const SliceGeometry &s : g.slices) {
@@ -1469,8 +1472,8 @@ QVariantList PieController::buildLevels() const
                                   {QStringLiteral("aimed"), newest && m_engine.backAimed()},
                                   {QStringLiteral("chosen"), false}};
         }
-        out << QVariantMap{{QStringLiteral("x"), g.center.x - m_screen.x()},
-                           {QStringLiteral("y"), g.center.y - m_screen.y()},
+        out << QVariantMap{{QStringLiteral("x"), node.x - m_screen.x()},
+                           {QStringLiteral("y"), node.y - m_screen.y()},
                            {QStringLiteral("form"), int(g.form)},
                            {QStringLiteral("spanStart"), g.spanStart},
                            {QStringLiteral("span"), g.span},
