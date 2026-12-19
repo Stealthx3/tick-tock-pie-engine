@@ -17,6 +17,7 @@
 #include <QStandardPaths>
 #include <QTest>
 #include <QGuiApplication>
+#include <QKeySequence>
 #include <QScreen>
 #include <QImage>
 #include <QTemporaryDir>
@@ -148,6 +149,43 @@ private Q_SLOTS:
         QCOMPARE(activated.at(0).at(2).toMap().value(QStringLiteral("window")).toString(), QStringLiteral("41aa"));
         QVERIFY(!pie->property("open").toBool());
     }
+
+    // The aimed slice's shortcut shows in the hub, under its name (rule 2.34),
+    // after its line if it has one; at rest, and on a slice with none, nothing.
+    void theHubTeachesShortcuts()
+    {
+        QQmlEngine engine;
+        engine.addImportPath(QStringLiteral(QML_IMPORT_DIR));
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            PieController {
+                screen: Qt.rect(0, 0, 1280, 800)
+                function open() {
+                    return summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 2, menu: { id: "edit", label: "Edit", items: [
+                        { id: "copy", label: "Copy", shortcut: "Ctrl+C", action: { type: "t" } },
+                        { id: "rename", label: "Rename", description: "In place", shortcut: "F2", action: { type: "t" } },
+                        { id: "cut", label: "Cut", action: { type: "t" } } ] } }), 640, 400, PieController.NodeChain, false, false)
+                }
+            }
+        )", QUrl(QStringLiteral("file:///shortcuts_test.qml")));
+        QScopedPointer<QObject> pie(component.create());
+        QVERIFY2(pie, qPrintable(component.errorString()));
+        QVariant ok;
+        QVERIFY(QMetaObject::invokeMethod(pie.data(), "open", Q_RETURN_ARG(QVariant, ok)));
+        QVERIFY(ok.toBool());
+        QCOMPARE(pie->property("hubDescription").toString(), QString());
+        const QString copy = QKeySequence(Qt::CTRL | Qt::Key_C).toString(QKeySequence::NativeText);
+        QMetaObject::invokeMethod(pie.data(), "step", Q_ARG(int, 1));
+        QCOMPARE(pie->property("hubDescription").toString(), copy);
+        QCOMPARE(pie->property("hubAccessibleDescription").toString(), copy);
+        QMetaObject::invokeMethod(pie.data(), "step", Q_ARG(int, 1));
+        QCOMPARE(pie->property("hubDescription").toString(), QStringLiteral("In place · F2"));
+        QMetaObject::invokeMethod(pie.data(), "step", Q_ARG(int, 1));
+        QCOMPARE(pie->property("hubDescription").toString(), QString());
+    }
+
 
     // The Back slice of a child pie is off for now (removed by the
     // maintainer, 2026-12-01): a child pie's slices are its items alone.

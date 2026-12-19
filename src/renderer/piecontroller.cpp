@@ -16,6 +16,7 @@
 
 #include <QFont>
 #include <QGuiApplication>
+#include <QKeySequence>
 #include <QMetaMethod>
 #include <QScreen>
 #include <QVariantAnimation>
@@ -779,7 +780,21 @@ QString PieController::hubDescription() const
     if (const MenuItem *aimed = m_engine.aimedItem(); aimed && aimed->isFlip() && aimed->description.empty()) {
         return flipHint();
     }
-    return q(m_engine.hubDescription());
+    return withShortcut(q(m_engine.hubDescription()));
+}
+QString PieController::withShortcut(const QString &line) const
+{
+    // Shortcuts are taught, not listed (rule 2.34): the aimed slice's shows in
+    // the hub, under its name, as the person's keyboard calls its keys.
+    const MenuItem *aimed = m_engine.aimedItem();
+    if (!aimed || aimed->shortcut.empty() || !m_engine.actionError().empty()) {
+        return line;
+    }
+    const QString keys = QKeySequence(q(aimed->shortcut), QKeySequence::PortableText).toString(QKeySequence::NativeText);
+    if (keys.isEmpty()) {
+        return line;
+    }
+    return line.isEmpty() ? keys : line + QStringLiteral(" · ") + keys;
 }
 QString PieController::notAvailable()
 {
@@ -830,7 +845,7 @@ QString PieController::hubAccessibleDescription() const
         || (aimed && aimed->isFlip() && aimed->description.empty() && !aimed->accessibleDescription)) {
         return hubDescription(); // as drawn
     }
-    return q(m_engine.hubSpokenDescription());
+    return withShortcut(q(m_engine.hubSpokenDescription()));
 }
 QString PieController::hubIcon() const
 {

@@ -49,6 +49,8 @@ The maintainer, relayed by the integration session, quoted: "Accept small icons,
 
 ## 2026-12-04, evening: icons, not labels, in slices
 
+**Replaced in part on 2026-12-18** (the maintainer, the file pie proposal, change 5, approved with the pictures): in a hollow ring, whose hub's text is on a plate below it, the aimed slice's name stands beside the slice, in the pill with its icon; the plate names the target until then. Slices still carry icons only, and a pie with its hub in the middle names its slice there. Drawn by tick-tock-themes (its `docs/status/2026-12-18-name-at-slice.md`).
+
 The maintainer, relayed by the integration session, quoted: "Remove the text labels that show up under icons when highlighting them in the pie slices. Leave them present in the hub when highlighted, and as the fallback. Ensure that icon scaling is such so that they dynamically scale so that they are not cut off within skinnier slices."
 
 **Built as:** each slice map carries its icon box (`iconX`, `iconY`, `iconRadius`, `iconSize`; core `iconBox()`), the largest upright square inside the slice's annular sector; `PieIcon` draws an icon name or file; PlaceholderLook shows the icon at no more than `iconSize` and the label only when there is no icon (`docs/looks.md`). ThemedLook is changed by tick-tock-themes.
