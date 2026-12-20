@@ -912,7 +912,7 @@ private Q_SLOTS:
             // Reachable in at least one direction: the rotating pull turns
             // Close toward the pointer (decision 17 refined, 2026-12-10).
             const double farthest = std::hypot(std::max(g.center.x, small.width - g.center.x), std::max(g.center.y, small.height - g.center.y));
-            QVERIFY2(farthest >= g.radius + 110, // tick-tock-controls' notch
+            QVERIFY2(farthest >= g.radius + 150, // tick-tock-controls' notch
                      qPrintable(QStringLiteral("slice %1: centre %2,%3").arg(slice).arg(g.center.x).arg(g.center.y)));
         }
     }
@@ -1267,7 +1267,7 @@ private Q_SLOTS:
             pie.summon(m, at, screen, Mode::NodeChain, false, false, zoom);
             const PieGeometry &g = pie.levels().back().geometry;
             QCOMPARE(int(g.form), int(PieForm::Full)); // a pull no longer makes it a fan
-            const double notchFrom = g.radius + 110 * zoom; // tick-tock-controls' notch
+            const double notchFrom = g.radius + 150 * zoom; // tick-tock-controls' notch
             QVERIFY(g.center.y + notchFrom > screen.height); // straight down: off screen
             // Pulled upward: the slice turns up, and its notch lies on screen.
             QVERIFY(pie.setPullAngle(2, 0));
