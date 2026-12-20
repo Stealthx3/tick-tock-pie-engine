@@ -398,20 +398,23 @@ private Q_SLOTS:
         }
     }
 
-    // A pull's notch, 110 px past the rim at zoom 1 (tick-tock-controls, the
-    // maintainer, 2026-12-16), is reachable on screen in at least one
+    // A pull's notch, 150 px past the rim at zoom 1 (tick-tock-controls, the
+    // maintainer, 2026-12-20), is reachable on screen in at least one
     // direction: pies, edge and corner fans and hollow rings, wherever they
-    // open, at every zoom, on the laptop's, a common and the maintainer's
-    // screen. Since the rotating pull (decision 17 refined, 2026-12-10) the
+    // open, on the smallest, a laptop's, a common and the maintainer's screen.
+    // Whole up to zoom 2.5 there; above it tick-tock-controls brings the notch in
+    // to the farthest corner of the screen, never nearer than 48 px times the
+    // zoom, which has room at every zoom. Since the rotating pull (decision 17 refined, 2026-12-10) the
     // ring turns the pulled slice toward the pointer, so one is enough and
     // nothing is kept free for it.
     void pullNotchReachableInOneDirection()
     {
-        const double notch = 110;
-        for (const Rect &on : {Rect{0, 0, 1366, 768}, screen, Rect{0, 0, 2752, 1152}}) {
+        const double notch = 150, least = 48; // PullSettings: notchDistance, minNotchDistance
+        for (const Rect &on : {Rect{0, 0, 1280, 800}, Rect{0, 0, 1366, 768}, screen, Rect{0, 0, 2752, 1152}}) {
             const auto reachable = [&](const PieGeometry &g, double z) {
+                const double out = z <= 2.5 ? notch : least;
                 const double farthest = std::hypot(std::max(g.center.x, on.width - g.center.x), std::max(g.center.y, on.height - g.center.y));
-                return farthest >= g.radius + notch * z - 1e-9;
+                return farthest >= g.radius + out * z - 1e-9;
             };
             for (double z : {0.5, 0.8, 1.0, 1.25, 2.0, 2.5, 3.0}) {
                 for (double fx : {0.0, 0.04, 0.1, 0.14, 0.3, 0.5, 0.7, 0.86, 0.9, 0.96, 1.0}) {

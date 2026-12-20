@@ -264,10 +264,11 @@ void placeOnScreen(PieGeometry &g, Point at, const Rect &screen, double zoom, co
         }
     }
 
-    // A pull's notch (tick-tock-controls: 110 px past the rim at zoom 1)
+    // A pull's notch (tick-tock-controls: 150 px past the rim at zoom 1)
     // stays reachable in at least one direction: the screen corner farthest
     // from the centre is at least half the screen's diagonal away, which holds
-    // it at every zoom on any screen of 1366 x 768 or more (geometry_test's
+    // all of it up to zoom 2.5 on any screen of 1280 x 800 or more; above that
+    // tick-tock-controls brings the notch in to that corner (geometry_test's
     // pullNotchReachableInOneDirection).
 }
 
