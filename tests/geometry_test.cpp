@@ -567,7 +567,7 @@ private Q_SLOTS:
                     // Room for the name and the second line (2026-12-22),
                     // and no narrower than the one-line box was (1.5 hubs).
                     QVERIFY2(box.height >= 0.58 * g.hubRadius - 1e-9, qPrintable(where));
-                    QVERIFY2(box.width >= 1.49 * g.hubRadius, qPrintable(where));
+                    QVERIFY2(box.width >= 1.49 * g.hubRadius, qPrintable(where + QStringLiteral(" width %1 hubs, span %2 from %3").arg(box.width / g.hubRadius).arg(g.span).arg(g.spanStart)));
                     const double dir = g.spanStart + g.span / 2;
                     const Point u{std::sin(dir * M_PI / 180), -std::cos(dir * M_PI / 180)};
                     for (const double dx : {-box.width / 2, box.width / 2}) {

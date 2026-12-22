@@ -517,7 +517,9 @@ HubTextBox hubTextBox(const PieGeometry &g)
                 for (const double dy : {-t / 2, t / 2}) {
                     const Point q{c.x + dx, c.y + dy};
                     const double along = (q.x - g.center.x) * u.x + (q.y - g.center.y) * u.y;
-                    if (distance(q, g.center) > reach || along < m) {
+                    // (A rounding hair's grace: the lowest place puts the
+                    // near edge exactly on the margin.)
+                    if (distance(q, g.center) > reach || along < m - 1e-9 * h) {
                         return false;
                     }
                 }
