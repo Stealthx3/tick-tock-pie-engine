@@ -4,13 +4,13 @@
 
 ## What changed
 
-- `hubTextBox()` for an edge fan: the box is now 0.58 hub radii tall (was 0.5), room for the name and one line of the description at the look's sizes (Ember: 12 px name, 10 px line at zoom 1). It sits closer to the diameter (margin 0.03 hub radii, was 0.08) and reaches nearer the hub's edge (0.97, was 0.95), so it stays as wide as the one-line box was (about 1.51 hub radii). PLACEHOLDER factors.
+- `hubTextBox()` for an edge fan: the box is now 0.58 hub radii tall (was 0.5), room for the name and one line of the description at the look's sizes (Ember: 12 px name, 10 px line at zoom 1). It sits closer to the diameter (margin 0.03 hub radii, was 0.08) and reaches nearer the hub's edge (0.97, was 0.95), so it is no narrower than the one-line box was (about 1.51 hub radii in a fan facing up or down; 0.89, was 0.84, facing sideways). PLACEHOLDER factors.
 - Nothing else: looks that fit their text to `hubTextWidth`/`hubTextHeight` (Ember's ThemedLook does, since #95) now have room for the second line; a long name still takes the box first.
 - Corner fans keep their box (already two lines, #95).
 
 ## Tests
 
-- `geometry`: the edge fan's box is at least 0.58 hub radii tall and 1.49 wide, at four edges, three zooms, summoned and anchored, and still wholly inside the visible half.
+- `geometry`: the edge fan's box is at least 0.58 hub radii tall and no narrower than the one-line box was (1.49 hub radii facing up or down, 0.84 sideways), at four edges, three zooms, summoned and anchored, and still wholly inside the visible half.
 - Pictures, from tick-tock-timepiece's e2e cases built against this branch on the Dell: the removable devices fan (`fan-second-line.png`) and the Volume fan (`fan-second-line-volume.png`), in the maintainer's Planning folder.
 
 ## Open points
