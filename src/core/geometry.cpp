@@ -525,8 +525,10 @@ HubTextBox hubTextBox(const PieGeometry &g)
             return true;
         };
         double bestW = 0, bestD = m + t / 2;
+        // From the lowest the box can sit (its near edge on the margin),
+        // where an upright box in a half disc is widest, outwards.
         for (int k = 0; k <= 48; ++k) {
-            const double d = m + reach * k / 48.0;
+            const double d = m + t / 2 + reach * k / 48.0;
             double lo = 0, hi = 2 * reach;
             for (int it = 0; it < 30; ++it) {
                 const double mid = (lo + hi) / 2;
