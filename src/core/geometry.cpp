@@ -500,9 +500,15 @@ HubTextBox hubTextBox(const PieGeometry &g)
         // just inside the hub. The box is upright whatever way the fan faces,
         // so find the widest one along the fan's centre line (themes' check on
         // XC-1: a box as wide as the hub ran off a left or right edge).
-        const double m = 0.08 * h;
-        const double t = 0.5 * h; // two lines at the look's sizes (PLACEHOLDER)
-        const double reach = 0.95 * h;
+        // Tall enough for the name and a second line, the hub's description,
+        // as a round pie's hub has (the maintainer, 2026-12-22: "a second
+        // line in fan hubs, for every fan"): a 12 px name and a 10 px line at
+        // zoom 1 in Ember. Kept as wide as the one-line box was by sitting
+        // closer to the diameter and reaching nearer the hub's edge.
+        // PLACEHOLDER factors.
+        const double m = 0.03 * h;
+        const double t = 0.58 * h;
+        const double reach = 0.97 * h;
         const double dir = g.spanStart + g.span / 2;
         const Point u{std::sin(dir * degToRad), -std::cos(dir * degToRad)};
         const auto fits = [&](double d, double w) {

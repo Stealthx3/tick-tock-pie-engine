@@ -312,7 +312,8 @@ void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Me
 void fitArcOnScreen(PieGeometry &arc, const PieGeometry &base, const Rect &screen, double reach);
 
 /// Where the hub's text goes, and how big it may be, so it is never cut: a
-/// whole hub's middle; in an edge fan the visible half; in a corner fan,
+/// whole hub's middle; in an edge fan the visible half, two lines tall (the
+/// name and the description, as a round pie's hub); in a corner fan,
 /// whose apex sits in the screen's corner and whose hub is cut to a quarter
 /// (XC-1), a box of two lines wholly inside that quarter. Logical px, zoom
 /// applied. Looks wrap or elide their text to `width`.
