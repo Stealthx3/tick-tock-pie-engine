@@ -500,9 +500,15 @@ HubTextBox hubTextBox(const PieGeometry &g)
         // just inside the hub. The box is upright whatever way the fan faces,
         // so find the widest one along the fan's centre line (themes' check on
         // XC-1: a box as wide as the hub ran off a left or right edge).
-        const double m = 0.08 * h;
-        const double t = 0.5 * h; // two lines at the look's sizes (PLACEHOLDER)
-        const double reach = 0.95 * h;
+        // Tall enough for the name and a second line, the hub's description,
+        // as a round pie's hub has (the maintainer, 2026-12-22: "a second
+        // line in fan hubs, for every fan"): a 12 px name and a 10 px line at
+        // zoom 1 in Ember. Kept as wide as the one-line box was by sitting
+        // closer to the diameter and reaching nearer the hub's edge.
+        // PLACEHOLDER factors.
+        const double m = 0.03 * h;
+        const double t = 0.58 * h;
+        const double reach = 0.97 * h;
         const double dir = g.spanStart + g.span / 2;
         const Point u{std::sin(dir * degToRad), -std::cos(dir * degToRad)};
         const auto fits = [&](double d, double w) {
@@ -511,7 +517,9 @@ HubTextBox hubTextBox(const PieGeometry &g)
                 for (const double dy : {-t / 2, t / 2}) {
                     const Point q{c.x + dx, c.y + dy};
                     const double along = (q.x - g.center.x) * u.x + (q.y - g.center.y) * u.y;
-                    if (distance(q, g.center) > reach || along < m) {
+                    // (A rounding hair's grace: the lowest place puts the
+                    // near edge exactly on the margin.)
+                    if (distance(q, g.center) > reach || along < m - 1e-9 * h) {
                         return false;
                     }
                 }
@@ -519,8 +527,10 @@ HubTextBox hubTextBox(const PieGeometry &g)
             return true;
         };
         double bestW = 0, bestD = m + t / 2;
+        // From the lowest the box can sit (its near edge on the margin),
+        // where an upright box in a half disc is widest, outwards.
         for (int k = 0; k <= 48; ++k) {
-            const double d = m + reach * k / 48.0;
+            const double d = m + t / 2 + reach * k / 48.0;
             double lo = 0, hi = 2 * reach;
             for (int it = 0; it < 30; ++it) {
                 const double mid = (lo + hi) / 2;

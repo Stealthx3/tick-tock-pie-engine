@@ -565,6 +565,14 @@ private Q_SLOTS:
                     const QString where = QStringLiteral("zoom %1 at %2,%3%4").arg(z).arg(at.x).arg(at.y).arg(anchored ? QStringLiteral(" anchored") : QString());
                     QVERIFY2(box.width > 0.6 * g.hubRadius, qPrintable(where));
                     const double dir = g.spanStart + g.span / 2;
+                    // Room for the name and the second line (2026-12-22),
+                    // and no narrower than the one-line box was: about 1.49
+                    // hubs in a fan facing up or down, 0.84 facing sideways
+                    // (the upright box's width runs along the radius there).
+                    QVERIFY2(box.height >= 0.58 * g.hubRadius - 1e-9, qPrintable(where));
+                    const bool sideways = std::fabs(std::sin(dir * M_PI / 180)) > 0.5;
+                    QVERIFY2(box.width >= (sideways ? 0.84 : 1.49) * g.hubRadius,
+                             qPrintable(where + QStringLiteral(" width %1 hubs, span %2 from %3").arg(box.width / g.hubRadius).arg(g.span).arg(g.spanStart)));
                     const Point u{std::sin(dir * M_PI / 180), -std::cos(dir * M_PI / 180)};
                     for (const double dx : {-box.width / 2, box.width / 2}) {
                         for (const double dy : {-box.height / 2, box.height / 2}) {
