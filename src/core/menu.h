@@ -30,7 +30,7 @@ struct Action {
     bool operator==(const Action &) const = default;
 };
 
-/// The control types (rules 2.7 to 2.16, and the music control). A slice that declares one is
+/// The control types (rules 2.7 to 2.16, the music control and the calendar). A slice that declares one is
 /// a control: it changes a value instead of running an action and closing.
 enum class ControlType {
     None, ///< A plain slice or submenu.

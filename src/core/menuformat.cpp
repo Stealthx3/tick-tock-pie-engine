@@ -203,7 +203,7 @@ bool readItem(const QJsonObject &o, const std::string &path, int version, MenuIt
             const QJsonObject c = v.toObject();
             const std::string name = str(c.value(QStringLiteral("type")).toString());
             if (!v.isObject() || name.empty()) {
-                r.errors.push_back(path + ": \"control\" must be an object with a \"type\", such as dial, detent-dial, flip, color-wheel, pull, reel, hub-pad or music");
+                r.errors.push_back(path + ": \"control\" must be an object with a \"type\", such as dial, detent-dial, flip, color-wheel, pull, reel, hub-pad, music or calendar");
                 ok = false;
             } else {
                 const auto type = controlTypeFromName(name);

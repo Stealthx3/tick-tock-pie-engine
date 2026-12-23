@@ -16,3 +16,9 @@
 
 - tick-tock-controls: the calendar control (its own pull request).
 - tick-tock-timepiece: the Calendar slice (its own pull request).
+
+## Review (2026-12-23, the calendar thread)
+
+- The format reader's message for a `control` without a type now names `calendar` among the types.
+- Comments that said every control but music has a binding now name the calendar too (`menu.h`, `piecontroller.cpp`); its zoom is remembered under `control/calendar`.
+- All 20 engine tests pass in `ticktock-dev:arch-plasma`.
