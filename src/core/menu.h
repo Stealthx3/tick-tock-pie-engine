@@ -42,6 +42,9 @@ enum class ControlType {
     Reel, ///< Its items spin along the rim (rule 2.15); also every level of more than eight (rule 2.21).
     HubPad, ///< Two linked values on the hub, presets as slices (rule 2.16).
     Music, ///< Whatever is playing (rule 1.5; the maintainer, 2026-12-16).
+    /// A month of days with their events, in the pie's place (the Timepiece's
+    /// Calendar slice; the maintainer, 2026-12-22).
+    Calendar,
     /// A type this engine does not know, from a menu made for a newer one: the
     /// slice keeps its place, dimmed, and is never chosen. Control::name has
     /// what the menu called it.
@@ -49,7 +52,8 @@ enum class ControlType {
 };
 
 /// The name a menu document uses for a control type ("dial", "detent-dial",
-/// "flip", "color-wheel", "pull", "reel", "hub-pad", "music"); empty for None
+/// "flip", "color-wheel", "pull", "reel", "hub-pad", "music", "calendar");
+/// empty for None
 /// and Unknown.
 std::string controlTypeName(ControlType type);
 /// The type for a name, or nothing for an unknown name.

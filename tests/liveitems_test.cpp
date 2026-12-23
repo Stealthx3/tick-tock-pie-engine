@@ -101,6 +101,22 @@ private Q_SLOTS:
     {
         QCOMPARE(controlTypeFromName("music"), std::optional(ControlType::Music));
         QCOMPARE(controlTypeName(ControlType::Music), std::string("music"));
+        // The Timepiece's Calendar (the maintainer, 2026-12-22): known, in the
+        // pie's place, with no items and no action.
+        QCOMPARE(controlTypeFromName("calendar"), std::optional(ControlType::Calendar));
+        QCOMPARE(controlTypeName(ControlType::Calendar), std::string("calendar"));
+        QVERIFY(readMenuItem(R"({"id":"c","label":"Calendar","control":{"type":"calendar"}})").item);
+        QVERIFY(!readMenuItem(R"({"id":"c","label":"Calendar","control":{"type":"calendar"},"action":{"type":"x"}})").item);
+        {
+            Pie c(R"({"id":"cal","label":"Calendar","control":{"type":"calendar"}})");
+            c.click(1);
+            QVERIFY(c.pie.controlActive());
+            QCOMPARE(c.pie.levels().back().geometry.form, PieForm::Control);
+            QVERIFY(c.activated.empty());
+            Pie none(R"({"id":"cal","label":"Calendar","control":{"type":"calendar"}})", false);
+            none.click(1);
+            QVERIFY(!none.pie.controlActive()); // nobody to draw it: dimmed
+        }
         Pie p(playing);
         p.click(1);
         QVERIFY(p.pie.controlActive());
