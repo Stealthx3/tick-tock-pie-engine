@@ -39,13 +39,13 @@ A control slice changes a value inside the pie instead of running an action and 
 
 | Field | Type | Meaning |
 |---|---|---|
-| `type` | string | `dial`, `detent-dial`, `flip`, `color-wheel`, `pull`, `reel`, `hub-pad` or `music`. Any other name: "A type this engine doesn't know" below. |
+| `type` | string | `dial`, `detent-dial`, `flip`, `color-wheel`, `pull`, `reel`, `hub-pad`, `music` or `calendar`. Any other name: "A type this engine doesn't know" below. |
 | `binding` | string | What the control is bound to, for example `output-volume`, `screen-brightness` or `output-mute` (the built-in bindings are listed in tick-tock-controls' README). Required for `dial`, `detent-dial`, `color-wheel` and `hub-pad`; optional for `flip`, where the host may handle the switch itself, and for `music`, which follows whatever is playing. |
 | `args` | object of strings | Settings for the binding, such as which player or which display. |
 
 How the engine treats each type:
 
-- **`dial`, `detent-dial`, `color-wheel`, `hub-pad`, `music`**: choosing the slice (a click, a stroke that ends on it, Enter or its shortcut) opens the control **in the pie's place**, as a pie of its own (form `Control`): it adds no node to a chain, every held press is reset, and the control runs its own input until a selection or Back. Back restores the pie, aimed at the control's slice. A crossing stroke never opens one. No items and no action.
+- **`dial`, `detent-dial`, `color-wheel`, `hub-pad`, `music`, `calendar`**: choosing the slice (a click, a stroke that ends on it, Enter or its shortcut) opens the control **in the pie's place**, as a pie of its own (form `Control`): it adds no node to a chain, every held press is reset, and the control runs its own input until a selection or Back. Back restores the pie, aimed at the control's slice. A crossing stroke never opens one. No items and no action.
 - **`reel`**: its items open as an A to Z reel in the pie's place (form `Reel`, rule 2.15). Every submenu of **more than eight** items opens the same way without declaring it (rule 2.21), down to the third level; below it a list (rule 2.23). Choosing a submenu on a reel opens it in the reel's place; Back returns to the reel.
 - **`flip`**: the slice is a switch that shows `checked`. A click, Enter or its shortcut flips it and the pie stays open; a stroke that ends on it flips it and closes the pie (rule 2.26). The engine reports every flip to the host (`toggled`), and the host reports outside changes back (`setChecked`). No items; an action is optional and is passed along with the flip.
 - **`pull`**: needs the action it confirms, and no items. The slice is pulled past the rim to a notch (rule 2.14): tick-tock-controls' `ControlHost` follows the pull and, when it is let go at the notch, calls `confirmPull`, which runs the action and closes the pie. A click, a stroke that ends on it, Enter or its shortcut only aims it (case study p. 27, interpretation). Without a control host it stays dimmed, so a destructive action never runs on a plain click.
@@ -185,6 +185,7 @@ Owners whose pies are edited in System Settings fill `layouts` with `applyPieLay
 | 2 | 2026-12-04 | Additive: `kind` on items; `"app"` makes the hub preview the aimed app's icon (rule 1.3). A version 1 reader warns and skips it. |
 | 2 | 2026-12-16 | Additive: the control type `music`. Engines before this refuse a menu that has it. |
 | 2 | 2026-12-16 | A control type the engine doesn't know no longer refuses the whole menu: that slice is dimmed, with a warning. |
+| 2 | 2026-12-23 | Additive: the control type `calendar`, a month of days with their events in the pie's place (the Timepiece's Calendar slice; the maintainer, 2026-12-22). No binding needed; `args` may name the event plugins. An engine before this dims it (2026-12-16). |
 | 2 | 2026-12-16 | Additive: `stays` in an `action`: choosing it leaves the pie open until `done()` or `done(error)`. An engine before this ignores it and closes. |
 | 2 | 2026-12-16 | No format change. `setItem(path, json)` replaces one slice of the open pie in place. |
 | 2 | 2026-12-16 | Additive: `appId` on items, the desktop file id of the app the item starts or stands for. Levels, slices and `PieController.hubAppId` carry it to looks. An engine before this warns about `appId` and skips it. |

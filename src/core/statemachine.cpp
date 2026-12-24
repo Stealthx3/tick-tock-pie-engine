@@ -1244,6 +1244,7 @@ bool PieStateMachine::opensInPlace(const MenuItem &item, std::size_t depth) cons
     case ControlType::HubPad:
     case ControlType::Reel:
     case ControlType::Music:
+    case ControlType::Calendar:
         return true;
     case ControlType::Flip:
     case ControlType::Pull:
@@ -1275,6 +1276,7 @@ bool PieStateMachine::choosable(const MenuItem &item) const
     case ControlType::ColorWheel:
     case ControlType::HubPad:
     case ControlType::Music:
+    case ControlType::Calendar:
         return m_controlsAvailable; // Nothing can draw it otherwise.
     case ControlType::Unknown:
         return false; // Nobody knows what choosing it would do.

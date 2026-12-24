@@ -39,8 +39,9 @@ void check(const MenuItem &item, const std::string &path, std::vector<std::strin
     case ControlType::Unknown: // nothing can be said about it
         break;
     case ControlType::Music:
+    case ControlType::Calendar:
         if (item.isSubmenu() || !item.action.type.empty()) {
-            problems.push_back(path + ": a music control has no items and no action");
+            problems.push_back(path + ": a " + controlTypeName(item.control.type) + " control has no items and no action");
         }
         break;
     case ControlType::Reel:
@@ -98,6 +99,7 @@ const std::pair<ControlType, const char *> controlNames[] = {
     {ControlType::Reel, "reel"},
     {ControlType::HubPad, "hub-pad"},
     {ControlType::Music, "music"},
+    {ControlType::Calendar, "calendar"},
 };
 } // namespace
 

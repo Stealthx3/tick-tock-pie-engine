@@ -59,14 +59,15 @@ ticktock::pieengine::Mode toCore(PieController::Mode m)
 }
 
 // What a control's zoom is remembered under (docs/zoom.md, "Controls"): what
-// it is, not where it was opened from. Every reel is the one A to Z reel; any
-// other control has a binding (menu.cpp refuses one without).
+// it is, not where it was opened from. Every reel is the one A to Z reel; the
+// others are known by their binding, or by their type when they have none.
 QString controlKey(const MenuItem &control)
 {
     if (control.isSubmenu()) {
         return QStringLiteral("control/a-z-reel");
     }
-    // A control with no binding (music follows whatever plays): its type.
+    // A control with no binding (music follows whatever plays; the calendar has
+    // none): its type.
     return QStringLiteral("control/") + QString::fromStdString(control.control.binding.empty() ? controlTypeName(control.control.type) : control.control.binding);
 }
 } // namespace
