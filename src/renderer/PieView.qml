@@ -15,7 +15,7 @@ Item {
 
     required property PieController controller
     /// Effects speed. Negative (the default): follow the user's animation
-    /// speed setting ([Animation] AllEffects and the pie's own keys in
+    /// speed setting (Plasma's AnimationDurationFactor, [Animation] AllEffects and the pie's own keys in
     /// ticktockrc, docs/animation-speed.md). 0 or more: this factor for every
     /// effect, overriding the setting (tests use 0). 1 is Standard, today's
     /// feel; 0 turns animation off.

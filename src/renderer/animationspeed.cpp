@@ -7,6 +7,8 @@
 #include <QCoreApplication>
 #include <QJSEngine>
 
+#include <cmath>
+
 #include <KConfigGroup>
 
 namespace
@@ -65,6 +67,7 @@ QStringList AnimationSpeed::pieKeys()
 AnimationSpeed::AnimationSpeed(QObject *parent)
     : QObject(parent)
     , m_config(KSharedConfig::openConfig(QStringLiteral("ticktockrc"), KConfig::SimpleConfig))
+    , m_globals(KSharedConfig::openConfig(QStringLiteral("kdeglobals")))
 {
     reload();
     m_watcher = KConfigWatcher::create(m_config);
@@ -77,6 +80,15 @@ AnimationSpeed::AnimationSpeed(QObject *parent)
     // before it is sent, tick-tock-table#119), and effects that run between
     // summons, such as the Table's lift, read these factors then.
     connect(new RcFileWatch(QStringLiteral("ticktockrc"), this), &RcFileWatch::changed, this, &AnimationSpeed::reload);
+    // Plasma's own factor, [KDE] AnimationDurationFactor in kdeglobals (the
+    // System Settings "Animation speed" slider): followed the same way.
+    m_globalsWatcher = KConfigWatcher::create(m_globals);
+    connect(m_globalsWatcher.data(), &KConfigWatcher::configChanged, this, [this](const KConfigGroup &group) {
+        if (group.name() == QLatin1String("KDE")) {
+            readSettings();
+        }
+    });
+    connect(new RcFileWatch(QStringLiteral("kdeglobals"), this), &RcFileWatch::changed, this, &AnimationSpeed::reload);
 }
 
 AnimationSpeed::~AnimationSpeed()
@@ -89,13 +101,33 @@ AnimationSpeed::~AnimationSpeed()
 void AnimationSpeed::reload()
 {
     m_config->reparseConfiguration();
+    m_globals->reparseConfiguration();
     readSettings();
 }
 
 void AnimationSpeed::readSettings()
 {
-    // An unknown step reads as Standard (all) or as following AllEffects (one effect).
-    const qreal all = factorOf(m_config->group(QStringLiteral("Animation")).readEntry("AllEffects", QString())).value_or(1.0);
+    // The all-effects factor, in this order: Plasma's AnimationDurationFactor
+    // (kdeglobals [KDE]; negative reads as 0); else the old [Animation]
+    // AllEffects, unless [Animation] MovedToPlasma is true (tick-tock-themes
+    // sets it after copying the old value over); else Standard. An unknown
+    // step reads as Standard (all) or as following AllEffects (one effect).
+    // Read only: kdeglobals and MovedToPlasma are written by tick-tock-themes.
+    const KConfigGroup animation = m_config->group(QStringLiteral("Animation"));
+    qreal all = 1.0;
+    bool plasmaSet = false;
+    const QString plasma = m_globals->group(QStringLiteral("KDE")).readEntry("AnimationDurationFactor", QString()).trimmed();
+    if (!plasma.isEmpty()) {
+        bool ok = false;
+        const double f = plasma.toDouble(&ok);
+        if (ok && std::isfinite(f)) {
+            all = qMax(0.0, f);
+            plasmaSet = true;
+        }
+    }
+    if (!plasmaSet && !animation.readEntry("MovedToPlasma", false)) {
+        all = factorOf(animation.readEntry("AllEffects", QString())).value_or(1.0);
+    }
     bool different = all != m_all;
     m_all = all;
     const KConfigGroup pie = m_config->group(QStringLiteral("Pie"));

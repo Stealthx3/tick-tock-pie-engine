@@ -16,7 +16,7 @@ pull request.
   <kcfgfile name="ticktockrc"/>
   <!-- The pie's effects in the animation speed setting (shell settings
        list; docs/animation-speed.md). One of off, faster, fast, standard,
-       slow, slower; empty or absent: follows [Animation] AllEffects, which
+       slow, slower; empty or absent: follows the all-effects factor (Plasma's AnimationDurationFactor, or [Animation] AllEffects), which
        the shell owns. The engine only reads these. -->
   <group name="Pie">
     <entry name="OpeningSpeed" key="OpeningSpeed" type="String">

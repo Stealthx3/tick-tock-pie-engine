@@ -7,8 +7,14 @@
 // duration, today's feel: off 0 (instant), faster 0.5, fast 2/3, standard 1,
 // slower 2. slow is no longer offered: an old stored one is half speed, 2.
 //
+// ~/.config/kdeglobals:
+//   [KDE] AnimationDurationFactor=<n>  Plasma's global speed (1 standard, 0
+//                                      instant, 2 twice as long); wins when set
 // ~/.config/ticktockrc:
-//   [Animation] AllEffects=<step>      every effect; owned by the shell
+//   [Animation] AllEffects=<step>      every effect, when Plasma's key is unset
+//                                      and MovedToPlasma is not true
+//   [Animation] MovedToPlasma=true     set by tick-tock-themes once it copied
+//                                      AllEffects over; AllEffects then ignored
 //   [Pie] OpeningSpeed=<step>          one pie effect; absent follows AllEffects
 //   [Controls] ControlsSpeed=<step>    flip switches; owned by tick-tock-controls
 //
@@ -37,7 +43,8 @@ class AnimationSpeed : public QObject
     QML_ELEMENT
     QML_SINGLETON
 
-    /// [Animation] AllEffects as a factor.
+    /// The all-effects factor: Plasma's AnimationDurationFactor, else the old
+    /// [Animation] AllEffects (see the header), else 1.
     Q_PROPERTY(qreal allEffects READ allEffects NOTIFY changed)
     /// The pie's effects (shell settings list), each its [Pie] key or
     /// AllEffects: Pie opening, Pie closing, Aim highlight, Hub label, Home
@@ -89,6 +96,8 @@ private:
 
     KSharedConfigPtr m_config;
     KConfigWatcher::Ptr m_watcher;
+    KSharedConfigPtr m_globals; ///< kdeglobals, read only
+    KConfigWatcher::Ptr m_globalsWatcher;
     qreal m_all = 1;
     /// Per pie effect, in pieKeys() order; empty: follows AllEffects.
     std::optional<qreal> m_effects[7];
