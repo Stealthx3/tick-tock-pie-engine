@@ -30,6 +30,11 @@ QString configFile()
 {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u'/' + configName;
 }
+/// Plasma's kdeglobals, in the same private test-mode config folder.
+QString globalsFile()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/kdeglobals"_s;
+}
 /// What the file holds for `key`, read fresh as another process would.
 QString stored(const QString &key)
 {
@@ -58,6 +63,7 @@ private Q_SLOTS:
         // Never the maintainer's own ticktockrc.
         QStandardPaths::setTestModeEnabled(true);
         QFile::remove(configFile());
+        QFile::remove(globalsFile());
 
         QFile f(QStringLiteral(EXAMPLE_MENU));
         QVERIFY(f.open(QIODevice::ReadOnly));
@@ -252,6 +258,156 @@ private Q_SLOTS:
         QCOMPARE(speed->property("zoom").toReal(), 1.0);
         KConfig file(configName, KConfig::SimpleConfig);
         QVERIFY(!file.group(u"Animation"_s).hasKey("AllEffects"));
+    }
+
+    // Plasma's global animation speed (kdeglobals [KDE] AnimationDurationFactor)
+    // is the all-effects factor; the old [Animation] AllEffects counts only
+    // while Plasma's key is unset and [Animation] MovedToPlasma is not true.
+    // Read only: the engine writes neither file.
+    void plasmaAnimationSpeed()
+    {
+        QObject *speed = m_root->property("speed").value<QObject *>();
+        QVERIFY(speed);
+        const auto set = [](const QString &file, const QString &group, const QString &key, const QString &value, bool notify = true) {
+            KConfig other(file, KConfig::SimpleConfig);
+            KConfigGroup g = other.group(group);
+            if (value.isEmpty()) {
+                g.deleteEntry(key, notify ? KConfig::Persistent | KConfig::Notify : KConfig::Persistent);
+            } else {
+                g.writeEntry(key, value, notify ? KConfig::Persistent | KConfig::Notify : KConfig::Persistent);
+            }
+            QVERIFY(other.sync());
+        };
+        const auto plasma = [&](const QString &value, bool notify = true) {
+            set(u"kdeglobals"_s, u"KDE"_s, u"AnimationDurationFactor"_s, value, notify);
+        };
+        const auto old = [&](const QString &value) {
+            set(configName, u"Animation"_s, u"AllEffects"_s, value);
+        };
+        const auto moved = [&](const QString &value) {
+            set(configName, u"Animation"_s, u"MovedToPlasma"_s, value);
+        };
+        const auto pie = [&](const QString &key, const QString &value) {
+            set(configName, u"Pie"_s, key, value);
+        };
+        const auto settle = [speed] {
+            QCoreApplication::processEvents();
+            QMetaObject::invokeMethod(speed, "reload"); // as a summon does, with or without D-Bus
+        };
+        const auto all = [&]() {
+            settle();
+            return speed->property("allEffects").toReal();
+        };
+        // A clean slate: none of the keys.
+        plasma(QString());
+        old(QString());
+        moved(QString());
+        pie(u"OpeningSpeed"_s, QString());
+        QCOMPARE(all(), 1.0);
+
+        // Plasma's key alone: it is the factor, for every effect.
+        plasma(u"2"_s);
+        QCOMPARE(all(), 2.0);
+        QCOMPARE(speed->property("opening").toReal(), 2.0);
+        QCOMPARE(speed->property("controls").toReal(), 2.0);
+        plasma(u"0.5"_s);
+        QCOMPARE(all(), 0.5);
+        plasma(u"0"_s); // instant
+        QCOMPARE(all(), 0.0);
+        QCOMPARE(speed->property("zoom").toReal(), 0.0);
+        plasma(u"-3"_s); // negative reads as 0
+        QCOMPARE(all(), 0.0);
+        plasma(u"banana"_s); // not a number: as unset
+        QCOMPARE(all(), 1.0);
+
+        // Plasma's key wins over the old one, moved or not.
+        old(u"faster"_s);
+        plasma(u"2"_s);
+        QCOMPARE(all(), 2.0);
+        moved(u"true"_s);
+        QCOMPARE(all(), 2.0);
+        moved(QString());
+
+        // The old AllEffects counts while Plasma's key is absent and nothing is moved.
+        plasma(QString());
+        QCOMPARE(all(), 0.5);
+        old(u"slower"_s);
+        QCOMPARE(all(), 2.0);
+
+        // Moved: the old key is ignored, so unset Plasma's key means Standard
+        // (the slider back at 1x deletes Plasma's key).
+        moved(u"true"_s);
+        QCOMPARE(all(), 1.0);
+        QCOMPARE(speed->property("opening").toReal(), 1.0);
+        moved(u"false"_s); // only "true" marks it
+        QCOMPARE(all(), 2.0);
+        moved(u"true"_s);
+        plasma(u"0.5"_s);
+        QCOMPARE(all(), 0.5);
+
+        // A per-effect key still wins over either source.
+        pie(u"OpeningSpeed"_s, u"off"_s);
+        QCOMPARE(all(), 0.5);
+        QCOMPARE(speed->property("opening").toReal(), 0.0);
+        QCOMPARE(speed->property("closing").toReal(), 0.5);
+        pie(u"OpeningSpeed"_s, u"warp"_s); // not a step: follows the all-effects factor
+        settle();
+        QCOMPARE(speed->property("opening").toReal(), 0.5);
+        pie(u"OpeningSpeed"_s, QString());
+
+        // Read only: neither file gains a key from the engine.
+        plasma(QString());
+        old(QString());
+        moved(QString());
+        QCOMPARE(all(), 1.0);
+        KConfig globals(u"kdeglobals"_s, KConfig::SimpleConfig);
+        QVERIFY(!globals.group(u"KDE"_s).hasKey("AnimationDurationFactor"));
+        KConfig file(configName, KConfig::SimpleConfig);
+        QVERIFY(!file.group(u"Animation"_s).hasKey("MovedToPlasma"));
+    }
+
+    // A change of kdeglobals, with a notice or without one, and the marker
+    // arriving through ticktockrc, apply live with no summon.
+    void plasmaAnimationSpeedIsLive()
+    {
+        QObject *speed = m_root->property("speed").value<QObject *>();
+        QVERIFY(speed);
+        const auto write = [](const QString &file, const QString &group, const QString &key, const QString &value, bool notify) {
+            KConfig other(file, KConfig::SimpleConfig);
+            KConfigGroup g = other.group(group);
+            const KConfig::WriteConfigFlags flags = notify ? KConfig::Persistent | KConfig::Notify : KConfig::Persistent;
+            if (value.isEmpty()) {
+                g.deleteEntry(key, flags);
+            } else {
+                g.writeEntry(key, value, flags);
+            }
+            QVERIFY(other.sync());
+        };
+        const auto allEffects = [speed] {
+            return speed->property("allEffects").toReal();
+        };
+        write(u"kdeglobals"_s, u"KDE"_s, u"AnimationDurationFactor"_s, QString(), false);
+        write(configName, u"Animation"_s, u"AllEffects"_s, QString(), false);
+        write(configName, u"Animation"_s, u"MovedToPlasma"_s, QString(), false);
+        QTRY_COMPARE(allEffects(), 1.0);
+
+        write(u"kdeglobals"_s, u"KDE"_s, u"AnimationDurationFactor"_s, u"2"_s, false); // no notice: the file watch
+        QTRY_COMPARE_WITH_TIMEOUT(allEffects(), 2.0, 3000);
+        write(u"kdeglobals"_s, u"KDE"_s, u"AnimationDurationFactor"_s, u"0.25"_s, true);
+        QTRY_COMPARE_WITH_TIMEOUT(allEffects(), 0.25, 3000);
+        QCOMPARE(speed->property("swap").toReal(), 0.25);
+
+        // The KCM deletes its key at 1x: the old key shows through until the
+        // marker is set, which comes through ticktockrc.
+        write(configName, u"Animation"_s, u"AllEffects"_s, u"faster"_s, true);
+        write(u"kdeglobals"_s, u"KDE"_s, u"AnimationDurationFactor"_s, QString(), true);
+        QTRY_COMPARE_WITH_TIMEOUT(allEffects(), 0.5, 3000);
+        write(configName, u"Animation"_s, u"MovedToPlasma"_s, u"true"_s, true);
+        QTRY_COMPARE_WITH_TIMEOUT(allEffects(), 1.0, 3000);
+
+        write(configName, u"Animation"_s, u"AllEffects"_s, QString(), false);
+        write(configName, u"Animation"_s, u"MovedToPlasma"_s, QString(), false);
+        QTRY_COMPARE_WITH_TIMEOUT(allEffects(), 1.0, 3000);
     }
 
     // Two quick writes from another process to different groups, each with
