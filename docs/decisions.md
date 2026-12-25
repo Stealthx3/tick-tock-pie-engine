@@ -5,6 +5,12 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-25: a pie moved to fit on screen aims nothing until the pointer moves
+
+The maintainer, relayed by the integration session, on what tick-tock-table#142 saw: a right-click on a desktop icon by the screen's top corner opens the file pie as a hollow ring pushed down off the icon to fit on screen, and the pie at once aimed the slice under the resting pointer. "When a pie has to shift to fit on screen, nothing is aimed until the pointer moves."
+
+**Built as:** `PieStateMachine::aimWaitsForMotion()`. A pie summoned at a point whose first level is placed elsewhere (a corner's quarter fan, a hub kept clear of an edge, a list pushed back on screen) remembers the summon point. A hollow ring moved off its content (decision 36) takes the pointer's first report on that content as the point, since the engine does not know where on the content the pointer rests; that report aims nothing. Until the pointer moves, a pointer report within `restSlop()` (1.5 px) of the point aims nothing. Such a report comes when the pie's new surface appears under a still pointer. The release of a held summon there chooses nothing and leaves the pie open. The first report farther away aims as always, and any press ends the wait. The keys step and choose at once. Unchanged: a pie that opens centred on the pointer, a ring around its content, a fan the host places (Anchor), the List form beside the pointer, and a touch summon (`setPointerRests(false)`; `PieController` sets it from its `input` at each summon), since a finger rests nowhere. A hovering pen counts as a resting pointer, like a mouse.
+
 ## 2026-12-18: a submenu opens where it was clicked
 
 The maintainer, on the file pie proposal (change 1, "The next pie opens where you clicked"), approved with the pictures and relayed by the integration session. It holds for every pie with submenus.

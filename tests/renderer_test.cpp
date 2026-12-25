@@ -280,6 +280,51 @@ private Q_SLOTS:
         QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 0);
     }
 
+    // The maintainer, 2026-12-25: a pie moved to fit on screen aims nothing
+    // until the pointer moves. Through the controller: summoned 100 px from
+    // the bottom-left corner it opens as a quarter fan in the corner, and the
+    // resting pointer's report aims nothing; the first motion aims. With
+    // `input` "touch" the same report aims at once, as before.
+    void shiftedPieWaitsForMotion()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import QtQuick
+            import org.ticktock.pieengine
+            QtObject {
+                property PieController pie: PieController { screen: Qt.rect(0, 0, 1280, 800); rememberZoom: false }
+                function summon(json) { return pie.summonJson(json, 100, 700, PieController.NodeChain, false, false) }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_test.qml")));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        QObject *pie = root->property("pie").value<QObject *>();
+        QFile f(QStringLiteral(EXAMPLE_MENU));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString json = QString::fromUtf8(f.readAll());
+        const auto summon = [&] {
+            QVariant ok;
+            QMetaObject::invokeMethod(root.data(), "summon", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, json));
+            return ok.toBool();
+        };
+        const auto moveTo = [&](qreal x, qreal y) {
+            QMetaObject::invokeMethod(pie, "pointerMoved", Q_ARG(qreal, x), Q_ARG(qreal, y));
+        };
+
+        QCOMPARE(pie->property("input").toString(), QStringLiteral("mouse"));
+        QVERIFY(summon());
+        QCOMPARE(pie->property("levels").toList().value(0).toMap().value(QStringLiteral("form")).toInt(), 2); // PieController.CornerFan
+        moveTo(100, 700);
+        QCOMPARE(pie->property("aimedIndex").toInt(), -1);
+        moveTo(104, 700);
+        QVERIFY(pie->property("aimedIndex").toInt() >= 0);
+
+        pie->setProperty("input", QStringLiteral("touch"));
+        QVERIFY(summon());
+        moveTo(100, 700);
+        QVERIFY(pie->property("aimedIndex").toInt() >= 0);
+    }
+
     // Rule 2.41 everywhere (the maintainer, 2026-12-10): any Shift+right-click
     // opens that pie's classic list, with no help from the host. The host
     // here summons from a MouseArea's press (or release) handler, as hosts

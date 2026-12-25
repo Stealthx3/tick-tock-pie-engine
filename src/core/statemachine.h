@@ -146,6 +146,10 @@ public:
     /// `at` (pies opened from The Timepiece, rule 4.2); see Anchor.
     /// `form` List shows every level as a list (rule 2.41); it ignores
     /// `anchor`, since a list opens beside `at`.
+    /// A pie moved to fit on screen (a corner's quarter fan, a hub kept clear
+    /// of an edge, a hollow ring pushed off its content) opens away from the
+    /// pointer, which may then rest on a slice. Then nothing is aimed until the pointer moves (the maintainer,
+    /// 2026-12-25): see setPointerRests() and aimWaitsForMotion().
     void summon(const Menu &menu,
                 Point at,
                 const Rect &screen,
@@ -187,6 +191,31 @@ public:
     /// "Home" and a click on it does nothing, so the pie never offers what
     /// does not happen (audit LW-14). On by default.
     void setHomeAvailable(bool available);
+    /// Whether a summon's point is where a pointer rests: a mouse's, a
+    /// touchpad's, a hovering pen's, or the pointer a key summons at (true,
+    /// the default). False for a finger (touch), which rests nowhere once it
+    /// lifts: a touch-summoned pie aims as it always did. Read at each summon.
+    void setPointerRests(bool rests);
+    /// The open pie was moved to fit on screen, away from its summon point,
+    /// and the pointer has not moved since (the maintainer, 2026-12-25). While
+    /// it holds, a pointer report at the summon point (a new surface's enter
+    /// under a still pointer) aims nothing, and the release of a held summon
+    /// there chooses nothing; the keys aim as always. The first report more
+    /// than restSlop() away, or any press, ends it. For a pie opened at a
+    /// point, and for a hollow ring (Anchor::hollow) moved off its content:
+    /// there the pointer rests where its first report on the content says,
+    /// which aims nothing. Not for a fan the host places, nor a list.
+    bool aimWaitsForMotion() const
+    {
+        return m_open && (m_restingAt.has_value() || m_restsOnContent);
+    }
+    /// How far (px) a pointer report may lie from the summon point and still
+    /// be the pointer resting there: the summon point is often rounded to
+    /// whole pixels while the pointer is not (fractional scale).
+    static constexpr double restSlop()
+    {
+        return 1.5;
+    }
     bool homeAvailable() const
     {
         return m_homeAvailable;
@@ -575,6 +604,10 @@ private:
     bool m_summonPress = false; ///< The held press is the summon itself (or carried into a submenu).
     Target m_pressTarget;
     Target m_pointerTarget; ///< What the pointer was over when last heard of.
+    bool m_pointerRests = true; ///< setPointerRests().
+    std::optional<Point> m_restingAt; ///< aimWaitsForMotion(): the summon point the pointer rests at.
+    bool m_restsOnContent = false; ///< aimWaitsForMotion() for a moved ring, before the pointer's first report.
+    bool onContent(Point p) const; ///< On a hollow ring's content (Anchor::target), give or take restSlop().
     bool m_leftHub = false;
 };
 
