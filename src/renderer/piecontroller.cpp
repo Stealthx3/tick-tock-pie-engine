@@ -233,6 +233,10 @@ void PieController::summon(const Menu &menu, QPointF at, Mode mode, bool isHome,
     // Rule 2.41 everywhere: a Shift+right-click summon opens the list, unless
     // the host asked for a form (summonFormFor()).
     form = summonFormFor(form, TriggerWatch::current());
+    // A finger rests nowhere: a touch-summoned pie moved to fit on screen
+    // aims as before. Any other input's pointer rests at `at`, and nothing is
+    // aimed until it moves (PieStateMachine::aimWaitsForMotion()).
+    m_engine.setPointerRests(m_input != QLatin1String("touch"));
     m_engine.summon(menu, {at.x(), at.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), std::nullopt, form);
     noteDims();
     notePointer(at.x(), at.y());
@@ -287,6 +291,9 @@ void PieController::summonAnchored(const Menu &menu, QPointF apex, const Anchor 
         apex = {anchor.target.x + anchor.target.width, anchor.target.y};
     }
     // As a list, the anchor is dropped: the list opens beside the apex.
+    // A hollow ring moved off its content waits for the pointer's motion,
+    // unless a finger summoned it (PieStateMachine::aimWaitsForMotion()).
+    m_engine.setPointerRests(m_input != QLatin1String("touch"));
     m_engine.summon(menu, {apex.x(), apex.y()}, screen, toCore(mode), isHome, buttonHeld, startZoom(menu, zoomKey), anchor, form);
     noteDims();
 }

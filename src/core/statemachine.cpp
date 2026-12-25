@@ -120,6 +120,23 @@ void PieStateMachine::summon(const Menu &menu, Point at, const Rect &screen, Mod
     m_pressTarget = {Target::Kind::Hub, 0};
     m_pointerTarget = m_pressTarget;
     m_leftHub = false;
+    // Moved to fit on screen, the pie opens away from a pointer resting at
+    // `at`, which then lies on a slice: nothing is aimed until it moves (the
+    // maintainer, 2026-12-25). A hollow ring moved off its content likewise,
+    // with the pointer resting somewhere on that content. A pie centred on the
+    // pointer, a ring around its content, a fan the host placed, a list beside
+    // the pointer and a finger's summon are as before.
+    m_restingAt.reset();
+    m_restsOnContent = false;
+    if (m_pointerRests && m_form != SummonForm::List) {
+        const Point placed = m_levels.back().geometry.center;
+        if (!m_anchor) {
+            m_restingAt = distance(placed, at) > restSlop() ? std::optional(at) : std::nullopt;
+        } else if (m_anchor->hollow) {
+            const Rect &t = m_anchor->target;
+            m_restsOnContent = distance(placed, {t.x + t.width / 2, t.y + t.height / 2}) > restSlop();
+        }
+    }
     adoptControlZoom();
     notify();
 }
@@ -481,6 +498,18 @@ void PieStateMachine::pointerMoved(Point p)
     if (!m_open || controlActive() || !finite(p)) {
         return;
     }
+    if (std::exchange(m_restsOnContent, false) && onContent(p)) {
+        // The first report of a pointer on the content the ring was moved
+        // off: where it rests (aimWaitsForMotion()).
+        m_restingAt = p;
+        return;
+    }
+    if (m_restingAt) {
+        if (distance(p, *m_restingAt) <= restSlop()) {
+            return; // still resting where the pie was summoned (aimWaitsForMotion())
+        }
+        m_restingAt.reset();
+    }
     const Target t = targetAt(p);
     const bool stayed = t == std::exchange(m_pointerTarget, t);
     if (m_refused) {
@@ -528,6 +557,8 @@ void PieStateMachine::pointerPressed(Point p)
     if (!m_open || controlActive() || !finite(p)) {
         return;
     }
+    m_restingAt.reset(); // a press is input wherever it is
+    m_restsOnContent = false;
     m_pressTarget = targetAt(p);
     m_pointerTarget = m_pressTarget;
     if (m_refused && m_pressTarget != Target{Target::Kind::Slice, *m_refused}) {
@@ -558,6 +589,12 @@ void PieStateMachine::pointerReleased(Point p)
     if (!finite(p)) {
         // The press ends (no stuck button), but nothing is chosen where the
         // pointer cannot be known.
+        m_summonPress = false;
+        return;
+    }
+    if (m_summonPress && ((m_restingAt && distance(p, *m_restingAt) <= restSlop()) || (m_restsOnContent && onContent(p)))) {
+        // A held summon let go where it began, the pie moved away to fit:
+        // nothing was aimed, so nothing is chosen and the pie stays open.
         m_summonPress = false;
         return;
     }
@@ -1323,6 +1360,21 @@ void PieStateMachine::setControlsAvailable(bool available)
         relayout();
         notify();
     }
+}
+
+void PieStateMachine::setPointerRests(bool rests)
+{
+    m_pointerRests = rests;
+}
+
+bool PieStateMachine::onContent(Point p) const
+{
+    if (!m_anchor) {
+        return false;
+    }
+    const Rect &t = m_anchor->target;
+    const double slop = restSlop();
+    return p.x >= t.x - slop && p.x <= t.x + t.width + slop && p.y >= t.y - slop && p.y <= t.y + t.height + slop;
 }
 
 void PieStateMachine::setHomeAvailable(bool available)

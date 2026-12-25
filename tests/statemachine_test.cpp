@@ -141,6 +141,180 @@ private Q_SLOTS:
         }
     }
 
+    // The maintainer, 2026-12-25: a pie moved to fit on screen aims nothing
+    // until the pointer moves. Summoned 100 px from the bottom-left corner,
+    // the file pie is a quarter fan with its apex in the corner, 141 px from
+    // the resting pointer: on a slice. A report at the summon point (the new
+    // surface's enter) aims nothing; the first motion aims as always.
+    void shiftedPieWaitsForMotion()
+    {
+        const Point at{100, 980};
+        // A finger rests nowhere: it aims at once, as before. This also shows
+        // the summon point lies on a slice.
+        PieStateMachine touch;
+        touch.setPointerRests(false);
+        touch.summon(testmenus::flat(8), at, screen, Mode::NodeChain, false, false);
+        QCOMPARE(int(touch.levels().back().geometry.form), int(PieForm::CornerFan));
+        QVERIFY(!touch.aimWaitsForMotion());
+        touch.pointerMoved(at);
+        QVERIFY(touch.aimed().has_value());
+        const std::size_t under = *touch.aimed();
+
+        PieStateMachine pie;
+        pie.summon(testmenus::flat(8), at, screen, Mode::NodeChain, false, false);
+        const PieGeometry &g = pie.levels().back().geometry;
+        QCOMPARE(g.center.x, 0.0);
+        QCOMPARE(g.center.y, 1080.0);
+        QVERIFY(pie.aimWaitsForMotion());
+        pie.pointerMoved(at);
+        QVERIFY(!pie.aimed());
+        QCOMPARE(pie.hubLabel(), pie.levels().back().item->label);
+        // Rounding (a whole-pixel summon point, a fractional pointer) is no motion.
+        pie.pointerMoved({at.x + 0.75, at.y - 0.75});
+        QVERIFY(!pie.aimed());
+        QVERIFY(pie.aimWaitsForMotion());
+        // The keys aim at once, and a still pointer does not take it from them.
+        pie.step(1);
+        QVERIFY(pie.aimed().has_value());
+        const std::size_t stepped = *pie.aimed();
+        pie.pointerMoved(at);
+        QCOMPARE(pie.aimed().value_or(99), stepped);
+        // The first motion aims what is under the pointer, as always.
+        pie.pointerMoved({at.x + 3, at.y});
+        QVERIFY(!pie.aimWaitsForMotion());
+        QVERIFY(pie.aimed().has_value());
+        pie.pointerMoved(at);
+        QCOMPARE(pie.aimed().value_or(99), under);
+        // The next summon waits again.
+        pie.summon(testmenus::flat(8), at, screen, Mode::NodeChain, false, false);
+        QVERIFY(pie.aimWaitsForMotion());
+        pie.pointerMoved(at);
+        QVERIFY(!pie.aimed());
+    }
+
+    // Not moved, not waiting: a pie centred on the pointer, a fan the host
+    // places (the Timepiece's) and a list beside the pointer aim at the first
+    // report, as before. A hub kept clear of an edge is a move.
+    void unshiftedPieAimsAtOnce()
+    {
+        PieStateMachine pie;
+        const Point mid{960, 540};
+        pie.summon(testmenus::flat(8), mid, screen, Mode::NodeChain, false, false);
+        QVERIFY(!pie.aimWaitsForMotion());
+        const PieGeometry &g = pie.levels().back().geometry;
+        const Point on = pointAt(g.center, g.slices[2].center, g.radius - 10);
+        pie.pointerMoved(on);
+        QCOMPARE(pie.aimed().value_or(99), std::size_t(2));
+
+        Anchor fan;
+        fan.form = PieForm::EdgeFan;
+        fan.spanStart = 270;
+        pie.summon(testmenus::flat(5), {960, 1080}, screen, Mode::NodeChain, false, false, 1.0, fan);
+        QVERIFY(!pie.aimWaitsForMotion());
+
+        // The List form opens beside the pointer by design: not a shift.
+        pie.summon(testmenus::flat(5), {1900, 1060}, screen, Mode::NodeChain, false, false, 1.0, std::nullopt, SummonForm::List);
+        QVERIFY(!pie.aimWaitsForMotion());
+
+        // A hub kept clear of the left edge is a shift too.
+        pie.summon(testmenus::flat(8), {20, 540}, screen, Mode::NodeChain, false, false);
+        QVERIFY(pie.levels().back().geometry.center.x > 20 + PieStateMachine::restSlop());
+        QVERIFY(pie.aimWaitsForMotion());
+    }
+
+    // The same for a hollow ring (rule 2.32) moved off its content: Plasma's
+    // desktop asks for the file pie around an icon at the top of the screen,
+    // the ring is pushed down to fit, and the pointer resting on the icon
+    // lies on a slice. The engine does not know where on the icon: the
+    // pointer's first report on it says, and aims nothing.
+    void shiftedRingWaitsForMotion()
+    {
+        Anchor ring;
+        ring.form = PieForm::Full;
+        ring.hollow = true;
+        ring.target = {116, 0, 116, 98};
+        const Point centre{174, 49};
+        const Point resting{170, 45}; // on the icon, not its middle
+        PieStateMachine touch;
+        touch.setPointerRests(false);
+        touch.summon(testmenus::flat(8), centre, screen, Mode::NodeChain, false, false, 1.0, ring);
+        QVERIFY(touch.levels().back().geometry.center.y > centre.y + 50);
+        QVERIFY(!touch.aimWaitsForMotion());
+        touch.pointerMoved(resting);
+        QVERIFY(touch.aimed().has_value());
+
+        PieStateMachine pie;
+        pie.summon(testmenus::flat(8), centre, screen, Mode::NodeChain, false, false, 1.0, ring);
+        QVERIFY(pie.aimWaitsForMotion());
+        pie.pointerMoved(resting);
+        QVERIFY(!pie.aimed());
+        pie.pointerMoved({resting.x + 1, resting.y});
+        QVERIFY(!pie.aimed());
+        pie.pointerMoved({resting.x + 4, resting.y});
+        QVERIFY(!pie.aimWaitsForMotion());
+        QVERIFY(pie.aimed().has_value());
+
+        // A first report off the content is motion already: it aims.
+        pie.summon(testmenus::flat(8), centre, screen, Mode::NodeChain, false, false, 1.0, ring);
+        const PieGeometry &g = pie.levels().back().geometry;
+        pie.pointerMoved(pointAt(g.center, g.slices[4].center, g.radius - 5));
+        QCOMPARE(pie.aimed().value_or(99), std::size_t(4));
+
+        // Around its content in the middle of the screen, nothing moved: the
+        // pointer is in the opening, and nothing waits.
+        ring.target = {900, 500, 96, 96};
+        pie.summon(testmenus::flat(8), {948, 548}, screen, Mode::NodeChain, false, false, 1.0, ring);
+        QVERIFY(!pie.aimWaitsForMotion());
+
+        // A held summon let go on the content chooses nothing.
+        Recorder rec;
+        PieStateMachine held(Metrics{}, rec.callbacks());
+        ring.target = {116, 0, 116, 98};
+        held.summon(testmenus::flat(8), centre, screen, Mode::NodeChain, false, true, 1.0, ring);
+        held.pointerReleased(resting);
+        QVERIFY(held.isOpen());
+        QVERIFY(rec.activated.empty());
+    }
+
+    // A held summon (a right-button press) let go where it began, the pie
+    // moved away: nothing was aimed, so nothing is chosen and the pie stays
+    // open. A press is input wherever it is: a click there aims and chooses.
+    void shiftedHeldSummonReleasedInPlace()
+    {
+        const Point at{100, 980};
+        Recorder rec;
+        PieStateMachine pie(Metrics{}, rec.callbacks());
+        pie.summon(testmenus::flat(8), at, screen, Mode::NodeChain, false, true);
+        QVERIFY(pie.held());
+        pie.pointerMoved(at);
+        pie.pointerReleased(at);
+        QVERIFY(pie.isOpen());
+        QVERIFY(!pie.held());
+        QVERIFY(rec.activated.empty());
+        QVERIFY(!pie.aimed());
+        pie.pointerPressed(at);
+        QVERIFY(!pie.aimWaitsForMotion());
+        QVERIFY(pie.aimed().has_value());
+        pie.pointerReleased(at);
+        QCOMPARE(rec.activated.size(), std::size_t(1));
+
+        // Moved, then let go: the stroke chooses as always.
+        Recorder stroke;
+        PieStateMachine held(Metrics{}, stroke.callbacks());
+        held.summon(testmenus::flat(8), at, screen, Mode::NodeChain, false, true);
+        held.pointerMoved({at.x + 4, at.y + 4});
+        held.pointerReleased({at.x + 4, at.y + 4});
+        QCOMPARE(stroke.activated.size(), std::size_t(1));
+
+        // A touch hold let go in place chooses, as before.
+        Recorder finger;
+        PieStateMachine touch(Metrics{}, finger.callbacks());
+        touch.setPointerRests(false);
+        touch.summon(testmenus::flat(8), at, screen, Mode::NodeChain, false, true);
+        touch.pointerReleased(at);
+        QCOMPARE(finger.activated.size(), std::size_t(1));
+    }
+
     // A layout per form (tick-tock-themes' Fan and Half-fan tabs): opened as
     // an edge fan, the level shows its `layouts.fan` order along the sweep
     // from the counter-clockwise end; a corner fan its `layouts.corner`, else
