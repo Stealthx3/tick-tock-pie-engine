@@ -82,6 +82,13 @@ for host in "$@"; do
 WALKARGS="$walkargs"
 export QML_IMPORT_PATH="$B/bin" TICKTOCK_INPUT_MATRIX="$MATRIX" QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1
 for l in /usr/lib/at-spi-bus-launcher /usr/libexec/at-spi-bus-launcher; do [ -x "\$l" ] && { "\$l" --launch-immediately >"$h/atspi.log" 2>&1 & break; }; done
+# One fake input device for the whole session, as a computer keeps its mouse:
+# the nested KWin has none of its own, and each fake-input call adds one and
+# takes it away again, so the seat would gain and lose its pointer with every
+# call (tick-tock-table#141, tick-tock-home-search#130).
+"$FAKE" sleep 600000 >/dev/null 2>&1 &
+input_holder=\$!
+trap 'kill \$input_holder 2>/dev/null' EXIT
 sleep 1
 sh -c '$start' >"$h/host.log" 2>&1 &
 if [ -n "$bus" ]; then
