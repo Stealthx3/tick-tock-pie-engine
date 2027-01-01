@@ -398,6 +398,13 @@ public:
     /// from the keyboard turned into a node chain as the mouse moved, and the
     /// click landed on another slice). mode() reads the layout's mode.
     void setMode(Mode mode);
+    /// Whether child rings stay on the screen: with too little room a ring's
+    /// slices get narrower, and with no room even then the level is a list
+    /// beside the slice it came from, as is the level too deep for a ring.
+    /// False (the default): a ring keeps its size and may run off the screen,
+    /// as the keyboard's always have (docs/decisions.md, 2026-12-31). Read
+    /// whenever a level is laid out.
+    void setRingsKeepOnScreen(bool keep);
     void dismiss();
     /// Closes with CloseReason::Swap: another pie opens in this one's place.
     void swapOut();
@@ -555,6 +562,7 @@ private:
     Rect m_screen;
     std::optional<Anchor> m_anchor;
     Mode m_mode = Mode::NodeChain;
+    bool m_ringsKeepOnScreen = false; ///< setRingsKeepOnScreen().
     std::optional<Mode> m_pendingMode; ///< setMode() while open: applied at the next layout change.
     /// Applies a pending mode (re-laying out the path); true if it did.
     bool applyPendingMode();

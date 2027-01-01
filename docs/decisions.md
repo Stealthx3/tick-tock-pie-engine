@@ -5,6 +5,19 @@
 
 Decisions for this component taken by the maintainer (relayed by the integration session, tick-tock-shell), newest first. The design documents stay the source of truth. A decision here answers a question they left open, and it goes back to the owning document (the decision log) through the integration session.
 
+## 2026-12-31: child rings stay on the screen
+
+**Question:** on a PC handheld the touch screen's submenus are child rings (tick-tock-shell `docs/design/device-input-matrix.md`), and The Timepiece sits at a screen edge. There a ring often ran off the screen: the arc was turned until it fitted, and when no turn did, it stayed where it was. On 1280x800, over a grid of places, 11% of the second levels, 32% of the third and 60% of the fourth were partly outside, by up to 365 px.
+
+**Built as** (`PieStateMachine::setRingsKeepOnScreen()`, `layoutUnspaced()`; interpretation, the design documents do not say):
+
+1. The arc turns, as before.
+2. When no turn fits, its slices get narrower, down to `Metrics::minChildArcSliceAngle` (12 degrees, PLACEHOLDER: 46 px in the first ring, about a fingertip), in the directions that lie on the screen.
+3. With no room even then, the level is a list beside its slice, and what is below it lists too.
+4. The level too deep for a ring is a list beside its slice. Before, it opened over the hub and covered the slices round it.
+
+**For whom:** a finger, a touchpad and a controller (`PieController.input`). **Open:** rings opened by the keyboard on a desktop keep the size and place they had, off-screen parts included, because that change was to leave the desktop alone. The same fix is one line in `PieController::setInput()`.
+
 ## 2026-12-25: a pie moved to fit on screen aims nothing until the pointer moves
 
 The maintainer, relayed by the integration session, on what tick-tock-table#142 saw: a right-click on a desktop icon by the screen's top corner opens the file pie as a hollow ring pushed down off the icon to fit on screen, and the pie at once aimed the slice under the resting pointer. "When a pie has to shift to fit on screen, nothing is aimed until the pointer moves."

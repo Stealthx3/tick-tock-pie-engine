@@ -689,6 +689,9 @@ void PieController::setInput(const QString &input)
     const QString in = known.contains(input) ? input : QStringLiteral("mouse");
     if (in != m_input) {
         m_input = in;
+        // Rings that the keyboard opens keep the size and place they always
+        // had (docs/decisions.md, 2026-12-31).
+        m_engine.setRingsKeepOnScreen(in == QLatin1String("touch") || in == QLatin1String("touchpad") || in == QLatin1String("controller"));
         notifyChanged();
     }
 }
