@@ -15,6 +15,7 @@ Decisions for this component taken by the maintainer (relayed by the integration
 2. When no turn fits, its slices get narrower, down to `Metrics::minChildArcSliceAngle` (12 degrees, PLACEHOLDER: 46 px in the first ring, about a fingertip), in the directions that lie on the screen.
 3. With no room even then, the level is a list beside its slice, and what is below it lists too.
 4. The level too deep for a ring is a list beside its slice. Before, it opened over the hub and covered the slices round it.
+5. Round a fan, the ring's name in the hub goes where the fan's own does, in the part of the hub that shows.
 
 **For whom:** a finger, a touchpad and a controller (`PieController.input`). **Open:** rings opened by the keyboard on a desktop keep the size and place they had, off-screen parts included, because that change was to leave the desktop alone. The same fix is one line in `PieController::setInput()`.
 

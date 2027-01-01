@@ -405,6 +405,10 @@ public:
     /// as the keyboard's always have (docs/decisions.md, 2026-12-31). Read
     /// whenever a level is laid out.
     void setRingsKeepOnScreen(bool keep);
+    bool ringsKeepOnScreen() const
+    {
+        return m_ringsKeepOnScreen;
+    }
     void dismiss();
     /// Closes with CloseReason::Swap: another pie opens in this one's place.
     void swapOut();

@@ -1383,6 +1383,21 @@ QVariantList PieController::buildLevels() const
         rotateGeometry(hub, -l.rotation);
         PieGeometry g = hub;
         rotateGeometry(g, rotation);
+        // Round a fan, a child ring's hub shows as much as the fan's: its text
+        // goes where the fan's does, not half off the screen.
+        PieGeometry named = hub;
+        if (m_engine.ringsKeepOnScreen() && hub.form == PieForm::Arc) {
+            std::size_t base = i;
+            while (base > 0 && levels[base].geometry.form == PieForm::Arc) {
+                --base;
+            }
+            const PieGeometry &fan = levels[base].geometry;
+            if (fan.form == PieForm::EdgeFan || fan.form == PieForm::CornerFan) {
+                named.form = fan.form;
+                named.spanStart = fan.spanStart;
+                named.span = fan.span;
+            }
+        }
         const bool newest = i + 1 == levels.size();
         // The slice of the parent pie that opened this level: its direction
         // and the middle of its band, where a control's Back starts its orbit
@@ -1505,10 +1520,10 @@ QVariantList PieController::buildLevels() const
                            {QStringLiteral("span"), g.span},
                            {QStringLiteral("hubRadius"), g.hubRadius},
                            {QStringLiteral("rotation"), rotation},
-                           {QStringLiteral("hubTextX"), hubText(hub).x - m_screen.x()},
-                           {QStringLiteral("hubTextY"), hubText(hub).y - m_screen.y()},
-                           {QStringLiteral("hubTextWidth"), hubTextBox(hub).width},
-                           {QStringLiteral("hubTextHeight"), hubTextBox(hub).height},
+                           {QStringLiteral("hubTextX"), hubText(named).x - m_screen.x()},
+                           {QStringLiteral("hubTextY"), hubText(named).y - m_screen.y()},
+                           {QStringLiteral("hubTextWidth"), hubTextBox(named).width},
+                           {QStringLiteral("hubTextHeight"), hubTextBox(named).height},
                            {QStringLiteral("hubless"), g.hubless},
                            {QStringLiteral("hollow"), g.hollow},
                            {QStringLiteral("homeDotRadius"), g.homeDotRadius},
