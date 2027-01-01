@@ -86,6 +86,11 @@ struct Metrics {
     /// Degrees each slice of a child ring takes in its arc. PLACEHOLDER: about
     /// 24 on plates p. 20 and desktop-1 (four slices in about 95 to 100).
     double childArcSliceAngle = 24;
+    /// The narrowest a child ring's slice gets to keep its arc on the screen
+    /// (narrowArcToScreen()), in degrees; with less room the level is a list.
+    /// PLACEHOLDER: in the first ring 12 degrees are 46 px, about a fingertip,
+    /// and a corner's quarter fan already has slices this narrow.
+    double minChildArcSliceAngle = 12;
     /// Space between a pie (or a child ring) and the child ring outside it, so
     /// the ring clears the rim a look draws (themes: Ember's tick band reaches
     /// 1.129 of the radius). PLACEHOLDER: 0.14 of the rim, as on the plates.
@@ -308,8 +313,16 @@ void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Me
 /// applied: what a look draws past the rim), lies on `screen`. A ring around a pie near an edge would otherwise run
 /// off it (the child-ring side of tick-tock-windows' pull finding). Inside a
 /// fan the arc stays within the fan's span. When no turn fits, the arc stays
-/// where it was. Anything but an Arc is left alone.
-void fitArcOnScreen(PieGeometry &arc, const PieGeometry &base, const Rect &screen, double reach);
+/// where it was. Anything but an Arc is left alone. True when the arc (or
+/// what is no arc) lies on the screen now.
+bool fitArcOnScreen(PieGeometry &arc, const PieGeometry &base, const Rect &screen, double reach);
+
+/// For an arc that no turn brings on screen: its slices get narrower, down to
+/// Metrics::minChildArcSliceAngle, in the directions where a slice out to the
+/// rim plus `reach` lies on the screen (and, inside a fan, in the fan's span),
+/// as near `around` as it goes. False, and the arc unchanged, when they do not
+/// have that much room in one piece.
+bool narrowArcToScreen(PieGeometry &arc, const PieGeometry &base, const Rect &screen, double reach, double around, const Metrics &m);
 
 /// Where the hub's text goes, and how big it may be, so it is never cut: a
 /// whole hub's middle; in an edge fan the visible half, two lines tall (the

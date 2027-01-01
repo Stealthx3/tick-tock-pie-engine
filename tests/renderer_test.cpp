@@ -826,6 +826,52 @@ private Q_SLOTS:
         QTRY_VERIFY(std::fabs(std::remainder(slice->property("shownCenter").toReal() - target, 360.0)) < 1e-3);
     }
 
+    // Round a fan at an edge or in a corner the hub's text of a child ring
+    // stays in the part of the hub that is on the screen, as the fan's own.
+    void aRingsHubTextStaysInTheFansHub()
+    {
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import org.ticktock.pieengine
+            PieController {
+                screen: Qt.rect(0, 0, 1280, 800)
+                function open(at) {
+                    return summonJson(JSON.stringify({ format: "org.ticktock.menu", version: 1, menu: { id: "m", label: "M", items: [
+                        { id: "a", label: "A", items: [{ id: "b", label: "B", action: { type: "t" } }, { id: "c", label: "C", action: { type: "t" } }] },
+                        { id: "d", label: "D", action: { type: "t" } }, { id: "e", label: "E", action: { type: "t" } }] } }),
+                        at.x, at.y, PieController.ChildRing, false, false)
+                }
+            }
+        )", QUrl(QStringLiteral("file:///renderer_ring_test.qml")));
+        QScopedPointer<QObject> pie(component.create());
+        QVERIFY2(pie, qPrintable(component.errorString()));
+        for (const QString &input : {QStringLiteral("touch"), QStringLiteral("keyboard")}) {
+            pie->setProperty("input", input);
+            for (const QPointF &at : {QPointF(640, 798), QPointF(640, 2), QPointF(2, 400), QPointF(1278, 400), QPointF(2, 2), QPointF(1278, 798), QPointF(640, 400)}) {
+                QVariant ok;
+                QVERIFY(QMetaObject::invokeMethod(pie.data(), "open", Q_RETURN_ARG(QVariant, ok), Q_ARG(QVariant, at)));
+                QVERIFY2(ok.toBool(), qPrintable(pie->property("lastError").toString()));
+                QVERIFY(QMetaObject::invokeMethod(pie.data(), "step", Q_ARG(int, 1)));
+                QVERIFY(QMetaObject::invokeMethod(pie.data(), "select"));
+                const QVariantList levels = pie->property("levels").toList();
+                QCOMPARE(levels.size(), 2);
+                const QVariantMap fan = levels.at(0).toMap(), ring = levels.at(1).toMap();
+                QCOMPARE(ring.value(QStringLiteral("form")).toInt(), 6); // Arc
+                const bool moved = input == QLatin1String("touch"); // the keyboard's: in the middle, as it was
+                for (const char *key : {"hubTextX", "hubTextY", "hubTextWidth", "hubTextHeight"}) {
+                    if (moved) {
+                        QCOMPARE(ring.value(QLatin1String(key)), fan.value(QLatin1String(key)));
+                    }
+                }
+                if (!moved) {
+                    QCOMPARE(ring.value(QStringLiteral("hubTextX")), ring.value(QStringLiteral("x")));
+                    QCOMPARE(ring.value(QStringLiteral("hubTextY")), ring.value(QStringLiteral("y")));
+                }
+                QMetaObject::invokeMethod(pie.data(), "dismiss");
+            }
+        }
+    }
+
     // A hubless fan from The Timepiece (rule 4.2): no hub is drawn, and the
     // aimed name sits on the plate past the apex, on the fan's center line.
     void hublessFanShowsThePlate()

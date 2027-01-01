@@ -443,10 +443,10 @@ void shapeAsArc(PieGeometry &g, double around, const PieGeometry &base, const Me
     g.span = span;
 }
 
-void fitArcOnScreen(PieGeometry &g, const PieGeometry &base, const Rect &screen, double reach)
+bool fitArcOnScreen(PieGeometry &g, const PieGeometry &base, const Rect &screen, double reach)
 {
     if (g.form != PieForm::Arc || g.slices.empty() || !std::isfinite(reach) || g.span >= 360) {
-        return;
+        return true;
     }
     const double out = g.radius + std::max(0.0, reach);
     const auto fits = [&](double turn) {
@@ -471,7 +471,7 @@ void fitArcOnScreen(PieGeometry &g, const PieGeometry &base, const Rect &screen,
         return rel + g.span <= base.span + 1e-9;
     };
     if (fits(0)) {
-        return;
+        return true;
     }
     for (double d = 2; d <= 180; d += 2) {
         for (const double turn : {d, -d}) {
@@ -482,10 +482,73 @@ void fitArcOnScreen(PieGeometry &g, const PieGeometry &base, const Rect &screen,
                     s.center = norm(s.center + turn);
                 }
                 g.spanStart = norm(g.spanStart + turn);
-                return;
+                return true;
             }
         }
     }
+    return false;
+}
+
+bool narrowArcToScreen(PieGeometry &g, const PieGeometry &base, const Rect &screen, double reach, double around, const Metrics &m)
+{
+    const std::size_t n = g.slices.size();
+    if (g.form != PieForm::Arc || n == 0 || !std::isfinite(reach) || !std::isfinite(around)) {
+        return false;
+    }
+    const double out = g.radius + std::max(0.0, reach);
+    const auto visible = [&](double a) {
+        const Point p = pointAt(g.center, a, out);
+        return p.x >= screen.x - 1e-9 && p.y >= screen.y - 1e-9 && p.x <= screen.x + screen.width + 1e-9 && p.y <= screen.y + screen.height + 1e-9;
+    };
+    // Every direction the arc may take, a degree at a time; round a whole pie
+    // twice, so that no stretch is cut in two where the counting starts.
+    const bool whole = base.span >= 360;
+    const double first = whole ? around - 360 : base.spanStart;
+    const int steps = whole ? 720 : int(std::floor(base.span + 1e-9));
+    const double least = m.minChildArcSliceAngle * double(n);
+    double target = around;
+    if (!whole) {
+        // As an angle of the fan, outside it the nearer end.
+        const double rel = norm(around - base.spanStart);
+        target = base.spanStart + (rel <= base.span ? rel : rel > base.span + (360.0 - base.span) / 2 ? 0.0 : base.span);
+    }
+    double bestStart = 0, bestSpan = 0, bestOff = 1e9;
+    const auto consider = [&](double from, double to) {
+        const double span = std::min({to - from, m.childArcSliceAngle * double(n), 360.0});
+        if (span < least - 1e-9) {
+            return;
+        }
+        const double start = std::clamp(target - span / 2, from, to - span);
+        const double off = std::fabs(start + span / 2 - target);
+        if (off < bestOff - 1e-9) {
+            bestStart = start;
+            bestSpan = span;
+            bestOff = off;
+        }
+    };
+    int from = -1;
+    for (int k = 0; k <= steps + 1; ++k) {
+        const bool in = k <= steps && visible(first + k);
+        if (in && from < 0) {
+            from = k;
+        } else if (!in && from >= 0) {
+            consider(first + from, first + k - 1);
+            from = -1;
+        }
+    }
+    if (bestSpan <= 0) {
+        return false;
+    }
+    const double width = bestSpan / double(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        SliceGeometry &s = g.slices[i];
+        s.from = bestStart + width * double(i);
+        s.to = s.from + width;
+        s.center = norm(s.from + width / 2);
+    }
+    g.spanStart = norm(bestStart);
+    g.span = bestSpan;
+    return true;
 }
 
 HubTextBox hubTextBox(const PieGeometry &g)

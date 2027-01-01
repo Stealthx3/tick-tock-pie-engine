@@ -87,7 +87,10 @@ std::string aimChildRings(PieStateMachine &pie, const std::vector<int> &directio
     pie.setCallbacks(rec.callbacks());
     for (int d : directions) {
         const PieGeometry &g = pie.levels().back().geometry;
-        pie.pointerMoved(pointAt(g.center, g.slices[std::size_t(d)].center, g.radius - 2));
+        // A level with no room for its ring on the screen is a list: its row.
+        const double row = g.rowTops.empty() ? g.rowHeight * d : g.rowTops[std::size_t(d)];
+        pie.pointerMoved(g.form == PieForm::List ? Point{g.center.x + 10, g.center.y + row + g.rowHeight / 2}
+                                                 : pointAt(g.center, g.slices[std::size_t(d)].center, g.radius - 2));
         pie.select();
     }
     return rec.activated.empty() ? std::string() : joined(rec.activated.front());
@@ -2141,6 +2144,122 @@ private Q_SLOTS:
         QCOMPARE(ring.form, PieForm::Arc);
         const double rel = std::fmod(ring.spanStart - base.spanStart + 360.0, 360.0);
         QVERIFY2(rel <= base.span - ring.span + 1e-9 && rel >= -1e-9, "the arc starts inside the fan");
+    }
+
+    // The level too deep for a ring is a list beside the slice it came from,
+    // not over the hub and the slices round it.
+    void listBelowTheRingsIsBesideItsSlice()
+    {
+        for (const bool keep : {true, false}) {
+            for (std::size_t first = 0; first < 6; ++first) {
+                PieStateMachine pie;
+                pie.setRingsKeepOnScreen(keep);
+                pie.summon(testmenus::deep(6, 6), {960, 540}, screen, Mode::ChildRing, false, false);
+                for (std::size_t i = 0; i <= first; ++i) {
+                    pie.step(1);
+                }
+                pie.select();
+                while (pie.levels().size() <= pie.metrics().maxPieDepth) {
+                    pie.step(1);
+                    const std::size_t before = pie.levels().size();
+                    pie.select();
+                    QCOMPARE(pie.levels().size(), before + 1);
+                }
+                const PieGeometry &list = pie.levels().back().geometry;
+                QCOMPARE(list.form, PieForm::List);
+                const PieGeometry &hub = pie.levels().front().geometry;
+                const double right = list.center.x + list.width, bottom = list.center.y + list.rowHeight * 6;
+                const double dx = std::max({list.center.x - hub.center.x, 0.0, hub.center.x - right});
+                const double dy = std::max({list.center.y - hub.center.y, 0.0, hub.center.y - bottom});
+                QCOMPARE(std::hypot(dx, dy) > hub.radius, keep); // false: as it always was
+                QVERIFY(list.center.x >= 0 && list.center.y >= 0 && right <= screen.width && bottom <= screen.height);
+            }
+        }
+    }
+
+    // Near an edge, where no turn brings the arc on the screen, its slices get
+    // narrower; with no room even then the level is a list beside its slice
+    // (docs/decisions.md, 2026-12-31). Not for the keyboard's rings, which stay
+    // as they were.
+    void childRingsStayOnTheScreen()
+    {
+        const Rect handheld{0, 0, 1280, 800}; // and the same at a scale of 1.25
+        const Rect scaled{0, 0, 1024, 640};
+        int narrowed = 0, listed = 0, off = 0;
+        for (const bool keep : {true, false}) {
+            for (const Rect &on : {handheld, scaled}) {
+                for (double x = 0; x <= on.width; x += on.width / 8) {
+                    for (double y = 0; y <= on.height; y += on.height / 8) {
+                        for (std::size_t first = 0; first < 6; ++first) {
+                            PieStateMachine pie;
+                            pie.setRingsKeepOnScreen(keep);
+                            pie.summon(testmenus::deep(6, 4), {x, y}, on, Mode::ChildRing, false, false);
+                            for (std::size_t i = 0; i <= first; ++i) {
+                                pie.step(1);
+                            }
+                            pie.select();
+                            for (int level = 0; level < 2; ++level) {
+                                for (std::size_t i = 0; i < 3; ++i) {
+                                    pie.step(1);
+                                }
+                                pie.select();
+                            }
+                            QCOMPARE(pie.levels().size(), 4u);
+                            for (std::size_t i = 1; i < 4; ++i) {
+                                const PieGeometry &g = pie.levels()[i].geometry;
+                                QCOMPARE(g.slices.size(), 6u);
+                                if (g.form == PieForm::List) {
+                                    QVERIFY(keep);
+                                    ++listed;
+                                    QVERIFY(g.center.x >= -0.01 && g.center.y >= -0.01 && g.center.x + g.width <= on.width + 0.01);
+                                    QVERIFY(g.center.y + g.rowHeight * 6 <= on.height + 0.01);
+                                    continue;
+                                }
+                                QCOMPARE(g.form, PieForm::Arc);
+                                narrowed += g.span < 6 * pie.metrics().childArcSliceAngle - 0.01;
+                                QVERIFY(g.span >= 6 * pie.metrics().minChildArcSliceAngle - 0.01);
+                                const double rim = g.radius + pie.metrics().rimOverhang;
+                                for (double a = 0; a <= g.span; a += 1) {
+                                    const Point p = pointAt(g.center, g.spanStart + a, rim);
+                                    if (p.x < -0.5 || p.y < -0.5 || p.x > on.width + 0.5 || p.y > on.height + 0.5) {
+                                        QVERIFY2(!keep, qPrintable(QStringLiteral("level %1 of a pie at %2, %3").arg(i).arg(x).arg(y)));
+                                        ++off;
+                                        break;
+                                    }
+                                }
+                                // In order, and each aimed where it is drawn.
+                                for (std::size_t k = 1; k < 6; ++k) {
+                                    QVERIFY(std::fabs(g.slices[k].from - g.slices[k - 1].to) < 1e-6);
+                                }
+                                if (i == 3) {
+                                    const auto &slice = g.slices[4];
+                                    pie.pointerMoved(pointAt(g.center, slice.center, (g.innerRadius + g.radius) / 2));
+                                    QCOMPARE(pie.aimed().value_or(99), 4u);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        QVERIFY(narrowed > 0);
+        QVERIFY(listed > 0);
+        QVERIFY(off > 0); // the keyboard's, as before
+
+        // With room nothing changes.
+        PieStateMachine roomy, before;
+        before.setRingsKeepOnScreen(false);
+        for (PieStateMachine *pie : {&roomy, &before}) {
+            pie->summon(testmenus::deep(6, 3), {960, 540}, screen, Mode::ChildRing, false, false);
+            pie->step(1);
+            pie->select();
+            pie->step(1);
+            pie->select();
+        }
+        for (std::size_t i = 1; i < 3; ++i) {
+            QCOMPARE(roomy.levels()[i].geometry.spanStart, before.levels()[i].geometry.spanStart);
+            QCOMPARE(roomy.levels()[i].geometry.span, before.levels()[i].geometry.span);
+        }
     }
 
     void parentNodeClickReturnsToThatLevel()
